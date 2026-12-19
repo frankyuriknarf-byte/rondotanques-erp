@@ -1,0 +1,691 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import {
+  AlertTriangle,
+  ArrowRight,
+  ArrowUpRight,
+  BarChart2,
+  Calendar,
+  Check,
+  Clock,
+  Layers,
+  RefreshCw,
+  Search,
+  Sparkles,
+} from 'lucide-react';
+import { calcOrderTotals, isNfPending, isOrderActive, isOrderLate, isOrderParked, orderCode } from '../domain/calc.js';
+import { buildOverviewTimeline, type CustomDateRange, type OverviewPeriod } from '../domain/chartData.js';
+import { addDaysIso, daysSinceTs, formatDateBr, todayIso } from '../domain/dates.js';
+import { formatBrl, formatNum } from '../domain/money.js';
+import { useErp } from '../store/erpStore.js';
+import { useApprovalAuthorizer } from '../components/orders/ApprovalAuthorizerModal.js';
+import { OverviewChart, type ChartMode } from '../components/charts/OverviewChart.js';
+import { GlassContainer, GlassView } from '../components/ui/ExpoGlass.js';
+
+interface OverviewViewProps {
+  onOpenOrder: (orderId: string) => void;
+  onNavigate: (tab: string) => void;
+  onOpenSearch: () => void;
+}
+
+const PERIOD_LABELS: Record<OverviewPeriod, string> = {
+  today: 'Hoje',
+  '7d': '7 dias',
+  '15d': '15 dias',
+  '30d': '30 dias',
+  '365d': '1 ano',
+  custom: 'Personalizado',
+};
+
+export const OverviewView: React.FC<OverviewViewProps> = ({
+  onOpenOrder,
+  onNavigate,
+  onOpenSearch,
+}) => {
+  const { db, alerts, approve, acknowledgeAlert, snoozeAlertItem, notify } = useErp();
+  const { requestAuthorization, authorizerModal } = useApprovalAuthorizer();
+  const shouldReduceMotion = useReducedMotion();
+
+  const [period, setPeriod] = useState<OverviewPeriod>('7d');
+  const [customFrom, setCustomFrom] = useState(() => addDaysIso(todayIso(), -14));
+  const [customTo, setCustomTo] = useState(() => todayIso());
+  const [accountingOpen, setAccountingOpen] = useState(true);
+  const [chartMode, setChartMode] = useState<ChartMode>('dots');
+  const [listTab, setListTab] = useState<'ativos' | 'pausados' | 'orcamentos'>('ativos');
+  const [approvingIds, setApprovingIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [spinning, setSpinning] = useState(false);
+  const timersRef = useRef<number[]>([]);
+
+  const customRange: CustomDateRange | undefined = useMemo(
+    () => (period === 'custom' ? { fromIso: customFrom, toIso: customTo } : undefined),
+    [period, customFrom, customTo],
+  );
+
+  const timeline = useMemo(
+    () => buildOverviewTimeline(db, period, customRange),
+    [db, period, customRange],
+  );
+
+  useEffect(() => {
+    const timers = timersRef.current;
+    return () => {
+      timers.forEach((id) => window.clearTimeout(id));
+      timers.length = 0;
+    };
+  }, []);
+
+  const metrics = useMemo(() => {
+    const validOrders = db.pedidos.filter((p) => p.fase !== 'cancelado' && p.fase !== 'perdido');
+    const approvedOrders = validOrders.filter((p) => p.fase !== 'orcamento');
+    const activeOrders = db.pedidos.filter(isOrderActive);
+    const quotes = db.pedidos.filter((p) => p.fase === 'orcamento' && !isOrderParked(p, db));
+    const paused = db.pedidos.filter((p) => Boolean(p.pausado));
+    const lateCount = db.pedidos.filter(isOrderLate).length;
+    const nfPendCount = db.pedidos.filter(isNfPending).length;
+
+    const totalOrdersCount = db.pedidos.length;
+    const approvedCount = db.pedidos.filter((p) => Boolean(p.aprovadoEm)).length;
+    const approvalRate = totalOrdersCount > 0 ? Math.round((approvedCount / totalOrdersCount) * 1000) / 10 : 0;
+
+    const margins = approvedOrders.map((p) => calcOrderTotals(p, db).margem).filter((m) => m > 0);
+    const avgMargin = margins.length > 0 ? margins.reduce((a, b) => a + b, 0) / margins.length : 0;
+
+    const totalRevenueCents = approvedOrders.reduce(
+      (acc, p) => acc + (p.totalCents ?? calcOrderTotals(p, db).totalCents),
+      0,
+    );
+
+    return {
+      validOrders,
+      approvedOrders,
+      activeOrders,
+      quotes,
+      paused,
+      lateCount,
+      nfPendCount,
+      approvalRate,
+      avgMargin,
+      totalRevenueCents,
+    };
+  }, [db]);
+
+  const listItems = useMemo(() => {
+    const source =
+      listTab === 'ativos'
+        ? metrics.activeOrders
+        : listTab === 'pausados'
+          ? metrics.paused
+          : metrics.quotes;
+    return source.slice(0, 5);
+  }, [listTab, metrics]);
+
+  // Fila "Precisa de você": mistura orçamentos abertos + alertas críticos reais
+  const queueItems = useMemo(() => {
+    const items: Array<{
+      uid: string;
+      kind: 'approve-quote' | 'alert';
+      code: string;
+      age: string;
+      title: string;
+      subtitle: string;
+      orderId?: string;
+      alertKey?: string;
+    }> = [];
+
+    for (const q of metrics.quotes.slice(0, 2)) {
+      const cli = db.clientes.find((c) => c.id === q.clienteId)?.nome ?? '—';
+      const tot = calcOrderTotals(q, db).totalCents;
+      items.push({
+        uid: `orc-${q.id}`,
+        kind: 'approve-quote',
+        code: q.codigo,
+        age: `${Math.max(1, daysSinceTs(q.criado))}d`,
+        title: `Aprovar ${cli}`,
+        subtitle: `${q.itens.length} item(ns) · ${formatBrl(tot)}`,
+        orderId: q.id,
+      });
+    }
+
+    for (const al of alerts.slice(0, 4)) {
+      if (items.length >= 4) break;
+      items.push({
+        uid: `al-${al.key}`,
+        kind: 'alert',
+        code: al.ref || al.classe.toUpperCase(),
+        age: al.sev === 'critico' ? 'Crítico' : 'Atenção',
+        title: al.titulo,
+        subtitle: al.detalhe,
+        alertKey: al.key,
+        ...(al.targetId ? { orderId: al.targetId } : {}),
+      });
+    }
+
+    return items;
+  }, [alerts, db, metrics.quotes]);
+
+  const handleQuickApprove = (item: (typeof queueItems)[number]): void => {
+    if (item.kind === 'approve-quote' && item.orderId) {
+      const ord = db.pedidos.find((x) => x.id === item.orderId);
+      if (!ord) return;
+      requestAuthorization({
+        order: ord,
+        initialDescontarEstoque: true,
+        onConfirm: (authPayload) => approve(ord.id, authPayload),
+      });
+      return;
+    }
+    if (approvingIds.has(item.uid)) return;
+    setApprovingIds((prev) => new Set(prev).add(item.uid));
+    const id = window.setTimeout(() => {
+      if (item.alertKey) {
+        acknowledgeAlert(item.alertKey, 'Resolvido na fila Visão Geral');
+        notify('Pendência marcada como ciente');
+      }
+      setApprovingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(item.uid);
+        return next;
+      });
+      timersRef.current = timersRef.current.filter((t) => t !== id);
+    }, shouldReduceMotion ? 60 : 240);
+    timersRef.current.push(id);
+  };
+
+  const handleSnooze = (item: (typeof queueItems)[number]): void => {
+    if (item.kind === 'alert' && item.alertKey) {
+      snoozeAlertItem(item.alertKey, 1);
+    } else if (item.orderId) {
+      onOpenOrder(item.orderId);
+    }
+  };
+
+  const mainAlertBanner = alerts.find((a) => a.sev === 'critico') ?? alerts[0];
+  const todayLabel = new Date().toLocaleDateString('pt-BR', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  });
+
+  return (
+    <div className="space-y-4">
+      {/* Header do Canvas */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-baseline gap-3">
+          <h1 className="text-[24px] font-semibold tracking-[-0.025em] text-[var(--ink)]">
+            Visão Geral
+          </h1>
+          <span className="text-[13px] capitalize text-[var(--ink-3)]">{todayLabel}</span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Zoom de datas em Expo Glass Container com pílula deslizante */}
+          <GlassContainer spacing="tight">
+            {(['today', '7d', '15d', '30d', '365d', 'custom'] as const).map((p) => (
+              <button
+                key={p}
+                type="button"
+                aria-pressed={period === p}
+                onClick={() => {
+                  setPeriod(p);
+                  setAccountingOpen(true);
+                }}
+                className={`pressable relative rounded-full px-3 py-1 text-xs font-medium transition-colors duration-150 ${
+                  period === p
+                    ? 'font-semibold text-[var(--ink)]'
+                    : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
+                }`}
+              >
+                {period === p ? (
+                  <motion.span
+                    layoutId="overview-period-pill"
+                    transition={shouldReduceMotion ? { duration: 0 } : { type: 'spring', duration: 0.3, bounce: 0.14 }}
+                    aria-hidden="true"
+                    className="liquid-glass-nav-pill absolute inset-0 rounded-full"
+                  />
+                ) : null}
+                <span className="relative z-10">{PERIOD_LABELS[p]}</span>
+              </button>
+            ))}
+          </GlassContainer>
+
+          <GlassView
+            glassEffectStyle={accountingOpen ? 'dark' : 'regular'}
+            onClick={() => setAccountingOpen((v) => !v)}
+            title="Abrir / recolher contabilidade pormenorizada do período"
+            aria-label="Contabilidade pormenorizada do período"
+            className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-semibold"
+          >
+            <BarChart2 className="h-3.5 w-3.5" />
+            Contabilidade
+          </GlassView>
+
+          {/* Pequeno botão circular em Expo Glass Effect */}
+          <GlassView
+            glassEffectStyle="regular"
+            onClick={() => {
+              setSpinning(true);
+              notify('Indicadores atualizados', 'info');
+              const id = window.setTimeout(() => setSpinning(false), 380);
+              timersRef.current.push(id);
+            }}
+            aria-label="Atualizar dados"
+            className="grid h-9 w-9 place-items-center rounded-full text-[var(--ink-2)] hover:text-[var(--ink)]"
+          >
+            <RefreshCw className={`h-4 w-4 ${spinning && !shouldReduceMotion ? 'animate-spin' : ''}`} />
+          </GlassView>
+        </div>
+      </div>
+
+      {period === 'custom' ? (
+        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-2.5 text-xs">
+          <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--ink)]">
+            <Calendar className="h-3.5 w-3.5 text-[var(--ink-3)]" /> Zoom personalizado:
+          </span>
+          <label className="inline-flex items-center gap-1.5">
+            <span className="text-[var(--ink-3)]">De</span>
+            <input
+              type="date"
+              aria-label="Data inicial do período"
+              value={customFrom}
+              onChange={(e) => {
+                setCustomFrom(e.target.value);
+                setAccountingOpen(true);
+              }}
+              className="h-8 rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-2 text-xs"
+            />
+          </label>
+          <label className="inline-flex items-center gap-1.5">
+            <span className="text-[var(--ink-3)]">Até</span>
+            <input
+              type="date"
+              aria-label="Data final do período"
+              value={customTo}
+              onChange={(e) => {
+                setCustomTo(e.target.value);
+                setAccountingOpen(true);
+              }}
+              className="h-8 rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-2 text-xs"
+            />
+          </label>
+        </div>
+      ) : null}
+
+      {/* Hero Bento Card: Pedidos & Fluxo (idêntico ao Runs today do vídeo Mullion) */}
+      <section className="rounded-[22px] border border-[var(--line)] bg-[var(--surface)] p-5 shadow-[0_1px_2px_rgba(17,18,20,0.04)]">
+        <div className="grid gap-6 @[840px]/main:grid-cols-[270px_1fr]">
+          {/* Coluna de KPIs e StatBlock delta */}
+          <div className="flex flex-col justify-between border-b border-[var(--line)] pb-4 lg:border-r lg:border-b-0 lg:pr-6 lg:pb-0">
+            <div>
+              <div className="flex items-center justify-between">
+                <span className="text-[13px] font-medium text-[var(--ink-2)]">Pedidos no fluxo</span>
+                <span className="expo-glass-clear inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold text-[var(--ink-2)]">
+                  <Sparkles className="h-3.5 w-3.5 text-[var(--lime-strong)]" />
+                  Tempo real
+                </span>
+              </div>
+
+              <div className="mt-2">
+                <div className="num text-[44px] leading-none font-light tracking-[-0.03em] text-[var(--ink)]">
+                  {metrics.approvedOrders.length}
+                </div>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <span className="expo-glass-lime num inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold">
+                    <ArrowUpRight className="h-3.5 w-3.5" />
+                    {formatBrl(metrics.totalRevenueCents)}
+                  </span>
+                  <span className="text-xs text-[var(--ink-3)]">receita aprovada</span>
+                </div>
+              </div>
+              <p className="mt-2 text-xs text-[var(--ink-3)]">
+                {metrics.activeOrders.length} em produção/entrega · {metrics.quotes.length}{' '}
+                {metrics.quotes.length === 1 ? 'orçamento aberto' : 'orçamentos abertos'}
+              </p>
+            </div>
+
+            <dl className="mt-5 space-y-2 border-t border-[var(--line)] pt-3.5 text-xs">
+              <div className="flex items-center justify-between">
+                <dt className="text-[var(--ink-3)]">Taxa de aprovação</dt>
+                <dd className="num font-semibold text-[var(--ink)]">{formatNum(metrics.approvalRate, 1)}%</dd>
+              </div>
+              <div className="flex items-center justify-between">
+                <dt className="text-[var(--ink-3)]">Margem média</dt>
+                <dd className="num font-semibold text-[var(--ink)]">{formatNum(metrics.avgMargin, 1)}%</dd>
+              </div>
+              <div className="flex items-center justify-between">
+                <dt className="text-[var(--ink-3)]">Notas pendentes</dt>
+                <dd className="num font-semibold text-[var(--ink)]">{metrics.nfPendCount}</dd>
+              </div>
+            </dl>
+          </div>
+
+          {/* Gráfico polimórfico (halftone / ridgelines / skyline) com zoom de datas */}
+          <OverviewChart
+            db={db}
+            period={period}
+            timeline={timeline}
+            {...(customRange ? { customRange } : {})}
+            mode={chartMode}
+            onModeChange={setChartMode}
+            onOpenAccounting={() => setAccountingOpen((v) => !v)}
+          />
+        </div>
+
+        {accountingOpen ? (
+          <div className="mt-4 rounded-2xl border border-[var(--line)] bg-[var(--surface-muted)]/60 p-4">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-xs font-bold tracking-wider text-[var(--ink)] uppercase">
+                  Contabilidade pormenorizada · {timeline.periodLabel}
+                </h2>
+                <p className="text-[11px] text-[var(--ink-3)]">
+                  Recorte automático entre receita gerada e insumos da <b>Classe Adesivos</b> ({formatDateBr(timeline.accounting.fromIso)} a {formatDateBr(timeline.accounting.toIso)}). Equipamentos e uso diário não entram no cálculo de material produtivo.
+                </p>
+              </div>
+              <span className="num rounded-full border border-[var(--line)] bg-[var(--surface)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--ink)]">
+                {timeline.accounting.ordersCount} pedido(s) no intervalo
+              </span>
+            </div>
+
+            <div className="grid gap-2.5 @[520px]/main:grid-cols-2 @[820px]/main:grid-cols-3 @[1100px]/main:grid-cols-5">
+              <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3">
+                <div className="text-[10.5px] font-medium text-[var(--ink-3)]">Receita gerada</div>
+                <div className="num mt-1 text-base font-bold text-[var(--ink)]">
+                  {formatBrl(timeline.accounting.receitaGeradaCents)}
+                </div>
+              </div>
+              <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3">
+                <div className="text-[10.5px] font-medium text-[var(--ink-3)]">Receita recebida</div>
+                <div className="num mt-1 text-base font-bold text-[var(--green-ink)]">
+                  {formatBrl(timeline.accounting.receitaRecebidaCents)}
+                </div>
+              </div>
+              <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3">
+                <div className="text-[10.5px] font-medium text-[var(--ink-3)]">Gastos com insumos (Adesivos)</div>
+                <div className="num mt-1 text-base font-bold text-[var(--red-ink)]">
+                  {formatBrl(timeline.accounting.gastoAdesivosCents)}
+                </div>
+              </div>
+              <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3">
+                <div className="text-[10.5px] font-medium text-[var(--ink-3)]">Equipamentos / uso diário (excluídos)</div>
+                <div className="num mt-1 text-base font-semibold text-[var(--ink-2)]">
+                  {formatBrl(timeline.accounting.excluidosNaoAdesivosCents)}
+                </div>
+              </div>
+              <div className="rounded-xl border border-[var(--accent-strong)]/45 bg-[var(--accent-soft)] p-3">
+                <div className="text-[10.5px] font-medium text-[var(--ink-2)]">Resultado (Receita − Adesivos)</div>
+                <div className="num mt-1 text-base font-bold text-[var(--ink)]">
+                  {formatBrl(timeline.accounting.resultadoAdesivosCents)}
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : null}
+
+        {/* Barra de atenção operacional no rodapé do Hero com botões Expo Glass */}
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--line)] bg-[var(--surface-muted)] px-4 py-2.5">
+          <div className="flex min-w-0 items-center gap-2.5 text-xs">
+            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-xl bg-[var(--rail-bg)] text-[var(--accent)]">
+              <AlertTriangle className="h-3.5 w-3.5" />
+            </span>
+            <span className="truncate font-medium text-[var(--ink)]">
+              {mainAlertBanner
+                ? `${mainAlertBanner.titulo} — ${mainAlertBanner.detalhe}`
+                : 'Operação dentro dos prazos e padrões configurados.'}
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            {mainAlertBanner?.targetId ? (
+              <GlassView
+                glassEffectStyle="dark"
+                onClick={() => {
+                  if (!mainAlertBanner.targetId) return;
+                  if (mainAlertBanner.actionType === 'order' || mainAlertBanner.actionType === 'fiscal') {
+                    onOpenOrder(mainAlertBanner.targetId);
+                  } else if (mainAlertBanner.actionType === 'finance') {
+                    onNavigate('financeiro');
+                  } else if (
+                    mainAlertBanner.actionType === 'lot' ||
+                    mainAlertBanner.actionType === 'purchase' ||
+                    mainAlertBanner.actionType === 'asset'
+                  ) {
+                    onNavigate('almox');
+                  } else if (mainAlertBanner.actionType === 'legal' || mainAlertBanner.actionType === 'settings') {
+                    onNavigate('ajustes');
+                  }
+                }}
+                className="rounded-full px-3.5 py-1.5 text-[11px] font-semibold"
+              >
+                Abrir ocorrência
+              </GlassView>
+            ) : null}
+            <GlassView
+              glassEffectStyle="regular"
+              onClick={onOpenSearch}
+              className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-[11px] font-semibold text-[var(--ink)]"
+            >
+              <Search className="h-3 w-3" />
+              Rastrear →
+            </GlassView>
+          </div>
+        </div>
+      </section>
+
+      {/* Faixa horizontal compacta "Precisa de você" (sem ocupar altura vertical excessiva) */}
+      <section
+        data-testid="needs-you-strip"
+        aria-label="Precisa de você"
+        className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-2.5 shadow-[0_1px_2px_rgba(17,18,20,0.04)]"
+      >
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex shrink-0 items-center gap-2 pr-1">
+            <h2 className="text-xs font-bold tracking-wide text-[var(--ink)] uppercase">Precisa de você</h2>
+            <span className="expo-glass-lime num grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-bold">
+              {queueItems.length}
+            </span>
+          </div>
+
+          <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto py-0.5">
+            <AnimatePresence mode="popLayout" initial={false}>
+              {queueItems.length === 0 ? (
+                <motion.span
+                  key="empty-strip"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  className="text-xs text-[var(--ink-3)]"
+                >
+                  Nenhuma pendência imediata — {metrics.lateCount} atraso(s) ativo(s).
+                </motion.span>
+              ) : (
+                queueItems.map((item) => {
+                  const isApproving = approvingIds.has(item.uid);
+                  return (
+                    <motion.div
+                      key={item.uid}
+                      layout={!shouldReduceMotion}
+                      initial={shouldReduceMotion ? false : { opacity: 0, scale: 0.96 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.95 }}
+                      transition={{ duration: 0.16, ease: [0.23, 1, 0.32, 1] }}
+                      className={`flex shrink-0 items-center gap-2 rounded-full border px-2.5 py-1 text-xs ${
+                        isApproving
+                          ? 'accent-flash border-[var(--accent)] bg-[var(--accent-soft)]'
+                          : item.age === 'Crítico'
+                            ? 'border-[var(--red)]/35 bg-[var(--red-soft)]/50'
+                            : 'border-[var(--line)] bg-[var(--surface-muted)]'
+                      }`}
+                    >
+                      <Clock className="h-3 w-3 shrink-0 text-[var(--ink-3)]" />
+                      <span className="mono font-bold text-[var(--ink)]">{item.code}</span>
+                      <span className="max-w-[180px] truncate text-[var(--ink-2)]" title={`${item.title} — ${item.subtitle}`}>
+                        {item.title}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={isApproving}
+                        onClick={() => handleQuickApprove(item)}
+                        className="pressable inline-flex h-6 items-center gap-1 rounded-full bg-[var(--rail-bg)] px-2.5 text-[11px] font-semibold text-white disabled:opacity-50"
+                      >
+                        {item.kind === 'approve-quote' ? 'Aprovar' : (
+                          <>
+                            <Check className="h-2.5 w-2.5 text-[var(--accent)]" /> Ciente
+                          </>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleSnooze(item)}
+                        title={item.kind === 'approve-quote' ? 'Abrir e revisar orçamento' : 'Adiar 1 dia (Esc)'}
+                        className="pressable rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-2 py-0.5 text-[10.5px] font-medium text-[var(--ink-2)] hover:text-[var(--ink)]"
+                      >
+                        {item.kind === 'approve-quote' ? 'Revisar' : 'Adiar'}
+                      </button>
+                    </motion.div>
+                  );
+                })
+              )}
+            </AnimatePresence>
+          </div>
+
+          <GlassView
+            glassEffectStyle="clear"
+            onClick={() => onNavigate('alertas')}
+            className="inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold text-[var(--ink-2)] hover:text-[var(--ink)]"
+          >
+            Abrir fila <ArrowRight className="h-3 w-3" />
+          </GlassView>
+        </div>
+      </section>
+
+      {/* Lista de Pedidos Ativos em largura integral */}
+      <div className="grid gap-4">
+        {/* Workflows / Pedidos Ativos com Sparkbars */}
+        <section className="rounded-[22px] border border-[var(--line)] bg-[var(--surface)] p-5 shadow-[0_1px_2px_rgba(17,18,20,0.04)]">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+              <h2 className="text-[15px] font-semibold text-[var(--ink)]">Pedidos ativos</h2>
+              <div className="inline-flex max-w-full flex-wrap rounded-2xl bg-[var(--surface-subtle)] p-0.5 text-[11px] sm:rounded-full">
+                {(
+                  [
+                    ['ativos', 'Ativos', metrics.activeOrders.length],
+                    ['pausados', 'Pausados', metrics.paused.length],
+                    ['orcamentos', 'Orçamentos', metrics.quotes.length],
+                  ] as const
+                ).map(([k, label, count]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setListTab(k)}
+                    className={`pressable rounded-full px-2.5 py-1 font-medium ${
+                      listTab === k ? 'bg-[var(--surface)] text-[var(--ink)] shadow-xs' : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
+                    }`}
+                  >
+                    {label} <span className="num ml-0.5 opacity-70">{count}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <GlassView
+              glassEffectStyle="clear"
+              onClick={() => onNavigate('kanban')}
+              className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold text-[var(--ink-2)] hover:text-[var(--ink)]"
+            >
+              Ver todos <ArrowRight className="h-3 w-3" />
+            </GlassView>
+          </div>
+
+          {listItems.length > 0 ? (
+            <div className="hidden grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-4 border-b border-[var(--line)] pb-2 text-[10px] font-semibold tracking-[0.08em] text-[var(--ink-3)] uppercase sm:grid">
+              <span>Fluxo / Ordem</span>
+              <span>Últimas 24 etapas</span>
+              <span className="text-right">Status</span>
+            </div>
+          ) : null}
+
+          <div className="divide-y divide-[var(--line)]">
+            {listItems.length === 0 ? (
+              <div className="py-10 text-center text-xs text-[var(--ink-3)]">Nenhum pedido nesta lista.</div>
+            ) : (
+              listItems.map((p) => {
+                const cli = db.clientes.find((c) => c.id === p.clienteId)?.nome ?? '—';
+                const late = isOrderLate(p);
+                const waiting = p.fase === 'qualidade' || p.fase === 'orcamento';
+                const filledBars =
+                  p.fase === 'orcamento'
+                    ? 6
+                    : p.fase === 'producao'
+                      ? 10 + p.prodEtapa * 3
+                      : p.fase === 'qualidade'
+                        ? 20
+                        : 24;
+
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => onOpenOrder(p.id)}
+                    className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-3 text-left transition-colors hover:bg-[var(--surface-muted)]/70 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:gap-4"
+                  >
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[var(--surface-subtle)] text-[var(--ink-2)]">
+                        <Layers className="h-3.5 w-3.5" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="truncate text-[13px] font-medium text-[var(--ink)]">{cli}</div>
+                        <div className="mono text-[11px] text-[var(--ink-3)]">
+                          {orderCode(p)} · {p.itens.length} item(ns)
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Matriz de 24 traços verticais (Mullion Neo-Industrial) */}
+                    <div className="hidden items-end gap-[2px] sm:flex" aria-hidden="true">
+                      {Array.from({ length: 24 }).map((_, idx) => {
+                        const isFilled = idx < filledBars;
+                        const isWaitingTip = waiting && idx >= filledBars - 3 && idx < filledBars;
+                        const isLateTip = late && idx >= filledBars - 2 && idx < filledBars;
+                        return (
+                          <span
+                            key={idx}
+                            className={`w-[2.5px] rounded-full ${
+                              isLateTip
+                                ? 'h-4 bg-[var(--red)]'
+                                : isWaitingTip
+                                  ? 'h-4 bg-[var(--accent)]'
+                                  : isFilled
+                                    ? 'h-3.5 bg-[var(--ink)]/80'
+                                    : 'h-2.5 bg-[var(--ink)]/14'
+                            }`}
+                          />
+                        );
+                      })}
+                    </div>
+
+                    <div>
+                      {late ? (
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--red-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--red)]">
+                          <span className="h-1.5 w-1.5 rounded-full bg-[var(--red)]" />
+                          Atrasado
+                        </span>
+                      ) : waiting ? (
+                        <span className="expo-glass-lime inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold">
+                          Aguardando você
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--surface-muted)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--ink-2)]">
+                          <span className="h-2 w-2 rounded-full border-2 border-[var(--lime-strong)]" />
+                          No prazo
+                        </span>
+                      )}
+                    </div>
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </section>
+      </div>
+      {authorizerModal}
+    </div>
+  );
+};

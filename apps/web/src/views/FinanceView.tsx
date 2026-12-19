@@ -1,0 +1,803 @@
+import React, { useMemo, useState } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
+import { Ban, Check, Eye, EyeOff, FileText, Landmark, Plus, QrCode, RotateCcw } from 'lucide-react';
+import { CAT_DESPESA, FORMAS } from '../domain/constants.js';
+import { addDaysIso, daysToIso, formatDateBr, monthOfIso, todayIso } from '../domain/dates.js';
+import { buildReceiptHtml } from '../domain/documents.js';
+import { formatBrl, formatInstallmentLabel, parseMoneyToCents } from '../domain/money.js';
+import type { FinancialEntry } from '../domain/types.js';
+import { resolveCompanyPaymentProfile } from '../domain/pix.js';
+import { useErp } from '../store/erpStore.js';
+import { PixQrModal, type PixChargeDescriptor } from '../components/finance/PixPaymentCard.js';
+import { useSecurityConfirm } from '../components/auth/SecurityConfirmModal.js';
+import { useContextMenu } from '../components/common/ContextMenu.js';
+import { Modal } from '../components/ui/Overlays.js';
+import { PrintPreviewModal, type PrintDocumentPayload } from '../components/print/PrintPreviewModal.js';
+
+export const FinanceView: React.FC = () => {
+  const { db, user, settleFin, autoSettleOrder, reverseFin, cancelFin, createFinEntry, notify } = useErp();
+  const ctxMenu = useContextMenu();
+  const { confirmWithPassword, securityModal } = useSecurityConfirm();
+  const [tab, setTab] = useState<'receber' | 'pagar' | 'resultado'>('receber');
+  const reduceMotion = useReducedMotion();
+  const [newModal, setNewModal] = useState(false);
+  const [hoveredWeekIdx, setHoveredWeekIdx] = useState<number | null>(null);
+  const [printDoc, setPrintDoc] = useState<PrintDocumentPayload | null>(null);
+  const [pixCharge, setPixCharge] = useState<PixChargeDescriptor | null>(null);
+  const [settleTarget, setSettleTarget] = useState<FinancialEntry | null>(null);
+  const [settleForma, setSettleForma] = useState<string>(FORMAS[0]);
+  const [settleDate, setSettleDate] = useState<string>(todayIso());
+  const [settleProof, setSettleProof] = useState<string>('');
+  const [sensitiveAuthorized, setSensitiveAuthorized] = useState(false);
+  const paymentProfile = useMemo(() => resolveCompanyPaymentProfile(db.config), [db.config]);
+
+  const requestRevealSensitiveData = (afterAuthorized?: () => void) => {
+    confirmWithPassword({
+      title: 'Autorizar exposição de dados financeiros',
+      description:
+        'Dados bancários, chave Pix e geração de cobranças avulsas são restritos. Confirme com credenciais de administrador ou gestor.',
+      actionLabel: 'Expor dados bancários e financeiros',
+      confirmLabel: 'Autorizar visualização',
+      requiredRoles: ['admin', 'gestor'],
+      onAuthorized: () => {
+        setSensitiveAuthorized(true);
+        afterAuthorized?.();
+      },
+    });
+  };
+
+  const [tipo, setTipo] = useState<'pagar' | 'receber'>('pagar');
+  const [categoria, setCategoria] = useState('Despesas fixas');
+  const [descricao, setDescricao] = useState('');
+  const [valorStr, setValorStr] = useState('');
+  const [venc, setVenc] = useState(todayIso());
+  const [entryClientId, setEntryClientId] = useState('');
+  const [quickPixModal, setQuickPixModal] = useState(false);
+  const [quickPixClientId, setQuickPixClientId] = useState('');
+  const [quickPixDesc, setQuickPixDesc] = useState('');
+
+  const activeEntries = useMemo(() => db.financeiro.filter((f) => !f.cancelado), [db.financeiro]);
+  const rec = useMemo(() => activeEntries.filter((f) => f.tipo === 'receber'), [activeEntries]);
+  const pag = useMemo(() => activeEntries.filter((f) => f.tipo === 'pagar'), [activeEntries]);
+  const sum = (list: typeof activeEntries) => list.reduce((a, f) => a + f.valorCents, 0);
+
+  const curMonth = monthOfIso(todayIso());
+  const recOpen = sum(rec.filter((f) => !f.pago));
+  const recMonth = sum(rec.filter((f) => f.pago && monthOfIso(f.pagoEm) === curMonth));
+  const pagOpen = sum(pag.filter((f) => !f.pago));
+  const overdue = activeEntries.filter((f) => !f.pago && (daysToIso(f.vencimento) ?? 0) < 0);
+
+  // Projeção de 7 semanas no estilo gráfico hachurado da foto Product Sales Performance
+  const weeks = useMemo(() => {
+    let saldo = sum(rec.filter((f) => f.pago)) - sum(pag.filter((f) => f.pago));
+    return Array.from({ length: 7 }).map((_, w) => {
+      const a = addDaysIso(todayIso(), w * 7);
+      const b = addDaysIso(todayIso(), w * 7 + 6);
+      const inRange = (x: (typeof activeEntries)[number]) =>
+        !x.pago && (w === 0 ? x.vencimento <= b : x.vencimento >= a && x.vencimento <= b);
+      const inn = sum(rec.filter(inRange));
+      const out = sum(pag.filter(inRange));
+      saldo += inn - out;
+      return {
+        label: `${formatDateBr(a).slice(0, 5)}–${formatDateBr(b).slice(0, 5)}`,
+        shortLabel: formatDateBr(a).slice(0, 5),
+        inn,
+        out,
+        saldo,
+      };
+    });
+  }, [pag, rec]);
+
+  const maxWeekVal = Math.max(1, ...weeks.map((w) => Math.max(w.inn, w.out)));
+  const peakWeekIdx = useMemo(() => {
+    let bestIdx = 0;
+    let bestVal = 0;
+    weeks.forEach((w, idx) => {
+      if (w.inn > bestVal) {
+        bestVal = w.inn;
+        bestIdx = idx;
+      }
+    });
+    return bestVal > 0 ? bestIdx : -1;
+  }, [weeks]);
+  const list = (tab === 'receber' ? rec : pag).slice().sort((a, b) => Number(a.pago) - Number(b.pago) || a.vencimento.localeCompare(b.vencimento));
+
+  // Composição por forma de pagamento (estilo Virtual Cards da foto)
+  const paymentMix = useMemo(() => {
+    const paid = activeEntries.filter((f) => f.pago);
+    const total = Math.max(1, sum(paid));
+    const byForma = new Map<string, number>();
+    paid.forEach((f) => {
+      const key = f.forma || 'Outros';
+      byForma.set(key, (byForma.get(key) ?? 0) + f.valorCents);
+    });
+    return [...byForma.entries()]
+      .map(([forma, cents]) => ({ forma, pct: Math.round((cents / total) * 100), cents }))
+      .sort((a, b) => b.cents - a.cents)
+      .slice(0, 4);
+  }, [activeEntries]);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div className="text-[11px] font-semibold tracking-[0.12em] text-[var(--ink-3)] uppercase">
+            Financeiro
+          </div>
+          <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-[var(--ink)]">
+            Recebimentos, despesas e fluxo de caixa
+          </h1>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              const openAvulso = () => {
+                if (db.clientes.length === 0) {
+                  notify('Cadastre um cliente antes de emitir um QR Pix rápido.', 'error');
+                  return;
+                }
+                setQuickPixClientId('');
+                setQuickPixDesc('');
+                setQuickPixModal(true);
+              };
+              if (sensitiveAuthorized) {
+                openAvulso();
+              } else {
+                requestRevealSensitiveData(openAvulso);
+              }
+            }}
+            className="pressable liquid-glass inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-semibold text-[var(--ink)]"
+          >
+            <QrCode className="h-3.5 w-3.5 text-[var(--green)]" /> QR Pix avulso
+          </button>
+          <button
+            type="button"
+            onClick={() => setNewModal(true)}
+            className="pressable inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--ink)] px-4 text-xs font-semibold text-white"
+          >
+            <Plus className="h-3.5 w-3.5" /> Novo lançamento
+          </button>
+        </div>
+      </div>
+
+      {/* Resumo bancário oficial protegido — exposição somente mediante autorização */}
+      <div
+        data-testid="finance-bank-shield"
+        className="liquid-glass-pill-panel flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-2.5 text-xs"
+      >
+        <div className="flex flex-wrap items-center gap-2 text-[var(--ink-2)]">
+          <Landmark className="h-3.5 w-3.5 text-[var(--green)]" />
+          <span className="font-semibold text-[var(--ink)]">{paymentProfile.banco}</span>
+          <span>· Ag {sensitiveAuthorized ? paymentProfile.agencia : '••••'}</span>
+          <span>· C/c {sensitiveAuthorized ? paymentProfile.conta : '••••••'}</span>
+          <span>
+            · Chave Pix:{' '}
+            <b className="mono text-[var(--ink)]">
+              {sensitiveAuthorized ? paymentProfile.pixChave : '•••.•••.•••/••••-••'}
+            </b>
+          </span>
+          <span>
+            · Titular:{' '}
+            <b className="text-[var(--ink)]">
+              {sensitiveAuthorized ? paymentProfile.pixTitular : 'Protegido (requer autorização)'}
+            </b>
+          </span>
+        </div>
+        <button
+          type="button"
+          data-testid="toggle-sensitive-finance-btn"
+          onClick={() => {
+            if (sensitiveAuthorized) {
+              setSensitiveAuthorized(false);
+            } else {
+              requestRevealSensitiveData();
+            }
+          }}
+          className="pressable liquid-glass inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold text-[var(--ink)]"
+        >
+          {sensitiveAuthorized ? (
+            <>
+              <EyeOff className="h-3.5 w-3.5" /> Ocultar dados
+            </>
+          ) : (
+            <>
+              <Eye className="h-3.5 w-3.5" /> Autorizar exposição
+            </>
+          )}
+        </button>
+      </div>
+
+      {/* KPIs */}
+      <div className="grid gap-3 @[560px]/main:grid-cols-2 @[960px]/main:grid-cols-4">
+        {[
+          ['A receber', formatBrl(recOpen), 'Em aberto'],
+          ['Recebido no mês', formatBrl(recMonth), 'Baixas confirmadas'],
+          ['A pagar', formatBrl(pagOpen), 'Compromissos em aberto'],
+          ['Vencidos', formatBrl(sum(overdue)), `${overdue.length} título(s) vencido(s)`],
+        ].map(([lbl, val, sub]) => (
+          <div key={lbl} className="rounded-[20px] border border-[var(--line)] bg-[var(--surface)] p-4">
+            <div className="text-[11px] font-medium text-[var(--ink-3)]">{lbl}</div>
+            <div className="num mt-1.5 text-[24px] font-light tracking-[-0.02em] text-[var(--ink)]">{val}</div>
+            <div className="mt-1 text-[11px] text-[var(--ink-3)]">{sub}</div>
+          </div>
+        ))}
+      </div>
+
+      <div className="liquid-glass-pill-panel inline-flex max-w-full flex-wrap rounded-2xl p-1 sm:rounded-full">
+        {(
+          [
+            ['receber', 'A receber'],
+            ['pagar', 'A pagar'],
+            ['resultado', 'Fluxo e gráficos'],
+          ] as const
+        ).map(([k, l]) => (
+          <button
+            key={k}
+            type="button"
+            aria-pressed={tab === k}
+            onClick={() => setTab(k)}
+            className={`pressable relative rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors duration-150 ${
+              tab === k ? 'text-white' : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
+            }`}
+          >
+            {tab === k ? (
+              <motion.span
+                layoutId="finance-tab-pill"
+                transition={reduceMotion ? { duration: 0 } : { type: 'spring', duration: 0.3, bounce: 0.14 }}
+                aria-hidden="true"
+                className="expo-glass-dark absolute inset-0 rounded-full"
+              />
+            ) : null}
+            <span className="relative z-10">{l}</span>
+          </button>
+        ))}
+      </div>
+
+      {tab === 'resultado' ? (
+        <div className="grid gap-4 @[860px]/main:grid-cols-[1.4fr_1fr]">
+          {/* Gráfico hachurado estilo "Activity" da foto Product Sales Performance */}
+          <section className="rounded-[22px] border border-[var(--line)] bg-[var(--surface)] p-5">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-[15px] font-semibold text-[var(--ink)]">Projeção semanal de caixa</h2>
+                <p className="text-xs text-[var(--ink-3)]">Próximas 7 semanas · destaque hachurado na maior movimentação</p>
+              </div>
+              <span className="liquid-glass-badge rounded-full px-3 py-1 text-[11px] font-semibold text-[var(--ink)]">
+                Saldo final: <span className="num">{formatBrl(weeks[weeks.length - 1]?.saldo ?? 0)}</span>
+              </span>
+            </div>
+
+            <div className="mt-6 flex h-[190px] items-end justify-between gap-3" role="group" aria-label="Projeção semanal de entradas e saídas">
+              {weeks.map((w, idx) => {
+                const val = Math.max(w.inn, w.out, 1);
+                const pct = Math.max(18, Math.round((val / maxWeekVal) * 100));
+                const isHighlight = hoveredWeekIdx === idx || (hoveredWeekIdx === null && peakWeekIdx === idx);
+                return (
+                  <div
+                    key={w.label}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`${w.label}: saldo ${formatBrl(w.saldo)}`}
+                    onMouseEnter={() => setHoveredWeekIdx(idx)}
+                    onMouseLeave={() => setHoveredWeekIdx(null)}
+                    onFocus={() => setHoveredWeekIdx(idx)}
+                    onBlur={() => setHoveredWeekIdx(null)}
+                    className="relative flex h-full flex-1 cursor-pointer flex-col items-center justify-end outline-none"
+                  >
+                    {isHighlight ? (
+                      <span className="num mb-1.5 rounded-full bg-[var(--lime)] px-2 py-0.5 text-[10px] font-bold whitespace-nowrap text-[var(--lime-ink)]">
+                        {formatBrl(w.saldo)}
+                      </span>
+                    ) : null}
+                    <div
+                      style={{ height: `${pct}%` }}
+                      className={`w-full rounded-2xl border transition-[background-color,border-color] duration-150 motion-reduce:transition-none ${
+                        isHighlight
+                          ? 'diagonal-hatch-lime border-[var(--lime-strong)]'
+                          : 'border-transparent bg-[var(--surface-subtle)]'
+                      }`}
+                    />
+                    <span className="num mt-2 text-[10px] font-medium text-[var(--ink-3)]">{w.shortLabel}</span>
+                  </div>
+                );
+              })}
+            </div>
+            {(() => {
+              const fallbackIdx = peakWeekIdx >= 0 ? peakWeekIdx : 0;
+              const activeW = weeks[hoveredWeekIdx ?? fallbackIdx];
+              if (!activeW) return null;
+              return (
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[var(--surface-muted)] px-3 py-2 text-[11px]">
+                  <span className="font-medium text-[var(--ink-2)]">
+                    Semana <strong className="text-[var(--ink)]">{activeW.label}</strong>
+                  </span>
+                  <div className="num flex flex-wrap items-center gap-3 font-semibold">
+                    <span className="text-[var(--green-ink)]">+ {formatBrl(activeW.inn)}</span>
+                    <span className="text-[var(--red-ink)]">− {formatBrl(activeW.out)}</span>
+                    <span className="text-[var(--ink)]">Saldo: {formatBrl(activeW.saldo)}</span>
+                  </div>
+                </div>
+              );
+            })()}
+          </section>
+
+          {/* Barras largas em pílula estilo "Virtual Cards" da foto */}
+          <section className="rounded-[22px] border border-[var(--line)] bg-[var(--surface)] p-5">
+            <h2 className="text-[15px] font-semibold text-[var(--ink)]">Meios de pagamento realizados</h2>
+            <p className="mt-0.5 text-xs text-[var(--ink-3)]">Distribuição sobre títulos liquidados</p>
+
+            <div className="mt-5 space-y-3">
+              {paymentMix.map((m) => (
+                <div key={m.forma} className="grid grid-cols-[110px_1fr] items-center gap-3 text-xs">
+                  <span className="truncate font-medium text-[var(--ink-2)]">{m.forma}</span>
+                  <div className="relative h-9 overflow-hidden rounded-xl bg-[var(--surface-subtle)]">
+                    <div
+                      style={{ width: `${Math.max(18, m.pct)}%` }}
+                      className="flex h-full items-center rounded-xl bg-[var(--surface)] px-3 shadow-xs"
+                    >
+                      <span className="num font-semibold text-[var(--ink)]">{m.pct}%</span>
+                    </div>
+                    <span className="num pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-[11px] font-medium text-[var(--ink-2)]">
+                      {formatBrl(m.cents)}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        </div>
+      ) : (
+        <div data-scroll-x="true" className="ios-scroll max-h-[65dvh] overflow-x-auto overflow-y-auto rounded-[22px] border border-[var(--line)] bg-[var(--surface)]">
+          <table className="w-full border-collapse text-left text-xs">
+            <thead className="sticky top-0 z-10">
+              <tr className="border-b border-[var(--line)] bg-[var(--surface-muted)] text-[10px] font-semibold tracking-wider text-[var(--ink-3)] uppercase">
+                <th className="px-4 py-3">Descrição</th>
+                <th className="px-4 py-3">Categoria</th>
+                <th className="px-4 py-3">Vencimento</th>
+                <th className="px-4 py-3 text-right">Valor</th>
+                <th className="px-4 py-3">Situação</th>
+                <th className="px-4 py-3 text-right">Ações</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--line)]">
+              {list.map((f) => {
+                const d = daysToIso(f.vencimento);
+                return (
+                  <tr
+                    key={f.id}
+                    onContextMenu={(e) =>
+                      ctxMenu.open(
+                        e,
+                        [
+                          ...(!f.pago
+                            ? [
+                                {
+                                  id: 'settle',
+                                  label: 'Dar baixa / Liquidar título',
+                                  onSelect: () => {
+                                    setSettleTarget(f);
+                                    setSettleForma(f.forma || FORMAS[0]);
+                                    setSettleDate(todayIso());
+                                    setSettleProof('');
+                                  },
+                                },
+                              ]
+                            : [
+                                {
+                                  id: 'receipt',
+                                  label: 'Imprimir recibo (2 vias)',
+                                  onSelect: () =>
+                                    setPrintDoc({
+                                      title: `Recibo ${f.recibo || f.codigo}`,
+                                      subtitle: 'Comprovante em 2 vias com valor por extenso',
+                                      filename: `recibo-${f.recibo || f.codigo}`,
+                                      html: buildReceiptHtml(db, f.id, user.nome),
+                                    }),
+                                },
+                              ]),
+                          { id: 'new', label: 'Adicionar lançamento', onSelect: () => setNewModal(true) },
+                          { id: 'refresh', label: 'Atualizar financeiro', onSelect: () => notify('Financeiro atualizado', 'info') },
+                        ],
+                        `${f.codigo} · ${f.descricao}`,
+                      )
+                    }
+                    className={f.pago ? 'opacity-65' : 'hover:bg-[var(--surface-muted)]'}
+                  >
+                    <td className="px-4 py-3">
+                      <div className="font-semibold text-[var(--ink)]">{f.descricao}</div>
+                      <div className="mono text-xs text-[var(--ink-3)]">
+                        {f.codigo} · {formatInstallmentLabel(f)}
+                        {f.recibo ? ` · ${f.recibo}` : ''}
+                        {f.verificacaoRef ? ` · Ref: ${f.verificacaoRef}` : ''}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 text-[var(--ink-2)]">{f.categoria}</td>
+                    <td className="num px-4 py-3">{formatDateBr(f.vencimento)}</td>
+                    <td className="num px-4 py-3 text-right font-bold">{formatBrl(f.valorCents)}</td>
+                    <td className="px-4 py-3">
+                      {f.pago ? (
+                        <span className="rounded-full bg-[var(--green-soft)] px-2.5 py-0.5 text-[10.5px] font-semibold text-[var(--green-ink)]">
+                          ✓ Pagamento já executado · {formatDateBr(f.pagoEm)}
+                        </span>
+                      ) : d !== null && d < 0 ? (
+                        <span className="rounded-full bg-[var(--red-soft)] px-2.5 py-0.5 text-[10.5px] font-semibold text-[var(--red-ink)]">
+                          Vencido {-d}d
+                        </span>
+                      ) : (
+                        <span className="rounded-full bg-[var(--surface-subtle)] px-2.5 py-0.5 text-[10.5px] font-medium text-[var(--ink-2)]">
+                          Em aberto
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      {f.pago ? (
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPrintDoc({
+                                title: `Recibo ${f.recibo || f.codigo}`,
+                                subtitle: 'Comprovante em 2 vias com valor por extenso',
+                                filename: `recibo-${f.recibo || f.codigo}`,
+                                html: buildReceiptHtml(db, f.id, user.nome),
+                              })
+                            }
+                            className="pressable inline-flex items-center gap-1 rounded-full border border-[var(--line)] px-2.5 py-1 text-[11px] font-medium hover:bg-[var(--surface-muted)]"
+                          >
+                            <FileText className="h-3 w-3" /> Recibo (2 vias)
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              confirmWithPassword({
+                                title: `Estornar baixa ${f.codigo}`,
+                                description: `Estornar liquidação de ${formatBrl(f.valorCents)} (${f.descricao}) reabrirá o título no fluxo financeiro.`,
+                                actionLabel: `Estornar título ${f.codigo}`,
+                                confirmLabel: 'Confirmar estorno',
+                                requiredRoles: ['admin', 'gestor'],
+                                onAuthorized: () => reverseFin(f.id),
+                              })
+                            }
+                            title="Estornar"
+                            className="pressable inline-flex items-center gap-1 rounded-full border border-[var(--line)] px-2.5 py-1 text-[11px] font-medium"
+                          >
+                            <RotateCcw className="h-3 w-3" /> Estornar
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="inline-flex items-center gap-1">
+                          {f.tipo === 'receber' ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const cli = f.clienteId ? db.clientes.find((c) => c.id === f.clienteId) : undefined;
+                                setPixCharge({
+                                  title: `Cobrança Pix · ${f.refCodigo || f.codigo}`,
+                                  subtitle: 'Valor carregado automaticamente do lançamento/serviço',
+                                  amountCents: f.valorCents,
+                                  txid: f.refCodigo || f.codigo,
+                                  description: f.descricao,
+                                  serviceLabel: `${f.descricao}${cli ? ` · ${cli.nome}` : ''}`,
+                                  allowCustomAmount: !f.ref,
+                                  onConfirmPaidPix: (_preset, e2eRef) =>
+                                    f.ref
+                                      ? autoSettleOrder(f.ref, 'PIX', e2eRef ?? '', f.id)
+                                      : settleFin(f.id, todayIso(), 'PIX', e2eRef ?? ''),
+                                });
+                              }}
+                              title="Gerar QR Code Pix para recebimento"
+                              className="pressable liquid-glass inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold text-[var(--ink)]"
+                            >
+                              <QrCode className="h-3.5 w-3.5 text-[var(--green)]" /> Pix
+                            </button>
+                          ) : null}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSettleTarget(f);
+                              setSettleForma(f.forma || FORMAS[0]);
+                              setSettleDate(todayIso());
+                              setSettleProof('');
+                            }}
+                            className="pressable inline-flex items-center gap-1 rounded-full bg-[var(--ink)] px-3 py-1 text-xs font-semibold text-white"
+                          >
+                            <Check className="h-3.5 w-3.5 text-[var(--lime)]" /> Baixar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              confirmWithPassword({
+                                title: `Cancelar lançamento ${f.codigo}`,
+                                description: `Cancelar ${f.descricao} (${formatBrl(f.valorCents)}) removerá o título do saldo ativo.`,
+                                actionLabel: `Cancelar título ${f.codigo}`,
+                                confirmLabel: 'Confirmar cancelamento',
+                                requiredRoles: ['admin', 'gestor'],
+                                onAuthorized: () => cancelFin(f.id, 'Cancelado mediante autorização'),
+                              })
+                            }
+                            title="Cancelar"
+                            className="pressable grid h-7 w-7 place-items-center rounded-full text-[var(--ink-3)] hover:bg-[var(--red-soft)] hover:text-[var(--red)]"
+                          >
+                            <Ban className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <Modal
+        open={quickPixModal}
+        onClose={() => setQuickPixModal(false)}
+        size="sm"
+        title="Pix Rápido — Vincular Cliente"
+        subtitle="Toda entrada financeira exige vínculo obrigatório a um cliente cadastrado"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setQuickPixModal(false)}
+              className="pressable rounded-full border border-[var(--line)] px-4 py-2 text-xs font-medium"
+            >
+              Cancelar
+            </button>
+            <span className="flex-1" />
+            <button
+              type="button"
+              onClick={() => {
+                const cli = db.clientes.find((c) => c.id === quickPixClientId);
+                if (!cli) {
+                  notify('Selecione um cliente obrigatório antes de gerar o QR Pix.', 'error');
+                  return;
+                }
+                setQuickPixModal(false);
+                setPixCharge({
+                  title: `QR Code Pix · ${cli.nome}`,
+                  subtitle: `Cliente vinculado: ${cli.codigo} · ${cli.nome}`,
+                  amountCents: 0,
+                  txid: cli.codigo.replace(/[^A-Z0-9]/gi, '').slice(0, 20) || 'PIX',
+                  description: quickPixDesc.trim() || `Recebimento Pix - ${cli.nome}`,
+                  serviceLabel: `${cli.codigo} · ${cli.nome}`,
+                  allowCustomAmount: true,
+                });
+              }}
+              className="pressable rounded-full bg-[var(--ink)] px-4 py-2 text-xs font-semibold text-white"
+            >
+              Gerar QR Pix
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-3 text-xs">
+          <label className="block">
+            <span className="mb-1 block font-medium text-[var(--ink-2)]">Cliente *</span>
+            <select
+              aria-label="Cliente do Pix Rápido"
+              value={quickPixClientId}
+              onChange={(e) => setQuickPixClientId(e.target.value)}
+              className="h-9 w-full rounded-xl border border-[var(--line-strong)] px-2"
+            >
+              <option value="">Selecione um cliente...</option>
+              {db.clientes
+                .filter((c) => !c.inativo)
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.codigo} · {c.nome}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <label className="block">
+            <span className="mb-1 block font-medium text-[var(--ink-2)]">Referência / Descrição</span>
+            <input
+              value={quickPixDesc}
+              onChange={(e) => setQuickPixDesc(e.target.value)}
+              placeholder="Ex.: Sinal de serviço ou parcela avulsa"
+              className="h-9 w-full rounded-xl border border-[var(--line-strong)] px-3"
+            />
+          </label>
+        </div>
+      </Modal>
+
+      <Modal
+        open={newModal}
+        onClose={() => setNewModal(false)}
+        size="sm"
+        title="Novo lançamento financeiro"
+        footer={
+          <>
+            <span className="flex-1" />
+            <button
+              type="button"
+              onClick={() => {
+                const cents = parseMoneyToCents(valorStr);
+                if (!descricao.trim()) {
+                  notify('Informe a descrição do lançamento.', 'error');
+                  return;
+                }
+                if (cents <= 0) {
+                  notify('Informe um valor maior que R$ 0,00.', 'error');
+                  return;
+                }
+                if (tipo === 'receber' && !entryClientId) {
+                  notify('Selecione um cliente obrigatório para registrar uma entrada financeira.', 'error');
+                  return;
+                }
+                createFinEntry({
+                  tipo,
+                  categoria,
+                  descricao: descricao.trim(),
+                  valorCents: cents,
+                  vencimento: venc,
+                  pago: false,
+                  ...(tipo === 'receber' && entryClientId ? { clienteId: entryClientId } : {}),
+                });
+                setDescricao('');
+                setValorStr('');
+                setEntryClientId('');
+                setNewModal(false);
+              }}
+              className="pressable rounded-full bg-[var(--ink)] px-4 py-2 text-xs font-semibold text-white"
+            >
+              Lançar
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-3 text-xs">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <label className="block">
+              <span className="mb-1 block font-medium text-[var(--ink-2)]">Tipo</span>
+              <select
+                value={tipo}
+                onChange={(e) => {
+                  const nextTipo = e.target.value as 'pagar' | 'receber';
+                  setTipo(nextTipo);
+                  setCategoria(
+                    nextTipo === 'receber'
+                      ? 'Receita de vendas/serviços'
+                      : (Object.keys(CAT_DESPESA)[0] ?? 'Despesas fixas'),
+                  );
+                }}
+                className="h-9 w-full rounded-xl border border-[var(--line-strong)] px-2"
+              >
+                <option value="pagar">Despesa (a pagar)</option>
+                <option value="receber">Receita (a receber)</option>
+              </select>
+            </label>
+            <label className="block">
+              <span className="mb-1 block font-medium text-[var(--ink-2)]">Categoria</span>
+              <select value={categoria} onChange={(e) => setCategoria(e.target.value)} className="h-9 w-full rounded-xl border border-[var(--line-strong)] px-2">
+                {(tipo === 'receber' ? ['Receita de vendas/serviços', 'Outras receitas'] : Object.keys(CAT_DESPESA)).map((c) => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+          {tipo === 'receber' ? (
+            <label className="block">
+              <span className="mb-1 block font-medium text-[var(--ink-2)]">Cliente vinculado *</span>
+              <select
+                aria-label="Cliente vinculado"
+                value={entryClientId}
+                onChange={(e) => setEntryClientId(e.target.value)}
+                required
+                className="h-9 w-full rounded-xl border border-[var(--line-strong)] px-2"
+              >
+                <option value="">Selecione um cliente obrigatório...</option>
+                {db.clientes
+                  .filter((c) => !c.inativo)
+                  .map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.codigo} · {c.nome}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          ) : null}
+          <label className="block">
+            <span className="mb-1 block font-medium text-[var(--ink-2)]">Descrição *</span>
+            <input value={descricao} onChange={(e) => setDescricao(e.target.value)} className="h-9 w-full rounded-xl border border-[var(--line-strong)] px-3" />
+          </label>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <label className="block">
+              <span className="mb-1 block font-medium text-[var(--ink-2)]">Valor (R$) *</span>
+              <input value={valorStr} onChange={(e) => setValorStr(e.target.value)} placeholder="0,00" className="num h-9 w-full rounded-xl border border-[var(--line-strong)] px-3" />
+            </label>
+            <label className="block">
+              <span className="mb-1 block font-medium text-[var(--ink-2)]">Vencimento</span>
+              <input type="date" value={venc} onChange={(e) => setVenc(e.target.value)} className="h-9 w-full rounded-xl border border-[var(--line-strong)] px-3" />
+            </label>
+          </div>
+        </div>
+      </Modal>
+      <Modal
+        open={Boolean(settleTarget)}
+        onClose={() => setSettleTarget(null)}
+        size="sm"
+        title={settleTarget ? `Registrar baixa · ${settleTarget.codigo}` : 'Registrar baixa'}
+        subtitle={settleTarget ? `${settleTarget.descricao} · ${formatBrl(settleTarget.valorCents)}` : ''}
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setSettleTarget(null)}
+              className="pressable rounded-full border border-[var(--line)] px-4 py-2 text-xs font-medium"
+            >
+              Cancelar
+            </button>
+            <span className="flex-1" />
+            <button
+              type="button"
+              onClick={() => {
+                if (!settleTarget) return;
+                const ok =
+                  settleTarget.ref && settleTarget.tipo === 'receber'
+                    ? autoSettleOrder(settleTarget.ref, settleForma, settleProof, settleTarget.id)
+                    : settleFin(settleTarget.id, settleDate, settleForma, settleProof);
+                if (ok) {
+                  setSettleTarget(null);
+                  setSettleProof('');
+                }
+              }}
+              className="pressable rounded-full bg-[var(--ink)] px-5 py-2 text-xs font-semibold text-white"
+            >
+              Confirmar pagamento
+            </button>
+          </>
+        }
+      >
+        {settleTarget ? (
+          <div className="space-y-3 text-xs">
+            <label className="block">
+              <span className="mb-1 block font-medium text-[var(--ink-2)]">Forma de pagamento</span>
+              <select
+                aria-label="Forma de pagamento da baixa"
+                value={settleForma}
+                onChange={(e) => setSettleForma(e.target.value)}
+                className="h-9 w-full rounded-xl border border-[var(--line-strong)] px-2"
+              >
+                {FORMAS.map((fm) => (
+                  <option key={fm} value={fm}>
+                    {fm}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block">
+              <span className="mb-1 block font-medium text-[var(--ink-2)]">Data da liquidação</span>
+              <input
+                type="date"
+                aria-label="Data da liquidação"
+                value={settleDate}
+                onChange={(e) => setSettleDate(e.target.value)}
+                className="h-9 w-full rounded-xl border border-[var(--line-strong)] px-3"
+              />
+            </label>
+            <label className="block">
+              <span className="mb-1 block font-medium text-[var(--ink-2)]">
+                Comprovante real (E2E Pix / NSU Cartão / Recibo){settleTarget.tipo === 'receber' && (settleForma.toLowerCase().includes('pix') || settleForma.toLowerCase().includes('cart')) ? ' *' : ''}
+              </span>
+              <input
+                aria-label="Comprovante da liquidação"
+                value={settleProof}
+                onChange={(e) => setSettleProof(e.target.value)}
+                placeholder="Ex: E2E123456 ou NSU 889911"
+                className="mono h-9 w-full rounded-xl border border-[var(--line-strong)] px-3"
+              />
+            </label>
+          </div>
+        ) : null}
+      </Modal>
+      <PrintPreviewModal doc={printDoc} onClose={() => setPrintDoc(null)} />
+      <PixQrModal charge={pixCharge} onClose={() => setPixCharge(null)} />
+      {securityModal}
+    </div>
+  );
+};

@@ -1,0 +1,871 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
+import {
+  AlertTriangle,
+  Calendar,
+  Check,
+  ChevronDown,
+  Clock,
+  FileText,
+  Layers,
+  Plus,
+  RotateCcw,
+  Truck,
+} from 'lucide-react';
+import {
+  calcOrderTotals,
+  classifyOrderManchester,
+  isNfPending,
+  isOrderLate,
+  isOrderParked,
+  lastOrderMove,
+  orderCode,
+} from '../domain/calc.js';
+import { CONDICOES, formatOrderPhase, MANCHESTER_META } from '../domain/constants.js';
+import { daysSinceTs, daysToIso, formatDateBr, formatDateTimeBr, isoOfTs, normText, todayIso } from '../domain/dates.js';
+import { formatBrl } from '../domain/money.js';
+import type { ErpDatabase, ManchesterColor, Order } from '../domain/types.js';
+import { useErp } from '../store/erpStore.js';
+import { useSecurityConfirm } from '../components/auth/SecurityConfirmModal.js';
+import { NfseEmissionModal } from '../components/fiscal/NfseEmissionModal.js';
+import { evaluateNfseEligibility } from '../domain/nfse.js';
+import { useContextMenu } from '../components/common/ContextMenu.js';
+import { VehiclePlatesBadge } from '../components/common/VehiclePlatesBadge.js';
+import { useApprovalAuthorizer } from '../components/orders/ApprovalAuthorizerModal.js';
+import { PresetServicesShelf, type PresetLaunchRequest } from '../components/kanban/PresetServicesShelf.js';
+
+const MANCHESTER_DOT_STYLES: Record<
+  ManchesterColor,
+  { dotClass: string; ringClass: string; rule: string }
+> = {
+  azul: {
+    dotClass: 'bg-[var(--blue)]',
+    ringClass: 'ring-[var(--blue)]/40',
+    rule: 'Orçamentos ativos em análise ou aguardando aprovação dentro da validade.',
+  },
+  amarelo: {
+    dotClass: 'bg-[var(--amber)]',
+    ringClass: 'ring-[var(--amber)]/45',
+    rule: 'Ordens em Execução, Qualidade ou Entrega dentro do prazo combinado.',
+  },
+  vermelho: {
+    dotClass: 'bg-[var(--red)]',
+    ringClass: 'ring-[var(--red)]/45',
+    rule: 'Prazo ou parcela vencida, orçamento sem retorno, pausado, cancelado ou recusado.',
+  },
+  verde: {
+    dotClass: 'bg-[var(--green)]',
+    ringClass: 'ring-[var(--green)]/45',
+    rule: 'Serviços concluídos em todas as etapas com pagamento verificado e consolidado.',
+  },
+};
+
+interface KanbanViewProps {
+  onNewQuote: () => void;
+  onOpenOrder: (orderId: string) => void;
+}
+
+type ColId = 'orc' | 'exec' | 'ent' | 'park';
+
+function colOfOrder(p: Order, db: ErpDatabase, includeExecuted = false): ColId | null {
+  const manchester = classifyOrderManchester(p, db);
+  if (manchester.isExecutedArchive && !includeExecuted) return null;
+  if (p.fase === 'orcamento') return isOrderParked(p, db) ? 'park' : 'orc';
+  if (p.fase === 'producao' || p.fase === 'qualidade') return 'exec';
+  if (p.fase === 'expedicao' || p.fase === 'concluido') return 'ent';
+  return 'park';
+}
+
+function getOrderDelayLabel(p: Order, db: ErpDatabase): string | null {
+  if (p.fase === 'orcamento') {
+    const valDays = daysToIso(p.validade);
+    if (valDays !== null && valDays < 0) return `Validade vencida (${-valDays}d)`;
+    if (p.enviado && daysSinceTs(p.enviadoEm ?? p.criado) >= db.config.diasSemRetorno) {
+      return `Sem retorno há ${daysSinceTs(p.enviadoEm ?? p.criado)}d`;
+    }
+    return null;
+  }
+  if (isOrderLate(p)) {
+    const days = daysToIso(p.prazo);
+    return days !== null ? `${-days}d atraso` : 'Atrasado';
+  }
+  if (p.fase === 'expedicao' && p.entrega?.status === 'agendado') {
+    const entDays = daysToIso(p.entrega.data);
+    if (entDays !== null && entDays < 0) return `Entrega atrasada (${-entDays}d)`;
+  }
+  if (p.pausado && daysSinceTs(p.pausado.ts) >= db.config.diasParado) {
+    return `Pausado há ${daysSinceTs(p.pausado.ts)}d`;
+  }
+  if ((p.fase === 'producao' || p.fase === 'qualidade') && daysSinceTs(lastOrderMove(p)) >= db.config.diasParado) {
+    return `Parado há ${daysSinceTs(lastOrderMove(p))}d`;
+  }
+  return null;
+}
+
+export const KanbanView: React.FC<KanbanViewProps> = ({ onNewQuote, onOpenOrder }) => {
+  const { db, user, approve, revive, pause, resume, notify } = useErp();
+  const ctxMenu = useContextMenu();
+  const { confirmWithPassword, securityModal } = useSecurityConfirm();
+  const { requestAuthorization, authorizerModal } = useApprovalAuthorizer();
+  const [filter, setFilter] = useState<'todos' | 'atrasados' | 'prioridade' | 'pausados' | 'hoje' | 'nf'>('todos');
+  const reduceMotion = useReducedMotion();
+  const [manchesterFilter, setManchesterFilter] = useState<ManchesterColor | null>(null);
+  const [legendOpen, setLegendOpen] = useState(false);
+  const legendRef = useRef<HTMLDivElement>(null);
+  const [query, setQuery] = useState('');
+  const [laneOpen, setLaneOpen] = useState(true);
+  const [executedOpen, setExecutedOpen] = useState(true);
+  const [dragCol, setDragCol] = useState<'orc' | 'exec' | 'ent' | null>(null);
+  const [launchReq, setLaunchReq] = useState<PresetLaunchRequest | null>(null);
+  const [nfseOrderId, setNfseOrderId] = useState<string | null>(null);
+  const nfseOrder = useMemo(
+    () => (nfseOrderId ? db.pedidos.find((o) => o.id === nfseOrderId) ?? null : null),
+    [db.pedidos, nfseOrderId],
+  );
+
+  useEffect(() => {
+    if (!legendOpen) return;
+    const onOutside = (e: PointerEvent) => {
+      if (legendRef.current && !legendRef.current.contains(e.target as Node)) setLegendOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (document.querySelector('[data-idle-lock]') !== null) return;
+      if (e.key === 'Escape') setLegendOpen(false);
+    };
+    window.addEventListener('pointerdown', onOutside, true);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', onOutside, true);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [legendOpen]);
+
+  const manchesterCounts = useMemo(() => {
+    const counts: Record<ManchesterColor, number> = { azul: 0, amarelo: 0, vermelho: 0, verde: 0 };
+    for (const p of db.pedidos) {
+      counts[classifyOrderManchester(p, db).color] += 1;
+    }
+    return counts;
+  }, [db]);
+
+  const delayStats = useMemo(() => {
+    const byCol: Record<'orc' | 'exec' | 'ent', number> = { orc: 0, exec: 0, ent: 0 };
+    for (const p of db.pedidos) {
+      const col = colOfOrder(p, db);
+      if (col !== 'orc' && col !== 'exec' && col !== 'ent') continue;
+      if (getOrderDelayLabel(p, db) !== null) {
+        byCol[col] += 1;
+      }
+    }
+    return { byCol, total: byCol.orc + byCol.exec + byCol.ent };
+  }, [db]);
+
+  const rankByOrderId = useMemo(() => {
+    const sorted = db.pedidos
+      .filter((p) => p.fase !== 'cancelado' && p.fase !== 'perdido')
+      .slice()
+      .sort((a, b) => b.criado - a.criado);
+    const map = new Map<string, 1 | 2>();
+    if (sorted[0]) map.set(sorted[0].id, 1);
+    if (sorted[1]) map.set(sorted[1].id, 2);
+    return map;
+  }, [db.pedidos]);
+
+  const paidByOrderId = useMemo(() => {
+    const map = new Map<string, { paidCents: number; openCents: number; fullyPaid: boolean }>();
+    for (const f of db.financeiro) {
+      if (!f.ref || f.tipo !== 'receber' || f.cancelado) continue;
+      const cur = map.get(f.ref) ?? { paidCents: 0, openCents: 0, fullyPaid: false };
+      if (f.pago) cur.paidCents += f.valorCents;
+      else cur.openCents += f.valorCents;
+      cur.fullyPaid = cur.paidCents > 0 && cur.openCents === 0;
+      map.set(f.ref, cur);
+    }
+    return map;
+  }, [db.financeiro]);
+
+  const filteredBoard = useMemo(() => {
+    const q = normText(query);
+    const includeGreen = manchesterFilter === 'verde';
+    return db.pedidos
+      .filter((p) => {
+        const col = colOfOrder(p, db, includeGreen);
+        if (col !== 'orc' && col !== 'exec' && col !== 'ent') return false;
+        if (manchesterFilter && classifyOrderManchester(p, db).color !== manchesterFilter) return false;
+        if (q) {
+          const cli = db.clientes.find((c) => c.id === p.clienteId)?.nome ?? '';
+          const placas = p.veiculoIds
+            .map((id) => {
+              const v = db.veiculos.find((x) => x.id === id);
+              return v ? [v.placa, ...(v.placasAdicionais ?? [])].join(' ') : '';
+            })
+            .join(' ');
+          if (!normText(`${p.codigo} ${p.ov ?? ''} ${p.rastreio ?? ''} ${cli} ${placas}`).includes(q)) {
+            return false;
+          }
+        }
+        if (filter === 'atrasados') return getOrderDelayLabel(p, db) !== null;
+        if (filter === 'prioridade') return p.prioridade === 'alta' || p.prioridade === 'urgente';
+        if (filter === 'pausados') return Boolean(p.pausado);
+        if (filter === 'hoje') return p.fase === 'expedicao' && p.entrega?.status === 'agendado' && p.entrega.data === todayIso();
+        if (filter === 'nf') return isNfPending(p);
+        return true;
+      })
+      .sort((a, b) => b.criado - a.criado);
+  }, [db, filter, manchesterFilter, query]);
+
+  const parkedOrders = useMemo(
+    () =>
+      db.pedidos
+        .filter((p) => colOfOrder(p, db) === 'park')
+        .sort((a, b) => lastOrderMove(b) - lastOrderMove(a)),
+    [db],
+  );
+
+  const executedOrders = useMemo(
+    () =>
+      db.pedidos
+        .filter((p) => classifyOrderManchester(p, db).isExecutedArchive)
+        .sort((a, b) => (b.concluidoEm ?? b.criado) - (a.concluidoEm ?? a.criado)),
+    [db],
+  );
+
+  const cols: Array<{ id: 'orc' | 'exec' | 'ent'; nome: string; desc: string; Icon: typeof FileText }> = [
+    { id: 'orc', nome: 'Orçamentos', desc: 'Propostas em análise (Azul)', Icon: FileText },
+    { id: 'exec', nome: 'Execução', desc: `${db.config.etapas.join(' · ')} · Qualidade`, Icon: Layers },
+    { id: 'ent', nome: 'Entrega & Quitação', desc: 'Agendar, concluir, NF e quitação', Icon: Truck },
+  ];
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div className="text-[11px] font-semibold tracking-[0.12em] text-[var(--ink-3)] uppercase">
+            Fluxo operacional
+          </div>
+          <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-[var(--ink)]">
+            Orçamentos, execução e entrega
+          </h1>
+        </div>
+        <button
+          type="button"
+          onClick={onNewQuote}
+          className="pressable inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--ink)] px-4 text-xs font-semibold text-white"
+        >
+          <Plus className="h-3.5 w-3.5" /> Novo orçamento
+        </button>
+      </div>
+
+      {/* Filtros horizontais com alerta visual de atrasos */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="inline-flex flex-wrap items-center rounded-full border border-[var(--line)] bg-[var(--surface)] p-1">
+          {(
+            [
+              ['todos', 'Todos'],
+              ['atrasados', 'Atrasados'],
+              ['prioridade', 'Prioridade'],
+              ['pausados', 'Pausados'],
+              ['hoje', 'Entregas hoje'],
+              ['nf', 'NF pendente'],
+            ] as const
+          ).map(([k, l]) => (
+            <button
+              key={k}
+              type="button"
+              aria-pressed={filter === k}
+              onClick={() => setFilter(k)}
+              className={`pressable relative inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors duration-150 ${
+                filter === k ? 'text-white' : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
+              }`}
+            >
+              {filter === k ? (
+                <motion.span
+                  layoutId="kanban-filter-pill"
+                  transition={reduceMotion ? { duration: 0 } : { type: 'spring', duration: 0.3, bounce: 0.14 }}
+                  aria-hidden="true"
+                  className="expo-glass-dark absolute inset-0 rounded-full"
+                />
+              ) : null}
+              <span className="relative z-10">{l}</span>
+              {k === 'atrasados' && delayStats.total > 0 ? (
+                <span
+                  aria-label={`${delayStats.total} atraso(s) em aberto`}
+                  className="kanban-alert-pulse num relative z-10 grid h-4 min-w-4 place-items-center rounded-full bg-[var(--red)] px-1 text-[10px] leading-none font-bold text-white"
+                >
+                  {delayStats.total}
+                </span>
+              ) : null}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto">
+          {delayStats.total > 0 ? (
+            <button
+              type="button"
+              aria-pressed={filter === 'atrasados'}
+              onClick={() => setFilter((prev) => (prev === 'atrasados' ? 'todos' : 'atrasados'))}
+              title="Filtrar todos os atrasos no quadro"
+              className="pressable inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--red)]/35 bg-[var(--red-soft)] px-3 text-xs font-semibold text-[var(--red-ink)]"
+            >
+              <AlertTriangle className="kanban-alert-pulse h-3.5 w-3.5" />
+              <span className="num">{delayStats.total}</span>
+              <span>{delayStats.total === 1 ? 'atraso' : 'atrasos'}</span>
+            </button>
+          ) : null}
+          <div className="relative flex w-full max-w-[360px] items-center gap-1.5" ref={legendRef}>
+            <input
+              aria-label="Filtrar cards no quadro"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Filtrar cliente, placa, OV ou orçamento…"
+              className="h-9 min-w-0 flex-1 rounded-full border border-[var(--line)] bg-[var(--surface)] px-4 text-xs outline-none focus:border-[var(--ink)]"
+            />
+
+            {/* 4 bolinhas compactas de prioridade Manchester + janela tátil Apple Liquid Glass */}
+            <div
+              className="flex shrink-0 items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--surface)] px-2 py-1.5"
+              onMouseEnter={() => setLegendOpen(true)}
+            >
+              {(['azul', 'amarelo', 'vermelho', 'verde'] as const).map((colorKey) => {
+                const active = manchesterFilter === colorKey;
+                return (
+                  <button
+                    key={colorKey}
+                    type="button"
+                    data-testid={`manchester-dot-${colorKey}`}
+                    aria-label={`Filtrar prioridade ${MANCHESTER_META[colorKey].label}`}
+                    aria-pressed={active}
+                    onClick={() => {
+                      setManchesterFilter((prev) => (prev === colorKey ? null : colorKey));
+                      setLegendOpen(true);
+                    }}
+                    className={`pressable h-3.5 w-3.5 rounded-full transition-transform ${MANCHESTER_DOT_STYLES[colorKey].dotClass} ${
+                      active ? `scale-115 ring-3 ${MANCHESTER_DOT_STYLES[colorKey].ringClass}` : 'opacity-85 hover:scale-110 hover:opacity-100'
+                    }`}
+                  />
+                );
+              })}
+            </div>
+
+            {legendOpen ? (
+              <div
+                role="region"
+                aria-label="Legenda da escala de prioridade Manchester"
+                data-testid="manchester-legend-popover"
+                onMouseLeave={() => setLegendOpen(false)}
+                className="ui-glass-popover liquid-glass-legend absolute top-full right-0 z-40 mt-2 w-[min(310px,calc(100vw-2rem))] rounded-2xl p-3 text-xs text-[var(--ink)]"
+              >
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="text-[11px] font-bold tracking-wide text-[var(--ink)] uppercase">
+                    Escala de Prioridade
+                  </span>
+                  {manchesterFilter ? (
+                    <button
+                      type="button"
+                      onClick={() => setManchesterFilter(null)}
+                      className="text-[10.5px] font-semibold text-[var(--blue)] hover:underline"
+                    >
+                      Limpar filtro
+                    </button>
+                  ) : (
+                    <span className="text-[10px] text-[var(--ink-3)]">Clique na cor p/ filtrar</span>
+                  )}
+                </div>
+                <div className="space-y-1.5">
+                  {(['azul', 'amarelo', 'vermelho', 'verde'] as const).map((colorKey) => {
+                    const active = manchesterFilter === colorKey;
+                    return (
+                      <button
+                        key={colorKey}
+                        type="button"
+                        onClick={() => setManchesterFilter((prev) => (prev === colorKey ? null : colorKey))}
+                        className={`flex w-full items-start gap-2 rounded-xl px-2 py-1.5 text-left transition-colors ${
+                          active ? 'bg-[var(--ink)]/10 ring-1 ring-[var(--ink)]/20' : 'hover:bg-white/60'
+                        }`}
+                      >
+                        <span className={`mt-1 h-2.5 w-2.5 shrink-0 rounded-full ${MANCHESTER_DOT_STYLES[colorKey].dotClass}`} />
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-center justify-between gap-2 font-semibold text-[var(--ink)]">
+                            <span>{MANCHESTER_META[colorKey].label}</span>
+                            <span className="num text-[10.5px] text-[var(--ink-3)]">{manchesterCounts[colorKey]}</span>
+                          </span>
+                          <span className="mt-0.5 block text-[10.5px] leading-snug text-[var(--ink-2)]">
+                            {MANCHESTER_DOT_STYLES[colorKey].rule}
+                          </span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      </div>
+
+      {/* 3 Colunas do Quadro (aceitam arrastar serviços pré-estabelecidos e cards) */}
+      <div className="grid gap-4 @[620px]/main:grid-cols-2 @[920px]/main:grid-cols-3">
+        {cols.map((col) => {
+          const items = filteredBoard.filter((p) => colOfOrder(p, db, manchesterFilter === 'verde') === col.id);
+          const colDelays = delayStats.byCol[col.id];
+          const totalCents = items.reduce(
+            (acc, p) => acc + (p.fase === 'orcamento' ? calcOrderTotals(p, db).totalCents : (p.totalCents ?? 0)),
+            0,
+          );
+          const Icon = col.Icon;
+          const isDropHot = dragCol === col.id;
+
+          return (
+            <section
+              key={col.id}
+              onDragOver={(e) => {
+                if (col.id === 'ent') return;
+                e.preventDefault();
+                setDragCol(col.id);
+              }}
+              onDragLeave={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null) && dragCol === col.id) {
+                  setDragCol(null);
+                }
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragCol(null);
+                const prodId = e.dataTransfer.getData('application/x-erp-product');
+                if (prodId) {
+                  const prod = db.produtos.find((p) => p.id === prodId);
+                  if (prod) {
+                    setLaunchReq({ product: prod, targetCol: col.id === 'exec' ? 'exec' : 'orc' });
+                  }
+                  return;
+                }
+                const orderId = e.dataTransfer.getData('application/x-erp-order');
+                if (orderId && col.id === 'exec') {
+                  const targetOrder = db.pedidos.find((x) => x.id === orderId);
+                  if (targetOrder && targetOrder.fase === 'orcamento') {
+                    requestAuthorization({
+                      order: targetOrder,
+                      initialDescontarEstoque: true,
+                      onConfirm: (payload) => approve(targetOrder.id, payload),
+                    });
+                  }
+                }
+              }}
+              className={`flex min-h-[380px] flex-col rounded-[22px] border bg-[var(--surface)] p-4 transition-colors ${
+                isDropHot ? 'border-[var(--lime-strong)] ring-2 ring-[var(--lime-soft)]' : 'border-[var(--line)]'
+              }`}
+            >
+              <div className="mb-3 border-b border-[var(--line)] pb-3">
+                <div className="flex items-center gap-2">
+                  <span className="grid h-7 w-7 place-items-center rounded-lg bg-[var(--surface-subtle)] text-[var(--ink)]">
+                    <Icon className="h-3.5 w-3.5" />
+                  </span>
+                  <h2 className="text-sm font-semibold text-[var(--ink)]">{col.nome}</h2>
+                  <div className="ml-auto flex items-center gap-1.5">
+                    {colDelays > 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => setFilter('atrasados')}
+                        aria-label={`Alertas de atraso em ${col.nome}: ${colDelays}`}
+                        title={`${colDelays} atraso(s) nesta etapa — clique para filtrar`}
+                        className="kanban-alert-pulse num inline-flex h-5 items-center gap-1 rounded-full bg-[var(--red)] px-1.5 text-[10px] font-bold text-white shadow-xs"
+                      >
+                        <AlertTriangle className="h-2.5 w-2.5" />
+                        {colDelays}
+                      </button>
+                    ) : null}
+                    <span className="num rounded-full bg-[var(--surface-subtle)] px-2 py-0.5 text-xs font-bold text-[var(--ink)]">
+                      {items.length}
+                    </span>
+                  </div>
+                </div>
+                <div className="mt-1.5 flex items-center justify-between text-[11px] text-[var(--ink-3)]">
+                  <span>{col.desc}</span>
+                  <b className="num text-[var(--ink-2)]">{formatBrl(totalCents)}</b>
+                </div>
+              </div>
+
+              <div className="space-y-2.5">
+                {items.length === 0 ? (
+                  <div className="py-12 text-center text-xs text-[var(--ink-3)]">
+                    {col.id === 'ent'
+                      ? 'Nenhum pedido nesta coluna.'
+                      : 'Solte aqui um serviço pré-estabelecido para lançar ao cliente.'}
+                  </div>
+                ) : (
+                  items.map((p) => {
+                    const cli = db.clientes.find((c) => c.id === p.clienteId)?.nome ?? '—';
+                    const total = p.totalCents ?? calcOrderTotals(p, db).totalCents;
+                    const delayLabel = getOrderDelayLabel(p, db);
+                    const late = delayLabel !== null;
+                    const rank = rankByOrderId.get(p.id);
+                    const finSummary = paidByOrderId.get(p.id);
+                    const manchester = classifyOrderManchester(p, db);
+                    const manchMeta = MANCHESTER_META[manchester.color];
+                    const timeStr = new Date(p.criado).toLocaleTimeString('pt-BR', {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                      second: '2-digit',
+                    });
+
+                    return (
+                      <article
+                        key={p.id}
+                        role="button"
+                        tabIndex={0}
+                        draggable={p.fase === 'orcamento'}
+                        onDragStart={(e) => {
+                          e.dataTransfer.setData('application/x-erp-order', p.id);
+                          e.dataTransfer.effectAllowed = 'move';
+                        }}
+                        onClick={() => onOpenOrder(p.id)}
+                        onContextMenu={(e) =>
+                          ctxMenu.open(
+                            e,
+                            [
+                              { id: 'open', label: 'Abrir / Editar ordem', onSelect: () => onOpenOrder(p.id) },
+                              ...(p.fase === 'orcamento'
+                                ? [
+                                    {
+                                      id: 'approve',
+                                      label: 'Aprovar e iniciar Execução',
+                                      onSelect: () =>
+                                        requestAuthorization({
+                                          order: p,
+                                          initialDescontarEstoque: true,
+                                          onConfirm: (payload) => approve(p.id, payload),
+                                        }),
+                                    },
+                                  ]
+                                : []),
+                              ...(p.fase === 'producao' || p.fase === 'qualidade'
+                                ? [
+                                    p.pausado
+                                      ? { id: 'resume', label: 'Retomar serviço', onSelect: () => resume(p.id) }
+                                      : {
+                                          id: 'pause',
+                                          label: 'Pausar serviço',
+                                          onSelect: () => pause(p.id, 'Pausado via menu de contexto'),
+                                        },
+                                  ]
+                                : []),
+                              { id: 'new', label: 'Adicionar novo orçamento', onSelect: onNewQuote },
+                              { id: 'refresh', label: 'Atualizar quadro', onSelect: () => notify('Quadro atualizado', 'info') },
+                            ],
+                            `${orderCode(p)} · ${cli}`,
+                          )
+                        }
+                        onKeyDown={(e) => {
+                          if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                            e.preventDefault();
+                            onOpenOrder(p.id);
+                          }
+                        }}
+                        className={`pressable cursor-pointer rounded-2xl border p-3.5 outline-none focus-visible:ring-2 focus-visible:ring-[var(--ink)] ${
+                          rank === 1
+                            ? `border-2 ${manchMeta.borderClass} ring-2 ring-[var(--lime-strong)]/60`
+                            : rank === 2
+                              ? `${manchMeta.borderClass} ring-1 ring-[var(--blue)]/40`
+                              : manchMeta.borderClass
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="mono font-semibold text-[var(--ink)]">{orderCode(p)}</span>
+                            <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${manchMeta.badgeClass}`}>
+                              {manchester.reason}
+                            </span>
+                            {rank === 1 ? (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-[var(--ink)] px-2 py-0.5 text-xs font-bold text-[var(--lime)]">
+                                <Clock className="h-3.5 w-3.5" /> Último · {timeStr}
+                              </span>
+                            ) : rank === 2 ? (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-[var(--blue-soft)] px-2 py-0.5 text-xs font-bold text-[var(--blue)]">
+                                <Clock className="h-3.5 w-3.5" /> Penúltimo · {timeStr}
+                              </span>
+                            ) : null}
+                          </div>
+                          {late ? (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--red-soft)] px-2 py-0.5 font-semibold text-[var(--red-ink)]">
+                              <span className="kanban-alert-pulse h-1.5 w-1.5 rounded-full bg-[var(--red)]" />
+                              {delayLabel}
+                            </span>
+                          ) : p.fase === 'qualidade' ? (
+                            <span className="rounded-full bg-[var(--lime)] px-2 py-0.5 font-semibold text-[var(--lime-ink)]">
+                              Qualidade
+                            </span>
+                          ) : (
+                            <span className="text-[var(--ink-3)]">
+                              {p.fase === 'orcamento'
+                                ? `Val. ${formatDateBr(p.validade)}`
+                                : `Prazo ${formatDateBr(p.prazo)}`}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="mt-1.5 font-semibold text-[var(--ink)]">{cli}</div>
+                        <div className="mono mt-0.5 text-[10px] text-[var(--ink-3)]">
+                          Inserido em {formatDateTimeBr(p.criado)}
+                        </div>
+
+                        {p.itens.length > 0 ? (
+                          <div className="mt-1.5 truncate text-[11px] text-[var(--ink-2)]">
+                            {p.itens
+                              .slice(0, 2)
+                              .map((it) => it.desc)
+                              .join(' · ')}
+                            {p.itens.length > 2 ? ` (+${p.itens.length - 2})` : ''}
+                          </div>
+                        ) : null}
+
+                        {p.expectativaEntrega ? (
+                          <div className="mt-1 text-[10.5px] font-medium text-[var(--blue)]">
+                            Expectativa entrega: {formatDateBr(p.expectativaEntrega)}
+                          </div>
+                        ) : null}
+
+                        {p.veiculoIds.length > 0 ? (
+                          <div className="mt-2 flex flex-wrap gap-1.5">
+                            {p.veiculoIds.slice(0, 3).map((vid) => {
+                              const v = db.veiculos.find((x) => x.id === vid);
+                              return v ? <VehiclePlatesBadge key={vid} vehicle={v} compact /> : null;
+                            })}
+                          </div>
+                        ) : null}
+
+                        {p.fase === 'producao' ? (
+                          <div className="mt-2.5 grid grid-cols-3 gap-1">
+                            {db.config.etapas.map((etapa, idx) => (
+                              <span
+                                key={etapa}
+                                className={`truncate rounded-md px-1.5 py-0.5 text-center text-[10px] font-semibold ${
+                                  idx === p.prodEtapa
+                                    ? 'bg-[var(--ink)] text-white'
+                                    : idx < p.prodEtapa
+                                      ? 'bg-[var(--lime-soft)] text-[var(--lime-ink)]'
+                                      : 'bg-[var(--surface-subtle)] text-[var(--ink-3)]'
+                                }`}
+                              >
+                                {etapa}
+                              </span>
+                            ))}
+                          </div>
+                        ) : null}
+
+                        {p.pausado ? (
+                          <div className="mt-2 rounded-lg bg-[var(--amber-soft)] px-2 py-1 text-[11px] font-medium text-[var(--amber)]">
+                            Pausado há {daysSinceTs(p.pausado.ts)}d · {p.pausado.motivo}
+                          </div>
+                        ) : null}
+
+                        <div className="mt-3 flex flex-wrap items-center justify-between gap-1.5 border-t border-[var(--line)] pt-2 text-xs">
+                          <div>
+                            <span className="num font-bold text-[var(--ink)]">{formatBrl(total)}</span>
+                            <div className="text-[10px] text-[var(--ink-3)]">
+                              {CONDICOES[p.condicao].nome}
+                              {p.formaPagamento ? ` · ${p.formaPagamento}` : ''}
+                            </div>
+                          </div>
+                          {finSummary && finSummary.paidCents > 0 ? (
+                            <span className="rounded-full bg-[var(--green-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--green-ink)]">
+                              {finSummary.fullyPaid ? '✓ Pago' : `Pago ${formatBrl(finSummary.paidCents)}`}
+                            </span>
+                          ) : p.fase === 'orcamento' ? (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                requestAuthorization({
+                                  order: p,
+                                  initialDescontarEstoque: true,
+                                  onConfirm: (payload) => approve(p.id, payload),
+                                });
+                              }}
+                              className="pressable inline-flex items-center gap-1 rounded-full bg-[var(--ink)] px-3 py-1 text-xs font-semibold text-white"
+                            >
+                              <Check className="h-3.5 w-3.5 text-[var(--lime)]" /> Aprovar
+                            </button>
+                          ) : p.fase === 'expedicao' && p.entrega?.status === 'agendado' ? (
+                            <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--blue)]">
+                              <Calendar className="h-3.5 w-3.5" /> {formatDateBr(p.entrega.data)}
+                            </span>
+                          ) : (
+                            <span className="text-xs text-[var(--ink-3)]">
+                              {p.fase === 'concluido' ? 'Aguardando quitação' : formatOrderPhase(p.fase)}
+                            </span>
+                          )}
+                        </div>
+
+                        {col.id === 'ent' && evaluateNfseEligibility(p).eligible ? (
+                          <div className="mt-2 flex items-center justify-between gap-2 border-t border-dashed border-[var(--line)] pt-2">
+                            {p.nf?.status === 'conferida' ? (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-[var(--green-soft)] px-2.5 py-0.5 text-[10.5px] font-semibold text-[var(--green-ink)]">
+                                <FileText className="h-3 w-3" /> NFS-e {p.nf.numero}
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setNfseOrderId(p.id);
+                                }}
+                                className="pressable liquid-glass inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold text-[var(--ink)]"
+                              >
+                                <FileText className="h-3 w-3 text-[var(--green)]" />
+                                {p.nf?.status === 'dispensada' ? 'NFS-e dispensada · Emitir' : 'Emitir NFS-e (opcional)'}
+                              </button>
+                            )}
+                          </div>
+                        ) : null}
+                      </article>
+                    );
+                  })
+                )}
+              </div>
+            </section>
+          );
+        })}
+      </div>
+
+      {/* Kanban inferior de serviços pré-estabelecidos */}
+      <PresetServicesShelf
+        launchModal={launchReq}
+        onOpenLaunch={setLaunchReq}
+        onCloseLaunch={() => setLaunchReq(null)}
+        onOrderCreated={onOpenOrder}
+      />
+
+      {/* Serviços já executados e quitados (Verde Manchester — saída automática do quadro ativo) */}
+      <section className="rounded-[22px] border border-[var(--green)]/35 bg-[var(--surface)] p-4">
+        <button
+          type="button"
+          aria-expanded={executedOpen}
+          onClick={() => setExecutedOpen((v) => !v)}
+          className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 text-left"
+        >
+          <ChevronDown
+            className={`h-4 w-4 shrink-0 text-[var(--green)] transition-transform duration-200 ease-[var(--ease-out)] motion-reduce:transition-none ${
+              executedOpen ? '' : '-rotate-90'
+            }`}
+          />
+          <b className="text-sm font-semibold text-[var(--ink)]">Serviços já executados (Verificados)</b>
+          <span className="rounded-full bg-[var(--green-soft)] px-2.5 py-0.5 text-xs font-bold text-[var(--green-ink)]">
+            {executedOrders.length} quitado(s)
+          </span>
+          <span className="text-xs text-[var(--ink-3)]">
+            Pagamentos verificados e finalizados saem do quadro ativo automaticamente
+          </span>
+        </button>
+
+        {executedOpen && executedOrders.length > 0 ? (
+          <div className="mt-3 grid gap-2.5 @[560px]/main:grid-cols-2 @[960px]/main:grid-cols-4">
+            {executedOrders.map((p) => {
+              const cli = db.clientes.find((c) => c.id === p.clienteId)?.nome ?? '—';
+              const total = p.totalCents ?? calcOrderTotals(p, db).totalCents;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => onOpenOrder(p.id)}
+                  className={`pressable rounded-2xl border p-3 text-left ${MANCHESTER_META.verde.borderClass}`}
+                >
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="mono font-semibold text-[var(--green-ink)]">{orderCode(p)}</span>
+                    <span className="num font-bold text-[var(--ink)]">{formatBrl(total)}</span>
+                  </div>
+                  <div className="mt-1 truncate text-xs font-semibold text-[var(--ink)]">{cli}</div>
+                  <div className="mt-1 text-xs text-[var(--green-ink)]">
+                    ✓ Executado &amp; Verificado{p.concluidoEm ? ` · ${formatDateBr(isoOfTs(p.concluidoEm))}` : ''}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
+      </section>
+
+      {/* Faixa Não avançados (Vermelho — parados, recusados ou cancelados) */}
+      <section className="rounded-[22px] border border-[var(--red)]/30 bg-[var(--surface)] p-4">
+        <button
+          type="button"
+          aria-expanded={laneOpen}
+          onClick={() => setLaneOpen((v) => !v)}
+          className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 text-left"
+        >
+          <ChevronDown
+            className={`h-4 w-4 shrink-0 text-[var(--ink-2)] transition-transform duration-200 ease-[var(--ease-out)] motion-reduce:transition-none ${
+              laneOpen ? '' : '-rotate-90'
+            }`}
+          />
+          <b className="text-sm font-semibold text-[var(--ink)]">Não avançados</b>
+          <span className="text-xs text-[var(--ink-3)]">
+            Orçamentos parados ({db.config.diasOrcParado}+ dias), recusados e cancelados ({parkedOrders.length})
+          </span>
+        </button>
+
+        {laneOpen && parkedOrders.length > 0 ? (
+          <div className="mt-3 grid gap-2.5 @[560px]/main:grid-cols-2 @[960px]/main:grid-cols-4">
+            {parkedOrders.map((p) => {
+              const cli = db.clientes.find((c) => c.id === p.clienteId)?.nome ?? '—';
+              const total = p.totalCents ?? calcOrderTotals(p, db).totalCents;
+              return (
+                <div
+                  key={p.id}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => onOpenOrder(p.id)}
+                  onKeyDown={(e) => {
+                    if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                      e.preventDefault();
+                      onOpenOrder(p.id);
+                    }
+                  }}
+                  className="cursor-pointer rounded-2xl border border-[var(--line)] bg-[var(--surface-muted)] p-3 outline-none hover:border-[var(--line-strong)] focus-visible:ring-2 focus-visible:ring-[var(--ink)]"
+                >
+                  <div className="flex items-center justify-between text-[11px] text-[var(--ink-3)]">
+                    <span className="mono font-semibold">{orderCode(p)}</span>
+                    <span className="num font-semibold text-[var(--ink)]">{formatBrl(total)}</span>
+                  </div>
+                  <div className="mt-1 truncate text-xs font-semibold text-[var(--ink)]">{cli}</div>
+                  <div className="mt-1 truncate text-[11px] text-[var(--ink-3)]">
+                    {p.perdidoMotivo || p.canceladoMotivo || p.parado?.motivo || 'Sem movimento'}
+                  </div>
+                  {user.perfil !== 'operador' ? (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (p.fase === 'cancelado') {
+                          confirmWithPassword({
+                            title: `Reativar ${orderCode(p)}`,
+                            description: 'Informe credenciais de gestor ou administrador para reativar pedido cancelado.',
+                            actionLabel: `Reativar pedido ${p.codigo}`,
+                            requiredRoles: ['admin', 'gestor'],
+                            onAuthorized: () => revive(p.id),
+                          });
+                        } else {
+                          revive(p.id);
+                        }
+                      }}
+                      className="pressable mt-2.5 inline-flex w-full items-center justify-center gap-1 rounded-full border border-[var(--line)] bg-[var(--surface)] py-1 text-[11px] font-semibold text-[var(--ink)]"
+                    >
+                      <RotateCcw className="h-3 w-3" /> Reativar
+                    </button>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        ) : null}
+      </section>
+      {securityModal}
+      {authorizerModal}
+      <NfseEmissionModal
+        open={Boolean(nfseOrder)}
+        order={nfseOrder}
+        onClose={() => setNfseOrderId(null)}
+      />
+    </div>
+  );
+};

@@ -1,0 +1,239 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { DEFAULT_IDLE_LOCK_MINUTES, PERFIS } from './domain/constants.js';
+import { appendAudit } from './domain/audit.js';
+import { ErpProvider, useErp } from './store/erpStore.js';
+import { SCHEMA_VERSION, STORAGE_KEY } from './store/persistence.js';
+import { useAutoBackupScheduler } from './store/useAutoBackup.js';
+import { persistIdleLock, readPersistedIdleLock, useIdleLock } from './store/useIdleLock.js';
+import { useTheme } from './store/useTheme.js';
+import { ContextMenuProvider } from './components/common/ContextMenu.js';
+import { IdleLockOverlay } from './components/auth/IdleLockOverlay.js';
+import { AppShell } from './components/layout/AppShell.js';
+import { CommandPalette } from './components/ui/CommandPalette.js';
+import { Toaster } from './components/ui/Toaster.js';
+import { AuthGate } from './components/auth/AuthGate.js';
+import { JobDrawer } from './components/orders/JobDrawer.js';
+import { QuoteModal } from './components/orders/QuoteModal.js';
+import { OverviewView } from './views/OverviewView.js';
+import { KanbanView } from './views/KanbanView.js';
+import { ClientsView } from './views/ClientsView.js';
+import { InventoryView } from './views/InventoryView.js';
+import { FinanceView } from './views/FinanceView.js';
+import { ReportsView } from './views/ReportsView.js';
+import { AlertsView, AuditView } from './views/AuditAndAlertsViews.js';
+import { SettingsView } from './views/SettingsView.js';
+
+const ErpWorkspace: React.FC = () => {
+  const { db, user, isAuthenticated, toasts, dismissToast, mutate } = useErp();
+  useTheme();
+  const [activeTab, setActiveTab] = useState('overview');
+  const [idleLocked, setIdleLocked] = useState<boolean>(() => readPersistedIdleLock());
+
+  const buildSilentBackupJson = useCallback(
+    () =>
+      JSON.stringify({
+        app: 'rondotanques-adesivos-erp',
+        v: SCHEMA_VERSION,
+        exportado: new Date().toISOString(),
+        state: {
+          ...db,
+          config: { ...db.config, cpfApiToken: '' },
+        },
+      }),
+    [db],
+  );
+
+  const handleAutoBackupDone = useCallback(
+    (ts: number) => {
+      mutate((draft) => {
+        const cur = draft.config.autoBackup ?? { enabled: true, every: 24, unit: 'hours' as const, lastRunAt: null };
+        draft.config.ultimoBackup = ts;
+        draft.config.autoBackup = { ...cur, lastRunAt: ts };
+      });
+    },
+    [mutate],
+  );
+
+  useAutoBackupScheduler(isAuthenticated && !idleLocked, db.config.autoBackup, buildSilentBackupJson, handleAutoBackupDone);
+  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+  const [quoteModalState, setQuoteModalState] = useState<{ open: boolean; orderId: string | null }>({
+    open: false,
+    orderId: null,
+  });
+  const [searchOpen, setSearchOpen] = useState(false);
+
+  // Garante acesso permitido já na primeira renderização ao trocar de perfil
+  const allowedMods = PERFIS[user.perfil].mods;
+  const safeTab = allowedMods === '*' || allowedMods.includes(activeTab) ? activeTab : 'overview';
+
+  useEffect(() => {
+    if (safeTab !== activeTab) {
+      setActiveTab('overview');
+    }
+  }, [activeTab, safeTab]);
+
+  // Atalho Ctrl+K para busca global (sem animação, conforme emil-design-eng)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (idleLocked) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearchOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [idleLocked]);
+
+  // Bloqueio automático após 15 min sem interação (preserva abas, modais e rascunhos)
+  const lockForInactivity = useCallback(() => {
+    persistIdleLock(true);
+    setIdleLocked(true);
+    mutate((draft) => {
+      appendAudit(
+        draft,
+        'BLOQUEIO_INATIVIDADE',
+        'usuario',
+        user.codigo,
+        `Sessão de ${user.nome} bloqueada após ${DEFAULT_IDLE_LOCK_MINUTES} min sem atividade`,
+        user.nome,
+      );
+    });
+  }, [mutate, user.codigo, user.nome]);
+  useIdleLock(DEFAULT_IDLE_LOCK_MINUTES * 60 * 1000, isAuthenticated && !idleLocked, lockForInactivity);
+
+  const unlockFromIdle = useCallback(() => {
+    persistIdleLock(false);
+    setIdleLocked(false);
+  }, []);
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      persistIdleLock(false);
+      setIdleLocked(false);
+    }
+  }, [isAuthenticated]);
+
+  if (!isAuthenticated) {
+    return (
+      <>
+        <AuthGate />
+        <Toaster toasts={toasts} onDismiss={dismissToast} />
+      </>
+    );
+  }
+
+  return (
+    <ContextMenuProvider disabled={idleLocked}>
+      <div inert={idleLocked} aria-hidden={idleLocked}>
+        <AppShell
+          activeTab={safeTab}
+          onSelectTab={setActiveTab}
+          onOpenSearch={() => setSearchOpen(true)}
+          onNewQuote={() => setQuoteModalState({ open: true, orderId: null })}
+        >
+          {safeTab === 'overview' && (
+            <OverviewView
+              onOpenOrder={(id) => setSelectedOrderId(id)}
+              onNavigate={setActiveTab}
+              onOpenSearch={() => setSearchOpen(true)}
+            />
+          )}
+          {safeTab === 'kanban' && (
+            <KanbanView
+              onNewQuote={() => setQuoteModalState({ open: true, orderId: null })}
+              onOpenOrder={(id) => setSelectedOrderId(id)}
+            />
+          )}
+          {safeTab === 'clientes' && <ClientsView onOpenOrder={(id) => setSelectedOrderId(id)} />}
+          {safeTab === 'almox' && <InventoryView />}
+          {safeTab === 'financeiro' && <FinanceView />}
+          {safeTab === 'relatorios' && <ReportsView />}
+          {safeTab === 'auditoria' && <AuditView />}
+          {safeTab === 'alertas' && <AlertsView onOpenOrder={(id) => setSelectedOrderId(id)} />}
+          {safeTab === 'ajustes' && <SettingsView />}
+        </AppShell>
+
+        <JobDrawer
+          orderId={selectedOrderId}
+          onClose={() => setSelectedOrderId(null)}
+          onEditQuote={(id) => setQuoteModalState({ open: true, orderId: id })}
+        />
+
+        <QuoteModal
+          open={quoteModalState.open}
+          orderId={quoteModalState.orderId}
+          onClose={() => setQuoteModalState({ open: false, orderId: null })}
+          onApproved={(id) => setSelectedOrderId(id)}
+        />
+
+        <CommandPalette
+          open={searchOpen}
+          onClose={() => setSearchOpen(false)}
+          onSelectOrder={(id) => setSelectedOrderId(id)}
+          onNavigate={setActiveTab}
+        />
+      </div>
+
+      {idleLocked ? <IdleLockOverlay onUnlocked={unlockFromIdle} /> : null}
+
+      <Toaster toasts={toasts} onDismiss={dismissToast} />
+    </ContextMenuProvider>
+  );
+};
+
+class ErpErrorBoundary extends React.Component<{ children: React.ReactNode }, { hasError: boolean }> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError(): { hasError: boolean } {
+    return { hasError: true };
+  }
+
+  override render(): React.ReactNode {
+    if (this.state.hasError) {
+      return (
+        <div className="grid min-h-screen place-items-center bg-[var(--bg-outer)] p-6">
+          <div className="max-w-md rounded-3xl border border-[var(--line)] bg-[var(--surface)] p-6 text-center shadow-sm">
+            <h1 className="text-lg font-semibold text-[var(--ink)]">Erro inesperado na interface</h1>
+            <p className="mt-2 text-xs text-[var(--ink-2)]">
+              Os dados locais permaneceram protegidos. Recarregue a página ou reinicie o armazenamento local para continuar.
+            </p>
+            <div className="mt-4 flex justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="pressable rounded-full bg-[var(--ink)] px-4 py-2 text-xs font-semibold text-white"
+              >
+                Recarregar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  localStorage.removeItem(STORAGE_KEY);
+                  window.location.reload();
+                }}
+                className="pressable rounded-full border border-[var(--line)] px-4 py-2 text-xs font-medium text-[var(--ink-2)]"
+              >
+                Restaurar base
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+export const App: React.FC = () => (
+  <ErpErrorBoundary>
+    <ErpProvider>
+      <ErpWorkspace />
+    </ErpProvider>
+  </ErpErrorBoundary>
+);
+
+export default App;

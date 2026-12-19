@@ -1,0 +1,22 @@
+node_modules/
+dist/
+coverage/
+data/
+backups/
+*.log
+.env
+.env.*
+!.env.example
+apps/web/public/ocr/
+
+# Ruflo / local agent runtime data and secrets
+.env.local
+.env.*.local
+.vercel/
+.agents/
+.claude/
+.claude-flow/
+.swarm/
+.mcp.json
+.semgrep/
+apps/web/coverage/

@@ -1,0 +1,24 @@
+title = "Rondotanques ERP — Gitleaks Secret Protection"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "rondotanques-webhook-secret"
+description = "Segredo de webhook Pix/Cartão hardcoded no código"
+regex = '''(?i)(webhook[_-]?secret|pix[_-]?secret|sentry[_-]?dsn)\s*[:=]\s*["'][A-Za-z0-9_\-/:.@]{16,}["']'''
+tags = ["secret", "webhook", "critical"]
+
+[[rules]]
+id = "supabase-service-role-key"
+description = "Chave service_role do Supabase exposta"
+regex = '''(?i)(supabase[_-]?service[_-]?role|service_role_key)\s*[:=]\s*["']eyJ[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+["']'''
+tags = ["secret", "supabase", "critical"]
+
+[allowlist]
+description = "Ignora arquivos de teste unitário e exemplos"
+paths = [
+  '''^\.env\.example$''',
+  '''^apps/.*/test/.*\.test\.tsx?$''',
+  '''^package-lock\.json$''',
+]
