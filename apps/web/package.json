@@ -32,7 +32,6 @@
   },
   "dependencies": {
     "@tesseract.js-data/por": "^1.0.0",
-    "@vercel/blob": "^2.9.0",
     "lucide-react": "^1.88.0",
     "motion": "^15.0.1",
     "pdfjs-dist": "^6.5.438",

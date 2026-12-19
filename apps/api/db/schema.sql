@@ -247,3 +247,19 @@ DROP TRIGGER IF EXISTS trg_auditoria_imutavel ON LogsAuditoria;
 CREATE TRIGGER trg_auditoria_imutavel
     BEFORE UPDATE OR DELETE ON LogsAuditoria
     FOR EACH ROW EXECUTE FUNCTION impedir_alteracao_registro_imutavel();
+
+-- ============================================================================
+-- 8. SINCRONIZAÇÃO MULTI-DISPOSITIVO DO ERP (EDGE FUNCTION erp-sync)
+-- Acesso exclusivo via service_role (RLS ativado sem políticas públicas).
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS public.erp_sync_state (
+    id TEXT PRIMARY KEY DEFAULT 'singleton',
+    version INTEGER NOT NULL DEFAULT 1,
+    rev INTEGER NOT NULL DEFAULT 0,
+    updated_at BIGINT NOT NULL,
+    updated_by TEXT NOT NULL DEFAULT 'bootstrap',
+    db JSONB,
+    users JSONB NOT NULL DEFAULT '[]'::jsonb
+);
+
+ALTER TABLE public.erp_sync_state ENABLE ROW LEVEL SECURITY;

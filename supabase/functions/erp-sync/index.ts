@@ -1,16 +1,19 @@
+import { Buffer } from 'node:buffer';
 import { createHash, createHmac, pbkdf2Sync, timingSafeEqual } from 'node:crypto';
-import { get, put } from '@vercel/blob';
 
-export const config = {
-  runtime: 'nodejs',
-};
-
-const BLOB_PATH = 'erp/state.json';
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_ADMIN_SALT = 'rtq:adm:yuriknarf:v1';
 const DEFAULT_ADMIN_HASH = 'pbkdf2_10000$0cd2c0f62e5387ad57f14e584f7878a4fd12c7f2b679d2f9533400670e64470e';
 const MASTER_KEY_SALT = 'franciele-erp-master';
 const MASTER_KEY_SHA256 = 'ed78860fd6cf9712e4830122a706a2fda8db3788815c2901b24ba85b71fd5ae5';
+
+const ALLOWED_ORIGINS = new Set([
+  'https://frankyuriknarf-byte.github.io',
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  'http://localhost:4173',
+  'http://127.0.0.1:4173',
+]);
 
 type UserRole = 'admin' | 'gestor' | 'operador';
 
@@ -74,18 +77,42 @@ const DEFAULT_ADMIN_RECORD: SyncUserRecord = {
   ultimoAcesso: null,
 };
 
-function jsonResponse(body: unknown, status = 200): Response {
+function getCorsHeaders(request: Request): Record<string, string> {
+  const origin = request.headers.get('origin') ?? '';
+  const extra = Deno.env.get('ALLOWED_ORIGIN') ?? '';
+  const allowedOrigin =
+    ALLOWED_ORIGINS.has(origin) || (extra && origin === extra)
+      ? origin
+      : 'https://frankyuriknarf-byte.github.io';
+  return {
+    'Access-Control-Allow-Origin': allowedOrigin,
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Authorization, Content-Type, apikey, x-client-info',
+    'Access-Control-Max-Age': '86400',
+    Vary: 'Origin',
+  };
+}
+
+function jsonResponse(request: Request, body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
+      ...getCorsHeaders(request),
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': 'no-store, no-cache, must-revalidate',
     },
   });
 }
 
+function getSupabaseConfig(): { url: string; serviceKey: string } | null {
+  const url = Deno.env.get('SUPABASE_URL') ?? '';
+  const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
+  if (!url || !serviceKey) return null;
+  return { url, serviceKey };
+}
+
 function getSigningKey(): Buffer | null {
-  const raw = process.env.SYNC_SECRET || process.env.BLOB_READ_WRITE_TOKEN;
+  const raw = Deno.env.get('SYNC_SECRET') || Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
   if (!raw) return null;
   return createHash('sha256').update(`rtq-sync-session-v1:${raw}`).digest();
 }
@@ -190,34 +217,67 @@ function isValidDbShape(candidate: unknown): candidate is Record<string, unknown
 }
 
 async function readEnvelope(): Promise<CloudEnvelope | null> {
-  try {
-    const token = process.env.BLOB_READ_WRITE_TOKEN;
-    const res = await get(BLOB_PATH, {
-      access: 'private',
-      useCache: false,
-      ...(token ? { token } : {}),
-    });
-    if (!res || !res.stream) return null;
-    const text = await new Response(res.stream).text();
-    const parsed = JSON.parse(text) as CloudEnvelope;
-    if (!parsed || parsed.version !== 1 || !Array.isArray(parsed.users)) return null;
-    return parsed;
-  } catch (err) {
-    const name = err instanceof Error ? err.name : '';
-    if (name === 'BlobNotFoundError') return null;
-    throw err;
+  const cfg = getSupabaseConfig();
+  if (!cfg) throw new Error('Supabase não configurado.');
+  const res = await fetch(
+    `${cfg.url}/rest/v1/erp_sync_state?id=eq.singleton&select=version,rev,updated_at,updated_by,db,users`,
+    {
+      method: 'GET',
+      headers: {
+        apikey: cfg.serviceKey,
+        Authorization: `Bearer ${cfg.serviceKey}`,
+        Accept: 'application/json',
+      },
+    },
+  );
+  if (!res.ok) {
+    throw new Error(`Falha ao ler estado no Supabase (${res.status}).`);
   }
+  const rows = (await res.json()) as Array<{
+    version: number;
+    rev: number;
+    updated_at: number;
+    updated_by: string;
+    db: Record<string, unknown> | null;
+    users: SyncUserRecord[];
+  }>;
+  const row = rows[0];
+  if (!row || row.version !== 1 || !Array.isArray(row.users)) return null;
+  return {
+    version: 1,
+    rev: Number(row.rev ?? 0),
+    updatedAt: Number(row.updated_at ?? Date.now()),
+    updatedBy: String(row.updated_by ?? 'bootstrap'),
+    db: row.db ?? null,
+    users: row.users,
+  };
 }
 
 async function writeEnvelope(envelope: CloudEnvelope): Promise<void> {
-  const token = process.env.BLOB_READ_WRITE_TOKEN;
-  await put(BLOB_PATH, JSON.stringify(envelope), {
-    access: 'private',
-    allowOverwrite: true,
-    addRandomSuffix: false,
-    contentType: 'application/json',
-    ...(token ? { token } : {}),
+  const cfg = getSupabaseConfig();
+  if (!cfg) throw new Error('Supabase não configurado.');
+  const res = await fetch(`${cfg.url}/rest/v1/erp_sync_state?on_conflict=id`, {
+    method: 'POST',
+    headers: {
+      apikey: cfg.serviceKey,
+      Authorization: `Bearer ${cfg.serviceKey}`,
+      'Content-Type': 'application/json',
+      Prefer: 'resolution=merge-duplicates',
+    },
+    body: JSON.stringify({
+      id: 'singleton',
+      version: 1,
+      rev: envelope.rev,
+      updated_at: envelope.updatedAt,
+      updated_by: envelope.updatedBy,
+      db: envelope.db,
+      users: envelope.users,
+    }),
   });
+  if (!res.ok) {
+    const detail = await res.text().catch(() => '');
+    throw new Error(`Falha ao salvar estado no Supabase (${res.status}): ${detail}`);
+  }
 }
 
 function resolveActorFromCloud(session: SessionPayload, users: SyncUserRecord[]): SyncUserRecord | null {
@@ -235,32 +295,27 @@ function resolveActorFromCloud(session: SessionPayload, users: SyncUserRecord[])
   return users.find((u) => u.id === session.sub && u.ativo) ?? null;
 }
 
-export async function GET(request: Request): Promise<Response> {
-  const key = getSigningKey();
-  if (!key) {
-    return jsonResponse({ ok: false, error: 'Sincronização em nuvem não configurada.' }, 503);
-  }
-
+async function handleGet(request: Request, key: Buffer): Promise<Response> {
   const session = verifySession(request.headers.get('authorization'), key);
   if (!session) {
-    return jsonResponse({ ok: false, code: 'UNAUTHORIZED', error: 'Sessão inválida ou expirada.' }, 401);
+    return jsonResponse(request, { ok: false, code: 'UNAUTHORIZED', error: 'Sessão inválida ou expirada.' }, 401);
   }
 
   try {
     const envelope = await readEnvelope();
     if (!envelope) {
-      return jsonResponse({ ok: true, changed: false, rev: 0, updatedAt: 0, db: null, users: [] });
+      return jsonResponse(request, { ok: true, changed: false, rev: 0, updatedAt: 0, db: null, users: [] });
     }
 
     const actor = resolveActorFromCloud(session, envelope.users);
     if (!actor) {
-      return jsonResponse({ ok: false, code: 'SESSION_REVOKED', error: 'Usuário desativado ou removido.' }, 401);
+      return jsonResponse(request, { ok: false, code: 'SESSION_REVOKED', error: 'Usuário desativado ou removido.' }, 401);
     }
 
     const url = new URL(request.url);
     const sinceRev = Number(url.searchParams.get('sinceRev') ?? '-1');
     if (Number.isFinite(sinceRev) && sinceRev >= envelope.rev) {
-      return jsonResponse({
+      return jsonResponse(request, {
         ok: true,
         changed: false,
         rev: envelope.rev,
@@ -269,7 +324,7 @@ export async function GET(request: Request): Promise<Response> {
       });
     }
 
-    return jsonResponse({
+    return jsonResponse(request, {
       ok: true,
       changed: true,
       rev: envelope.rev,
@@ -281,41 +336,36 @@ export async function GET(request: Request): Promise<Response> {
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Erro interno ao consultar nuvem.';
-    return jsonResponse({ ok: false, error: message }, 500);
+    return jsonResponse(request, { ok: false, error: message }, 500);
   }
 }
 
-export async function POST(request: Request): Promise<Response> {
-  const key = getSigningKey();
-  if (!key) {
-    return jsonResponse({ ok: false, error: 'Sincronização em nuvem não configurada.' }, 503);
-  }
-
+async function handlePost(request: Request, key: Buffer): Promise<Response> {
   let body: Record<string, unknown>;
   try {
     body = (await request.json()) as Record<string, unknown>;
   } catch {
-    return jsonResponse({ ok: false, error: 'Payload JSON inválido.' }, 400);
+    return jsonResponse(request, { ok: false, error: 'Payload JSON inválido.' }, 400);
   }
 
   const action = typeof body.action === 'string' ? body.action : '';
 
   try {
-    // 1. Login multi-dispositivo validado no servidor
     if (action === 'login') {
       const loginRaw = typeof body.login === 'string' ? body.login.trim().toLowerCase() : '';
       const password = typeof body.password === 'string' ? body.password : '';
       if (!password) {
-        return jsonResponse({ ok: false, error: 'Informe a senha de acesso.' }, 400);
+        return jsonResponse(request, { ok: false, error: 'Informe a senha de acesso.' }, 400);
       }
 
       let envelope = await readEnvelope();
       let initialized = false;
       if (!envelope) {
         const seedDb = isValidDbShape(body.seedDb) ? body.seedDb : null;
-        const seedUsers = Array.isArray(body.seedUsers) && body.seedUsers.length > 0
-          ? (body.seedUsers as SyncUserRecord[])
-          : [DEFAULT_ADMIN_RECORD];
+        const seedUsers =
+          Array.isArray(body.seedUsers) && body.seedUsers.length > 0
+            ? (body.seedUsers as SyncUserRecord[])
+            : [DEFAULT_ADMIN_RECORD];
         envelope = {
           version: 1,
           rev: seedDb ? 1 : 0,
@@ -343,10 +393,10 @@ export async function POST(request: Request): Promise<Response> {
       } else {
         const found = envelope.users.find((u) => u.login.toLowerCase() === loginRaw);
         if (!found || !found.ativo) {
-          return jsonResponse({ ok: false, error: 'Usuário ou senha inválidos.' }, 401);
+          return jsonResponse(request, { ok: false, error: 'Usuário ou senha inválidos.' }, 401);
         }
         if (!verifyPassword(password, found.passSalt, found.passHash)) {
-          return jsonResponse({ ok: false, error: 'Usuário ou senha inválidos.' }, 401);
+          return jsonResponse(request, { ok: false, error: 'Usuário ou senha inválidos.' }, 401);
         }
         found.ultimoAcesso = Date.now();
         actor = found;
@@ -361,7 +411,7 @@ export async function POST(request: Request): Promise<Response> {
         key,
       );
 
-      return jsonResponse({
+      return jsonResponse(request, {
         ok: true,
         token,
         usedMaster,
@@ -373,31 +423,30 @@ export async function POST(request: Request): Promise<Response> {
       });
     }
 
-    // Demais ações exigem sessão autenticada válida
     const session = verifySession(request.headers.get('authorization'), key);
     if (!session) {
-      return jsonResponse({ ok: false, code: 'UNAUTHORIZED', error: 'Sessão inválida ou expirada.' }, 401);
+      return jsonResponse(request, { ok: false, code: 'UNAUTHORIZED', error: 'Sessão inválida ou expirada.' }, 401);
     }
 
     const envelope = await readEnvelope();
     if (!envelope) {
-      return jsonResponse({ ok: false, error: 'Base em nuvem ainda não inicializada.' }, 409);
+      return jsonResponse(request, { ok: false, error: 'Base em nuvem ainda não inicializada.' }, 409);
     }
 
     const actor = resolveActorFromCloud(session, envelope.users);
     if (!actor) {
-      return jsonResponse({ ok: false, code: 'SESSION_REVOKED', error: 'Usuário desativado ou removido.' }, 401);
+      return jsonResponse(request, { ok: false, code: 'SESSION_REVOKED', error: 'Usuário desativado ou removido.' }, 401);
     }
 
-    // 2. Push de alterações do banco ERP (com RBAC no servidor e controle de revisão)
     if (action === 'push') {
       if (!isValidDbShape(body.db)) {
-        return jsonResponse({ ok: false, error: 'Snapshot ERP inválido.' }, 400);
+        return jsonResponse(request, { ok: false, error: 'Snapshot ERP inválido.' }, 400);
       }
 
       const baseRev = typeof body.baseRev === 'number' ? body.baseRev : 0;
       if (envelope.rev > baseRev && envelope.db !== null) {
         return jsonResponse(
+          request,
           {
             ok: false,
             code: 'CONFLICT',
@@ -411,12 +460,10 @@ export async function POST(request: Request): Promise<Response> {
       }
 
       const incomingDb = { ...body.db };
-      // RBAC no servidor: preserva seções fora do escopo do perfil
       if (actor.perfil === 'operador' && envelope.db) {
         incomingDb.config = envelope.db.config;
         incomingDb.compras = envelope.db.compras;
       } else if (actor.perfil === 'gestor' && envelope.db) {
-        // Gestor não altera chave de API nem configurações sensíveis de segurança
         const prevCfg = envelope.db.config as Record<string, unknown> | undefined;
         const nextCfg = incomingDb.config as Record<string, unknown> | undefined;
         if (prevCfg && nextCfg) {
@@ -434,18 +481,17 @@ export async function POST(request: Request): Promise<Response> {
       };
       await writeEnvelope(nextEnvelope);
 
-      return jsonResponse({
+      return jsonResponse(request, {
         ok: true,
         rev: nextEnvelope.rev,
         updatedAt: nextEnvelope.updatedAt,
       });
     }
 
-    // 3. Sincronização do diretório de usuários (Admin: gestão completa; demais: apenas própria senha)
     if (action === 'sync_users') {
       const incomingUsers = Array.isArray(body.users) ? (body.users as SyncUserRecord[]) : null;
       if (!incomingUsers || incomingUsers.length === 0) {
-        return jsonResponse({ ok: false, error: 'Lista de usuários inválida.' }, 400);
+        return jsonResponse(request, { ok: false, error: 'Lista de usuários inválida.' }, 400);
       }
 
       let nextUsers: SyncUserRecord[];
@@ -466,13 +512,12 @@ export async function POST(request: Request): Promise<Response> {
           })
           .filter((u) => u.passHash.length > 0 && u.passSalt.length > 0);
         if (!nextUsers.some((u) => u.perfil === 'admin' && u.ativo)) {
-          return jsonResponse({ ok: false, error: 'É obrigatório manter ao menos um administrador ativo.' }, 400);
+          return jsonResponse(request, { ok: false, error: 'É obrigatório manter ao menos um administrador ativo.' }, 400);
         }
       } else {
-        // Não-admin só pode atualizar a própria senha
         const selfUpdate = incomingUsers.find((u) => u.id === actor.id);
         if (!selfUpdate || typeof selfUpdate.passHash !== 'string' || typeof selfUpdate.passSalt !== 'string') {
-          return jsonResponse({ ok: false, error: 'Sem permissão para gerenciar outros usuários.' }, 403);
+          return jsonResponse(request, { ok: false, error: 'Sem permissão para gerenciar outros usuários.' }, 403);
         }
         nextUsers = envelope.users.map((u) =>
           u.id === actor.id
@@ -495,7 +540,7 @@ export async function POST(request: Request): Promise<Response> {
       };
       await writeEnvelope(nextEnvelope);
 
-      return jsonResponse({
+      return jsonResponse(request, {
         ok: true,
         rev: nextEnvelope.rev,
         updatedAt: nextEnvelope.updatedAt,
@@ -503,9 +548,28 @@ export async function POST(request: Request): Promise<Response> {
       });
     }
 
-    return jsonResponse({ ok: false, error: 'Ação desconhecida.' }, 400);
+    return jsonResponse(request, { ok: false, error: 'Ação desconhecida.' }, 400);
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Erro interno de sincronização.';
-    return jsonResponse({ ok: false, error: message }, 500);
+    return jsonResponse(request, { ok: false, error: message }, 500);
   }
 }
+
+Deno.serve(async (request: Request): Promise<Response> => {
+  if (request.method === 'OPTIONS') {
+    return new Response(null, { status: 204, headers: getCorsHeaders(request) });
+  }
+
+  const key = getSigningKey();
+  if (!key || !getSupabaseConfig()) {
+    return jsonResponse(request, { ok: false, error: 'Sincronização em nuvem não configurada.' }, 503);
+  }
+
+  if (request.method === 'GET') {
+    return handleGet(request, key);
+  }
+  if (request.method === 'POST') {
+    return handlePost(request, key);
+  }
+  return jsonResponse(request, { ok: false, error: 'Método não permitido.' }, 405);
+});
