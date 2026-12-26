@@ -8,6 +8,9 @@ const MASTER_KEY_SALT = 'franciele-erp-master';
 const MASTER_KEY_SHA256 = 'ed78860fd6cf9712e4830122a706a2fda8db3788815c2901b24ba85b71fd5ae5';
 
 const ALLOWED_ORIGINS = new Set([
+  'https://rondotanques.com.br',
+  'https://www.rondotanques.com.br',
+  'https://erp.rondotanques.com.br',
   'https://frankyuriknarf-byte.github.io',
   'http://localhost:5173',
   'http://127.0.0.1:5173',
