@@ -1,0 +1,16 @@
+name: Keep Supabase Active
+
+on:
+  schedule:
+    - cron: '0 9 */4 * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Supabase erp-sync Edge Function
+        run: |
+          status=$(curl -s -o /dev/null -w "%{http_code}" https://ewijijflfqbcfctmrlvh.supabase.co/functions/v1/erp-sync)
+          echo "Supabase erp-sync status: $status"
+          test "$status" -eq 401 -o "$status" -eq 200

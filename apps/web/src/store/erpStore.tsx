@@ -88,6 +88,7 @@ import {
   cloudPushDb,
   getCloudToken,
   getStoredCloudRev,
+  SYNC_ENDPOINT,
   type CloudSyncStatus,
 } from './cloudSync.js';
 import { mergeErpDatabases } from './cloudMerge.js';
@@ -219,7 +220,22 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [flushCloudPush]);
 
   const syncNow = useCallback(async () => {
-    if (!getCloudToken() || pushInFlightRef.current) return;
+    if (pushInFlightRef.current) return;
+    if (!getCloudToken()) {
+      if (typeof window !== 'undefined' && typeof fetch === 'function') {
+        try {
+          const probe = await fetch(SYNC_ENDPOINT, { method: 'GET', cache: 'no-store' });
+          if (probe.status === 401) {
+            forceLogoutRevokedRef.current(
+              'Sincronização em nuvem ativa: entre novamente neste dispositivo para conectar com os demais.',
+            );
+          }
+        } catch {
+          setSyncStatus('offline');
+        }
+      }
+      return;
+    }
     setSyncStatus((prev) => (prev === 'offline' ? 'syncing' : prev));
     const res = await cloudPull(cloudRevRef.current);
     if (res.ok) {
@@ -313,7 +329,7 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const proto = window.location?.protocol;
     if (proto !== 'http:' && proto !== 'https:') return;
     let cancelled = false;
-    void fetch('/api/sync', { method: 'GET', cache: 'no-store' })
+    void fetch(SYNC_ENDPOINT, { method: 'GET', cache: 'no-store' })
       .then((res) => {
         if (!cancelled && res.status === 401) {
           forceLogoutRevokedRef.current(

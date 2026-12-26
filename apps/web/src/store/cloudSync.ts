@@ -5,7 +5,7 @@ export type CloudSyncStatus = 'idle' | 'syncing' | 'synced' | 'offline' | 'error
 const CLOUD_TOKEN_KEY = 'rondotanques_cloud_token_v1';
 const CLOUD_REV_KEY = 'rondotanques_cloud_rev_v1';
 const DEFAULT_SYNC_ENDPOINT = 'https://ewijijflfqbcfctmrlvh.supabase.co/functions/v1/erp-sync';
-const SYNC_ENDPOINT =
+export const SYNC_ENDPOINT =
   (import.meta.env.VITE_SYNC_API_URL as string | undefined)?.trim() || DEFAULT_SYNC_ENDPOINT;
 
 export function getCloudToken(): string | null {
