@@ -2,10 +2,19 @@
   "name": "Rondotanques Adesivos · Gestão Empresarial",
   "short_name": "Rondotanques",
   "description": "Sistema de Gestão Empresarial Rondotanques Adesivos — Windows, iPhone e iPad",
-  "start_url": "/",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#eef0f3",
   "theme_color": "#141619",
-  "lang": "pt-BR"
+  "lang": "pt-BR",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
 }
