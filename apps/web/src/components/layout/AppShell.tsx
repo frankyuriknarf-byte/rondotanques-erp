@@ -155,7 +155,7 @@ export const AppShell: React.FC<AppShellProps> = ({
     <div className="safe-area-shell min-h-[100dvh] w-full bg-[var(--bg-outer)] sm:p-2.5">
       <div
         data-testid="erp-adaptive-shell"
-        className="flex min-h-[calc(100dvh-0.75rem)] w-full flex-col rounded-[20px] border border-[var(--line)] bg-[var(--bg-canvas)] shadow-[0_24px_64px_-28px_rgba(17,24,39,0.22)] sm:min-h-[calc(100dvh-1.25rem)] sm:rounded-[24px] md:flex-row"
+        className="flex min-h-[calc(100dvh-0.75rem)] w-full flex-col rounded-[20px] border border-[var(--line)] bg-[var(--bg-canvas)] shadow-[0_24px_64px_-28px_rgba(17,24,39,0.22)] sm:min-h-[calc(100dvh-1.25rem)] sm:rounded-[24px] md:h-[calc(100dvh-1.25rem)] md:flex-row md:overflow-hidden"
       >
         {/* Barra lateral Mullion Neo-Industrial: Rail invertido + Sidebar colapsável */}
         <SidebarNav
@@ -176,8 +176,8 @@ export const AppShell: React.FC<AppShellProps> = ({
         />
 
         {/* Área principal com faixa superior compacta em Expo Glass */}
-        <div className="flex min-w-0 flex-1 flex-col">
-          <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] px-3.5 py-2.5 sm:px-6">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] px-3.5 py-2.5 sm:px-6">
             <div className="flex items-center gap-2 text-xs">
               <span className="text-xs font-semibold tracking-[0.1em] text-[var(--ink-3)] uppercase">
                 {activeNavMeta?.label ?? (activeTab === 'alertas' ? 'Alertas' : 'Painel')}
@@ -275,7 +275,7 @@ export const AppShell: React.FC<AppShellProps> = ({
             </div>
           </header>
 
-          <main className="@container/main min-w-0 flex-1 p-3.5 pb-28 sm:p-5 md:pb-5">
+          <main className="@container/main ios-scroll min-h-0 min-w-0 flex-1 overflow-y-auto p-3.5 pb-28 [scrollbar-gutter:stable] sm:p-5 md:pb-5">
             <motion.div
               key={activeTab}
               initial={reduceMotion ? false : { opacity: 0.88, y: 4 }}

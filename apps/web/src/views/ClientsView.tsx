@@ -164,9 +164,9 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ onOpenOrder }) => {
       </div>
 
       {subtab === 'clientes' ? (
-        <div className="overflow-x-auto rounded-[22px] border border-[var(--line)] bg-[var(--surface)]">
+        <div data-scroll-x="true" className="ios-scroll max-h-[calc(100dvh-270px)] overflow-x-auto overflow-y-auto rounded-[22px] border border-[var(--line)] bg-[var(--surface)]">
           <table className="w-full border-collapse text-left text-xs">
-            <thead>
+            <thead className="sticky top-0 z-10">
               <tr className="border-b border-[var(--line)] bg-[var(--surface-muted)] text-[10px] font-semibold tracking-wider text-[var(--ink-3)] uppercase">
                 <th className="px-4 py-3">Cliente</th>
                 <th className="px-4 py-3">Documento</th>
@@ -348,9 +348,9 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ onOpenOrder }) => {
           </table>
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-[22px] border border-[var(--line)] bg-[var(--surface)]">
+        <div data-scroll-x="true" className="ios-scroll max-h-[calc(100dvh-270px)] overflow-x-auto overflow-y-auto rounded-[22px] border border-[var(--line)] bg-[var(--surface)]">
           <table className="w-full border-collapse text-left text-xs">
-            <thead>
+            <thead className="sticky top-0 z-10">
               <tr className="border-b border-[var(--line)] bg-[var(--surface-muted)] text-[10px] font-semibold tracking-wider text-[var(--ink-3)] uppercase">
                 <th className="px-4 py-3">Placa</th>
                 <th className="px-4 py-3">Tipo / Conjunto</th>

@@ -352,7 +352,7 @@ export const SettingsView: React.FC = () => {
 
       {tab === 'equipe' ? (
         <div className="grid gap-4 @[900px]/main:grid-cols-[1.2fr_1fr]">
-          <div className="overflow-x-auto rounded-[22px] border border-[var(--line)] bg-[var(--surface)]">
+          <div data-scroll-x="true" className="ios-scroll max-h-[calc(100dvh-300px)] overflow-x-auto overflow-y-auto rounded-[22px] border border-[var(--line)] bg-[var(--surface)]">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-3 text-xs">
               <div>
                 <div className="font-semibold text-[var(--ink)]">Contas de serviço e operadores neste terminal</div>
@@ -362,7 +362,7 @@ export const SettingsView: React.FC = () => {
               </div>
             </div>
             <table className="w-full border-collapse text-left text-xs">
-              <thead>
+              <thead className="sticky top-0 z-10">
                 <tr className="border-b border-[var(--line)] bg-[var(--surface-muted)] text-[10px] font-semibold tracking-wider text-[var(--ink-3)] uppercase">
                   <th className="px-4 py-2.5">Usuário</th>
                   <th className="px-4 py-2.5">Perfil</th>
@@ -732,9 +732,9 @@ export const SettingsView: React.FC = () => {
       ) : null}
 
       {tab === 'numeracao' ? (
-        <div className="overflow-x-auto rounded-[22px] border border-[var(--line)] bg-[var(--surface)]">
+        <div data-scroll-x="true" className="ios-scroll max-h-[calc(100dvh-300px)] overflow-x-auto overflow-y-auto rounded-[22px] border border-[var(--line)] bg-[var(--surface)]">
           <table className="w-full border-collapse text-left text-xs">
-            <thead>
+            <thead className="sticky top-0 z-10">
               <tr className="border-b border-[var(--line)] bg-[var(--surface-muted)] text-[10px] font-semibold tracking-wider text-[var(--ink-3)] uppercase">
                 <th className="px-4 py-3">Série</th>
                 <th className="px-4 py-3">Último emitido</th>

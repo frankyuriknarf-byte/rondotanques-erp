@@ -452,11 +452,11 @@ export const KanbanView: React.FC<KanbanViewProps> = ({ onNewQuote, onOpenOrder 
                   }
                 }
               }}
-              className={`flex min-h-[380px] flex-col rounded-[22px] border bg-[var(--surface)] p-4 transition-colors ${
+              className={`flex min-h-[380px] flex-col rounded-[22px] border bg-[var(--surface)] p-4 transition-colors md:max-h-[calc(100dvh-270px)] ${
                 isDropHot ? 'border-[var(--lime-strong)] ring-2 ring-[var(--lime-soft)]' : 'border-[var(--line)]'
               }`}
             >
-              <div className="mb-3 border-b border-[var(--line)] pb-3">
+              <div className="mb-3 shrink-0 border-b border-[var(--line)] pb-3">
                 <div className="flex items-center gap-2">
                   <span className="grid h-7 w-7 place-items-center rounded-lg bg-[var(--surface-subtle)] text-[var(--ink)]">
                     <Icon className="h-3.5 w-3.5" />
@@ -486,7 +486,7 @@ export const KanbanView: React.FC<KanbanViewProps> = ({ onNewQuote, onOpenOrder 
                 </div>
               </div>
 
-              <div className="space-y-2.5">
+              <div className="ios-scroll max-h-[62dvh] min-h-0 flex-1 space-y-2.5 overflow-y-auto pr-1 md:max-h-none">
                 {items.length === 0 ? (
                   <div className="py-12 text-center text-xs text-[var(--ink-3)]">
                     {col.id === 'ent'

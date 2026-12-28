@@ -1029,9 +1029,9 @@ export const StockMovementsTab: React.FC = () => {
           Nenhuma movimentação encontrada para o filtro selecionado.
         </div>
       ) : (
-        <div className="overflow-x-auto">
+        <div data-scroll-x="true" className="ios-scroll max-h-[calc(100dvh-310px)] overflow-x-auto overflow-y-auto">
           <table className="w-full text-left text-xs">
-            <thead>
+            <thead className="sticky top-0 z-10">
               <tr className="border-b border-[var(--line)] text-[10px] font-semibold tracking-wider text-[var(--ink-3)] uppercase">
                 <th className="px-3 py-2.5">Data</th>
                 <th className="px-3 py-2.5">Tipo</th>

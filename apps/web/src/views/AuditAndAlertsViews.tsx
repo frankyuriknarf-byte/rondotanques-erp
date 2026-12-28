@@ -328,7 +328,7 @@ export const AlertsView: React.FC<{ onOpenOrder: (id: string) => void }> = ({ on
           Nenhum alerta ativo no momento.
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="ios-scroll max-h-[calc(100dvh-230px)] space-y-3 overflow-y-auto pr-1">
           {groupedAlerts.map((group) => {
             const isCollapsed = collapsedGroups.has(group.classe);
             const isExpandedAll = expandedGroups.has(group.classe);
