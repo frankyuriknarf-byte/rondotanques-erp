@@ -312,9 +312,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
       {/* Hero Bento Card: Pedidos & Fluxo (idêntico ao Runs today do vídeo Mullion) */}
       <section className="rounded-[22px] border border-[var(--line)] bg-[var(--surface)] p-5 shadow-[0_1px_2px_rgba(17,18,20,0.04)]">
-        <div className="grid gap-6 @[840px]/main:grid-cols-[270px_1fr]">
+        <div className="grid gap-6 lg:grid-cols-[270px_minmax(0,1fr)]">
           {/* Coluna de KPIs e StatBlock delta */}
-          <div className="flex flex-col justify-between border-b border-[var(--line)] pb-4 lg:border-r lg:border-b-0 lg:pr-6 lg:pb-0">
+          <div className="flex min-w-0 flex-col justify-between border-b border-[var(--line)] pb-4 lg:border-r lg:border-b-0 lg:pr-6 lg:pb-0">
             <div>
               <div className="flex items-center justify-between">
                 <span className="text-[13px] font-medium text-[var(--ink-2)]">Pedidos no fluxo</span>
@@ -359,15 +359,17 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           </div>
 
           {/* Gráfico polimórfico (halftone / ridgelines / skyline) com zoom de datas */}
-          <OverviewChart
-            db={db}
-            period={period}
-            timeline={timeline}
-            {...(customRange ? { customRange } : {})}
-            mode={chartMode}
-            onModeChange={setChartMode}
-            onOpenAccounting={() => setAccountingOpen((v) => !v)}
-          />
+          <div className="min-w-0 overflow-hidden">
+            <OverviewChart
+              db={db}
+              period={period}
+              timeline={timeline}
+              {...(customRange ? { customRange } : {})}
+              mode={chartMode}
+              onModeChange={setChartMode}
+              onOpenAccounting={() => setAccountingOpen((v) => !v)}
+            />
+          </div>
         </div>
 
         {accountingOpen ? (
@@ -386,7 +388,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               </span>
             </div>
 
-            <div className="grid gap-2.5 @[520px]/main:grid-cols-2 @[820px]/main:grid-cols-3 @[1100px]/main:grid-cols-5">
+            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
               <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3">
                 <div className="text-[10.5px] font-medium text-[var(--ink-3)]">Receita gerada</div>
                 <div className="num mt-1 text-base font-bold text-[var(--ink)]">

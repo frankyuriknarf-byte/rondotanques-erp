@@ -962,25 +962,35 @@ export const SettingsView: React.FC = () => {
                 onChange={(e) => {
                   const inputEl = e.target;
                   const f = inputEl.files?.[0];
-                  inputEl.value = '';
                   if (!f) return;
+                  const fileName = f.name;
                   if (f.size > 5 * 1024 * 1024) {
+                    inputEl.value = '';
                     notify('Arquivo excede o limite máximo de 5 MB para backup JSON.', 'error');
                     return;
                   }
-                  confirmWithPassword({
-                    title: 'Autorizar importação de backup',
-                    description: `A importação de "${f.name}" substituirá integralmente os registros atuais. Confirme com credenciais administrativas.`,
-                    actionLabel: `Importar backup ${f.name}`,
-                    requiredRoles: ['admin'],
-                    onAuthorized: () => {
-                      void f.text().then((jsonText) => {
-                        importBackupJson(jsonText);
-                      }).catch(() => {
-                        notify('Não foi possível ler o arquivo de backup', 'error');
+                  void f
+                    .text()
+                    .then((jsonText) => {
+                      inputEl.value = '';
+                      if (!jsonText.trim()) {
+                        notify('Arquivo de backup vazio.', 'error');
+                        return;
+                      }
+                      confirmWithPassword({
+                        title: 'Autorizar importação de backup',
+                        description: `A importação de "${fileName}" substituirá integralmente os registros atuais. Confirme com credenciais administrativas.`,
+                        actionLabel: `Importar backup ${fileName}`,
+                        requiredRoles: ['admin'],
+                        onAuthorized: () => {
+                          importBackupJson(jsonText);
+                        },
                       });
-                    },
-                  });
+                    })
+                    .catch(() => {
+                      inputEl.value = '';
+                      notify('Não foi possível ler o arquivo de backup', 'error');
+                    });
                 }}
               />
             </label>

@@ -1,0 +1,63 @@
+name: Daily Supabase Off-Host Backup
+
+on:
+  schedule:
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch and validate ERP backup from Supabase
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY secret not configured yet."
+            exit 1
+          fi
+          DATE=$(date -u +"%Y-%m-%d")
+          OUT="rondotanques-backup-${DATE}.json"
+          node -e '
+            const fs = require("node:fs");
+            const url = `${process.env.SUPABASE_URL}/rest/v1/erp_sync_state?id=eq.singleton&select=version,rev,updated_at,updated_by,db`;
+            fetch(url, {
+              headers: {
+                apikey: process.env.SUPABASE_SERVICE_ROLE_KEY,
+                Authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}`,
+              },
+            })
+              .then(async (r) => {
+                if (!r.ok) throw new Error(`HTTP ${r.status}: ${await r.text()}`);
+                const rows = await r.json();
+                const row = rows[0];
+                if (!row || !row.db || row.db.v !== 6) {
+                  throw new Error("Invalid or empty erp_sync_state snapshot");
+                }
+                const envelope = {
+                  app: "rondotanques-adesivos-erp",
+                  v: 6,
+                  rev: row.rev,
+                  exportado: new Date().toISOString(),
+                  state: row.db,
+                };
+                fs.writeFileSync(process.argv[1], JSON.stringify(envelope, null, 2), "utf8");
+                console.log(`Backup OK: rev=${row.rev}, clientes=${row.db.clientes?.length ?? 0}, pedidos=${row.db.pedidos?.length ?? 0}`);
+              })
+              .catch((err) => {
+                console.error(err);
+                process.exit(1);
+              });
+          ' "$OUT"
+
+      - name: Upload versioned backup artifact (90 days retention)
+        uses: actions/upload-artifact@v4
+        with:
+          name: rondotanques-daily-backup-${{ github.run_id }}
+          path: rondotanques-backup-*.json
+          retention-days: 90

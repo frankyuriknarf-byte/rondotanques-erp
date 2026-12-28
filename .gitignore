@@ -18,5 +18,4 @@ apps/web/public/ocr/
 .claude-flow/
 .swarm/
 .mcp.json
-.semgrep/
 apps/web/coverage/

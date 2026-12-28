@@ -74,8 +74,13 @@ export const ReportsView: React.FC = () => {
   }, [db, normalizedRange.to]);
 
   const purchaseBi = useMemo(
-    () => computePurchaseBiMetrics(db, inWindow),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    () =>
+      computePurchaseBiMetrics(db, (iso) => {
+        if (!iso) return true;
+        if (normalizedRange.from && iso < normalizedRange.from) return false;
+        if (normalizedRange.to && iso > normalizedRange.to) return false;
+        return true;
+      }),
     [db, normalizedRange.from, normalizedRange.to],
   );
 

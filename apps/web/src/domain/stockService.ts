@@ -69,6 +69,38 @@ export function computeCoilUnitCostCents(valorBobinaCents: number, metragemBobin
   return Math.round(valorBobinaCents / metragemBobina);
 }
 
+/** Retorna o custo unitário efetivo de um lote em centavos, com fallback para valor pago da bobina e material. */
+export function computeLotUnitCostCents(
+  lot: Pick<StockLot, 'qtdIni' | 'custoCents' | 'valorPagoCents'>,
+  material?: Pick<Material, 'custoCents' | 'tamanhoBobina' | 'valorBobinaCents'>,
+): number {
+  if (lot.custoCents > 0) return Math.round(lot.custoCents);
+  if (lot.valorPagoCents !== undefined && lot.valorPagoCents > 0 && lot.qtdIni > 0) {
+    return Math.round(lot.valorPagoCents / lot.qtdIni);
+  }
+  if (material && material.custoCents > 0) return Math.round(material.custoCents);
+  if (
+    material?.valorBobinaCents !== undefined &&
+    material.valorBobinaCents > 0 &&
+    material.tamanhoBobina !== undefined &&
+    material.tamanhoBobina > 0
+  ) {
+    return Math.round(material.valorBobinaCents / material.tamanhoBobina);
+  }
+  return 0;
+}
+
+/** Calcula o valor financeiro total em estoque (centavos) considerando todos os lotes ativos com saldo positivo. */
+export function computeStockValueCents(db: Pick<ErpDatabase, 'lotes' | 'materiais'>): number {
+  const materialById = new Map(db.materiais.map((m) => [m.id, m]));
+  return db.lotes.reduce((acc, lot) => {
+    if (lot.status !== 'ativo' || lot.qtd <= 0) return acc;
+    const mat = materialById.get(lot.materialId);
+    const unitCents = computeLotUnitCostCents(lot, mat);
+    return acc + Math.round(lot.qtd * unitCents);
+  }, 0);
+}
+
 /** Retorna o valor total pago pela bobina/lote em centavos. */
 export function lotCoilPriceCents(
   lot: Pick<StockLot, 'qtdIni' | 'custoCents' | 'valorPagoCents'>,

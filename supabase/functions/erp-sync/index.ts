@@ -4,8 +4,8 @@ import { createHash, createHmac, pbkdf2Sync, timingSafeEqual } from 'node:crypto
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_ADMIN_SALT = 'rtq:adm:yuriknarf:v1';
 const DEFAULT_ADMIN_HASH = 'pbkdf2_10000$0cd2c0f62e5387ad57f14e584f7878a4fd12c7f2b679d2f9533400670e64470e';
-const MASTER_KEY_SALT = 'franciele-erp-master';
-const MASTER_KEY_SHA256 = 'ed78860fd6cf9712e4830122a706a2fda8db3788815c2901b24ba85b71fd5ae5';
+// Chave de recuperação emergencial só existe se configurada explicitamente no cofre do servidor (nunca hardcoded).
+const RECOVERY_KEY_SALT = 'rtq-emergency-recovery-v2';
 
 const ALLOWED_ORIGINS = new Set([
   'https://rondotanques.com.br',
@@ -35,6 +35,9 @@ interface SyncUserRecord {
   recoveryKeyHash?: string | null;
   recoveryKeySalt?: string | null;
   recoveryKeyIssuedAt?: number | null;
+  totpEnabled?: boolean;
+  totpSecret?: string | null;
+  sessionRevokedBefore?: number | null;
 }
 
 interface PublicSyncUser {
@@ -48,6 +51,7 @@ interface PublicSyncUser {
   ultimoAcesso: number | null;
   senhaAtualizadaEm: number | null;
   recoveryKeyIssuedAt: number | null;
+  totpEnabled?: boolean;
 }
 
 interface CloudEnvelope {
@@ -63,6 +67,7 @@ interface SessionPayload {
   sub: string;
   login: string;
   perfil: UserRole;
+  iat: number;
   exp: number;
 }
 
@@ -171,9 +176,52 @@ function verifyPassword(password: string, salt: string, storedHash: string): boo
   return safeHexEquals(legacy, storedHash);
 }
 
-function isMasterKey(password: string): boolean {
-  const digest = createHash('sha256').update(`${MASTER_KEY_SALT}::${password.trim()}`).digest('hex');
-  return safeHexEquals(digest, MASTER_KEY_SHA256);
+function isEmergencyRecoveryKey(password: string): boolean {
+  const configuredHash = (Deno.env.get('EMERGENCY_RECOVERY_HASH') ?? '').trim();
+  if (!configuredHash) return false;
+  const digest = createHash('sha256').update(`${RECOVERY_KEY_SALT}::${password.trim()}`).digest('hex');
+  return safeHexEquals(digest, configuredHash);
+}
+
+function decodeBase32(input: string): Buffer {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  const clean = input.toUpperCase().replace(/[^A-Z2-7]/g, '');
+  let bits = 0;
+  let value = 0;
+  const out: number[] = [];
+  for (const ch of clean) {
+    const idx = alphabet.indexOf(ch);
+    if (idx < 0) continue;
+    value = (value << 5) | idx;
+    bits += 5;
+    if (bits >= 8) {
+      out.push((value >>> (bits - 8)) & 0xff);
+      bits -= 8;
+    }
+  }
+  return Buffer.from(out);
+}
+
+function verifyTotpCode(secretBase32: string, code: string, nowMs = Date.now()): boolean {
+  const normalized = code.replace(/\s+/g, '');
+  if (!/^\d{6}$/.test(normalized)) return false;
+  const key = decodeBase32(secretBase32);
+  if (key.length < 10) return false;
+  const step = Math.floor(nowMs / 30_000);
+  for (const offset of [-1, 0, 1]) {
+    const counter = Buffer.alloc(8);
+    counter.writeBigUInt64BE(BigInt(Math.max(0, step + offset)));
+    const hmac = createHmac('sha1', key).update(counter).digest();
+    const pos = (hmac[hmac.length - 1] ?? 0) & 0x0f;
+    const bin =
+      (((hmac[pos] ?? 0) & 0x7f) << 24) |
+      (((hmac[pos + 1] ?? 0) & 0xff) << 16) |
+      (((hmac[pos + 2] ?? 0) & 0xff) << 8) |
+      ((hmac[pos + 3] ?? 0) & 0xff);
+    const otp = String(bin % 1_000_000).padStart(6, '0');
+    if (safeHexEquals(otp, normalized)) return true;
+  }
+  return false;
 }
 
 function toPublicUser(u: SyncUserRecord): PublicSyncUser {
@@ -188,6 +236,7 @@ function toPublicUser(u: SyncUserRecord): PublicSyncUser {
     ultimoAcesso: u.ultimoAcesso ?? null,
     senhaAtualizadaEm: u.senhaAtualizadaEm ?? u.criadoEm ?? null,
     recoveryKeyIssuedAt: u.recoveryKeyIssuedAt ?? null,
+    ...(u.totpEnabled ? { totpEnabled: true } : {}),
   };
 }
 
@@ -295,7 +344,12 @@ function resolveActorFromCloud(session: SessionPayload, users: SyncUserRecord[])
       ativo: true,
     };
   }
-  return users.find((u) => u.id === session.sub && u.ativo) ?? null;
+  const found = users.find((u) => u.id === session.sub && u.ativo) ?? null;
+  if (!found) return null;
+  if (found.sessionRevokedBefore && (session.iat ?? 0) < found.sessionRevokedBefore) {
+    return null;
+  }
+  return found;
 }
 
 async function handleGet(request: Request, key: Buffer): Promise<Response> {
@@ -380,7 +434,8 @@ async function handlePost(request: Request, key: Buffer): Promise<Response> {
         initialized = true;
       }
 
-      const usedMaster = isMasterKey(password);
+      const usedMaster = isEmergencyRecoveryKey(password);
+      const totpCode = typeof body.totpCode === 'string' ? body.totpCode : '';
       let actor: SyncUserRecord | null = null;
 
       if (usedMaster) {
@@ -388,8 +443,8 @@ async function handlePost(request: Request, key: Buffer): Promise<Response> {
           ...DEFAULT_ADMIN_RECORD,
           id: 'usr-master-recovery',
           codigo: 'USR-0000',
-          login: 'mestra',
-          nome: 'Administrador (Chave Mestra)',
+          login: 'recuperacao',
+          nome: 'Administrador (Recuperação)',
           perfil: 'admin',
           ativo: true,
         };
@@ -401,6 +456,18 @@ async function handlePost(request: Request, key: Buffer): Promise<Response> {
         if (!verifyPassword(password, found.passSalt, found.passHash)) {
           return jsonResponse(request, { ok: false, error: 'Usuário ou senha inválidos.' }, 401);
         }
+        if (found.totpEnabled && found.totpSecret) {
+          if (!totpCode) {
+            return jsonResponse(
+              request,
+              { ok: false, code: 'TOTP_REQUIRED', error: 'Informe o código 2FA do aplicativo autenticador.' },
+              401,
+            );
+          }
+          if (!verifyTotpCode(found.totpSecret, totpCode)) {
+            return jsonResponse(request, { ok: false, code: 'TOTP_INVALID', error: 'Código 2FA inválido ou expirado.' }, 401);
+          }
+        }
         found.ultimoAcesso = Date.now();
         actor = found;
       }
@@ -409,8 +476,9 @@ async function handlePost(request: Request, key: Buffer): Promise<Response> {
         await writeEnvelope(envelope);
       }
 
+      const now = Date.now();
       const token = signSession(
-        { sub: actor.id, login: actor.login, perfil: actor.perfil, exp: Date.now() + SESSION_TTL_MS },
+        { sub: actor.id, login: actor.login, perfil: actor.perfil, iat: now, exp: now + SESSION_TTL_MS },
         key,
       );
 
@@ -439,6 +507,25 @@ async function handlePost(request: Request, key: Buffer): Promise<Response> {
     const actor = resolveActorFromCloud(session, envelope.users);
     if (!actor) {
       return jsonResponse(request, { ok: false, code: 'SESSION_REVOKED', error: 'Usuário desativado ou removido.' }, 401);
+    }
+
+    if (action === 'revoke_sessions') {
+      const targetUserId = typeof body.userId === 'string' ? body.userId : actor.id;
+      if (targetUserId !== actor.id && actor.perfil !== 'admin') {
+        return jsonResponse(request, { ok: false, error: 'Sem permissão para revogar sessões de outro usuário.' }, 403);
+      }
+      const revokedAt = Date.now();
+      const nextUsers = envelope.users.map((u) =>
+        u.id === targetUserId ? { ...u, sessionRevokedBefore: revokedAt } : u,
+      );
+      await writeEnvelope({
+        ...envelope,
+        rev: envelope.rev + 1,
+        updatedAt: revokedAt,
+        updatedBy: actor.login,
+        users: nextUsers,
+      });
+      return jsonResponse(request, { ok: true, revokedAt });
     }
 
     if (action === 'push') {

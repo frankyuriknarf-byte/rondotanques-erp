@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Bell, Check, Clock, Eye, Printer, Search, ShieldCheck } from 'lucide-react';
+import { Bell, Check, ChevronDown, ChevronRight, Clock, Eye, Printer, Search, ShieldCheck } from 'lucide-react';
 import { ALERT_CLASSES } from '../domain/constants.js';
 import { formatDateTimeSecBr, normText, todayIso } from '../domain/dates.js';
 import { buildAuditEntryReportHtml } from '../domain/documents.js';
@@ -240,21 +240,63 @@ export const AuditView: React.FC = () => {
 export const AlertsView: React.FC<{ onOpenOrder: (id: string) => void }> = ({ onOpenOrder }) => {
   const { alerts, acknowledgeAlert, snoozeAlertItem, notify } = useErp();
   const [sevFilter, setSevFilter] = useState<'todos' | 'critico' | 'atencao' | 'info'>('todos');
+  const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(() => new Set());
+  const [collapsedGroups, setCollapsedGroups] = useState<ReadonlySet<string>>(() => new Set());
 
   const critCount = alerts.filter((a) => a.sev === 'critico').length;
   const attCount = alerts.filter((a) => a.sev === 'atencao').length;
   const infoCount = alerts.filter((a) => a.sev === 'info').length;
   const visibleAlerts = sevFilter === 'todos' ? alerts : alerts.filter((a) => a.sev === sevFilter);
 
+  const groupedAlerts = useMemo(() => {
+    const byClass = new Map<string, typeof visibleAlerts>();
+    for (const al of visibleAlerts) {
+      const bucket = byClass.get(al.classe);
+      if (bucket) bucket.push(al);
+      else byClass.set(al.classe, [al]);
+    }
+    return [...byClass.entries()]
+      .map(([classe, items]) => {
+        const crit = items.filter((i) => i.sev === 'critico').length;
+        const att = items.filter((i) => i.sev === 'atencao').length;
+        return {
+          classe: classe as keyof typeof ALERT_CLASSES,
+          label: ALERT_CLASSES[classe as keyof typeof ALERT_CLASSES].nome,
+          items,
+          crit,
+          att,
+        };
+      })
+      .sort((a, b) => b.crit - a.crit || b.items.length - a.items.length);
+  }, [visibleAlerts]);
+
+  const toggleGroupCollapse = (classe: string) => {
+    setCollapsedGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(classe)) next.delete(classe);
+      else next.add(classe);
+      return next;
+    });
+  };
+
+  const toggleGroupExpandAll = (classe: string) => {
+    setExpandedGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(classe)) next.delete(classe);
+      else next.add(classe);
+      return next;
+    });
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="text-[11px] font-semibold tracking-[0.12em] text-[var(--ink-3)] uppercase">
-            Central de alertas
+            Central de alertas agrupados
           </div>
           <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-[var(--ink)]">
-            Prazos, vencimentos e conformidade ({alerts.length})
+            Prazos, vencimentos e conformidade ({alerts.length} em {groupedAlerts.length} {groupedAlerts.length === 1 ? 'grupo' : 'grupos'})
           </h1>
         </div>
         <div className="inline-flex flex-wrap rounded-full border border-[var(--line)] bg-[var(--surface)] p-1 text-xs">
@@ -281,73 +323,147 @@ export const AlertsView: React.FC<{ onOpenOrder: (id: string) => void }> = ({ on
         </div>
       </div>
 
-      <div className="grid gap-3 md:grid-cols-2">
-        {visibleAlerts.length === 0 ? (
-          <div className="col-span-full rounded-[22px] border border-dashed border-[var(--line-strong)] bg-[var(--surface)] py-14 text-center text-xs text-[var(--ink-3)]">
-            Nenhum alerta ativo no momento.
-          </div>
-        ) : (
-          visibleAlerts.map((al) => (
-            <div
-              key={al.key}
-              className={`rounded-[20px] border bg-[var(--surface)] p-4 ${
-                al.sev === 'critico' ? 'border-[var(--red)]/40' : 'border-[var(--line)]'
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2 text-[11px]">
-                <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--ink-2)]">
-                  <Bell className="h-3.5 w-3.5" />
-                  {ALERT_CLASSES[al.classe].nome}
-                </span>
-                <span
-                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
-                    al.sev === 'critico'
-                      ? 'bg-[var(--red-soft)] text-[var(--red-ink)]'
-                      : al.sev === 'atencao'
-                        ? 'bg-[var(--amber-soft)] text-[var(--amber-ink)]'
-                        : 'bg-[var(--blue-soft)] text-[var(--blue-ink)]'
-                  }`}
-                >
-                  {al.sev}
-                </span>
-              </div>
-              <div className="mt-1.5 text-sm font-semibold text-[var(--ink)]">{al.titulo}</div>
-              <div className="mt-0.5 text-xs text-[var(--ink-2)]">{al.detalhe}</div>
+      {groupedAlerts.length === 0 ? (
+        <div className="rounded-[22px] border border-dashed border-[var(--line-strong)] bg-[var(--surface)] py-14 text-center text-xs text-[var(--ink-3)]">
+          Nenhum alerta ativo no momento.
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {groupedAlerts.map((group) => {
+            const isCollapsed = collapsedGroups.has(group.classe);
+            const isExpandedAll = expandedGroups.has(group.classe);
+            const PREVIEW_LIMIT = 5;
+            const shownItems = isExpandedAll ? group.items : group.items.slice(0, PREVIEW_LIMIT);
+            const hiddenCount = Math.max(0, group.items.length - shownItems.length);
 
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                {(al.actionType === 'order' || al.actionType === 'fiscal') && al.targetId ? (
+            return (
+              <section
+                key={group.classe}
+                className="overflow-hidden rounded-[22px] border border-[var(--line)] bg-[var(--surface)]"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] bg-[var(--surface-muted)]/70 px-4 py-3">
+                  <button
+                    type="button"
+                    onClick={() => toggleGroupCollapse(group.classe)}
+                    aria-expanded={!isCollapsed}
+                    className="inline-flex items-center gap-2 text-left text-sm font-semibold text-[var(--ink)]"
+                  >
+                    {isCollapsed ? (
+                      <ChevronRight className="h-4 w-4 text-[var(--ink-3)]" />
+                    ) : (
+                      <ChevronDown className="h-4 w-4 text-[var(--ink-3)]" />
+                    )}
+                    <Bell className="h-4 w-4 text-[var(--ink-2)]" />
+                    <span>{group.label}</span>
+                    <span className="num rounded-full bg-[var(--surface)] px-2 py-0.5 text-xs font-bold text-[var(--ink)]">
+                      {group.items.length}
+                    </span>
+                    {group.crit > 0 ? (
+                      <span className="num rounded-full bg-[var(--red-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--red-ink)] uppercase">
+                        {group.crit} crítico(s)
+                      </span>
+                    ) : null}
+                    {group.att > 0 ? (
+                      <span className="num rounded-full bg-[var(--amber-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--amber-ink)] uppercase">
+                        {group.att} atenção
+                      </span>
+                    ) : null}
+                  </button>
                   <button
                     type="button"
                     onClick={() => {
-                      if (al.targetId) onOpenOrder(al.targetId);
+                      for (const item of group.items) {
+                        acknowledgeAlert(item.key, `Ciente em lote (${group.label})`);
+                      }
+                      notify(`${group.items.length} alerta(s) de ${group.label} marcados como ciente`);
                     }}
-                    className="pressable rounded-full bg-[var(--ink)] px-3 py-1 text-[11px] font-semibold text-white"
+                    className="pressable inline-flex items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--surface)] px-3 py-1 text-[11px] font-medium text-[var(--ink-2)] hover:text-[var(--ink)]"
                   >
-                    Abrir pedido
+                    <Check className="h-3 w-3" /> Reconhecer grupo
                   </button>
+                </div>
+
+                {!isCollapsed ? (
+                  <div className="p-3.5">
+                    <div className="grid gap-3 md:grid-cols-2">
+                      {shownItems.map((al) => (
+                        <div
+                          key={al.key}
+                          className={`rounded-[18px] border bg-[var(--surface)] p-3.5 ${
+                            al.sev === 'critico' ? 'border-[var(--red)]/40' : 'border-[var(--line)]'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2 text-[11px]">
+                            <span className="mono font-semibold text-[var(--ink-3)]">{al.ref || group.label}</span>
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                                al.sev === 'critico'
+                                  ? 'bg-[var(--red-soft)] text-[var(--red-ink)]'
+                                  : al.sev === 'atencao'
+                                    ? 'bg-[var(--amber-soft)] text-[var(--amber-ink)]'
+                                    : 'bg-[var(--blue-soft)] text-[var(--blue-ink)]'
+                              }`}
+                            >
+                              {al.sev}
+                            </span>
+                          </div>
+                          <div className="mt-1.5 text-sm font-semibold text-[var(--ink)]">{al.titulo}</div>
+                          <div className="mt-0.5 text-xs text-[var(--ink-2)]">{al.detalhe}</div>
+
+                          <div className="mt-3 flex flex-wrap items-center gap-2">
+                            {(al.actionType === 'order' || al.actionType === 'fiscal') && al.targetId ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (al.targetId) onOpenOrder(al.targetId);
+                                }}
+                                className="pressable rounded-full bg-[var(--ink)] px-3 py-1 text-[11px] font-semibold text-white"
+                              >
+                                Abrir pedido
+                              </button>
+                            ) : null}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                acknowledgeAlert(al.key, 'Ciente pelo painel');
+                                notify('Alerta marcado como ciente');
+                              }}
+                              className="pressable inline-flex items-center gap-1 rounded-full border border-[var(--line)] px-3 py-1 text-[11px] font-medium"
+                            >
+                              <Check className="h-3 w-3" /> Ciente
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => snoozeAlertItem(al.key, 3)}
+                              className="pressable inline-flex items-center gap-1 rounded-full border border-[var(--line)] px-3 py-1 text-[11px] font-medium text-[var(--ink-3)]"
+                            >
+                              <Clock className="h-3 w-3" /> Adiar 3d
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {hiddenCount > 0 || isExpandedAll ? (
+                      <div className="mt-3 flex justify-center">
+                        <button
+                          type="button"
+                          onClick={() => toggleGroupExpandAll(group.classe)}
+                          className="pressable rounded-full border border-[var(--line)] bg-[var(--surface-muted)] px-4 py-1.5 text-xs font-semibold text-[var(--ink-2)] hover:text-[var(--ink)]"
+                        >
+                          {isExpandedAll
+                            ? `Recolher para os ${PREVIEW_LIMIT} principais`
+                            : `Mostrar mais ${hiddenCount} alerta(s) deste grupo`}
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
                 ) : null}
-                <button
-                  type="button"
-                  onClick={() => {
-                    acknowledgeAlert(al.key, 'Ciente pelo painel');
-                    notify('Alerta marcado como ciente');
-                  }}
-                  className="pressable inline-flex items-center gap-1 rounded-full border border-[var(--line)] px-3 py-1 text-[11px] font-medium"
-                >
-                  <Check className="h-3 w-3" /> Ciente
-                </button>
-                <button
-                  type="button"
-                  onClick={() => snoozeAlertItem(al.key, 3)}
-                  className="pressable inline-flex items-center gap-1 rounded-full border border-[var(--line)] px-3 py-1 text-[11px] font-medium text-[var(--ink-3)]"
-                >
-                  <Clock className="h-3 w-3" /> Adiar 3d
-                </button>
-              </div>
-            </div>
-          ))
-        )}
-      </div>
+              </section>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 };

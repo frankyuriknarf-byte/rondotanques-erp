@@ -5,7 +5,7 @@ import { formatDateBr, formatDateTimeBr, formatDoc, formatPhone, todayIso } from
 import { findDuplicateNf } from '../domain/duplicateCheck.js';
 import { buildReportHtml } from '../domain/documents.js';
 import { formatBrl, formatNum } from '../domain/money.js';
-import { lotCoilPriceCents } from '../domain/stockService.js';
+import { computeStockValueCents, lotCoilPriceCents } from '../domain/stockService.js';
 import type { InvoiceAttachmentMeta, Material, PurchaseOrder, Supplier } from '../domain/types.js';
 import { useErp } from '../store/erpStore.js';
 import { useSecurityConfirm } from '../components/auth/SecurityConfirmModal.js';
@@ -57,7 +57,7 @@ export const InventoryView: React.FC = () => {
     setSupplierModal(true);
   };
 
-  const stockValueCents = db.lotes.reduce((acc, b) => acc + Math.round(b.qtd * b.custoCents), 0);
+  const stockValueCents = useMemo(() => computeStockValueCents(db), [db]);
   const lowCount = db.materiais.filter((m) => {
     if (m.inativo) return false;
     const min = effectiveMaterialMinStock(m);

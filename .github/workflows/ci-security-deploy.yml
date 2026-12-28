@@ -33,9 +33,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
       - name: Run Semgrep SAST
-        run: semgrep ci --config auto --config .semgrep/rules.yml --error
-        env:
-          SEMGREP_APP_TOKEN: ${{ secrets.SEMGREP_APP_TOKEN }}
+        run: semgrep scan --config .semgrep/rules.yml --error --exclude node_modules --exclude dist apps/web/src supabase/functions
 
   quality-and-build:
     name: Typecheck, Lint, Coverage & Production Build

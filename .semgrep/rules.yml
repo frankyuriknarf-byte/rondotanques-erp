@@ -1,0 +1,25 @@
+rules:
+  - id: rtq-no-eval-or-new-function
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: "Proibido uso de eval() ou new Function() — risco crítico de XSS/RCE."
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: new Function(...)
+
+  - id: rtq-no-unsanitized-innerhtml
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: "dangerouslySetInnerHTML exige HTML sanitizado via sanitizeDocHtml()."
+    patterns:
+      - pattern: dangerouslySetInnerHTML={{ __html: $X }}
+      - pattern-not: dangerouslySetInnerHTML={{ __html: safeHtml }}
+      - pattern-not: dangerouslySetInnerHTML={{ __html: sanitizeDocHtml(...) }}
+
+  - id: rtq-no-plaintext-password-in-localstorage
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: "Nunca gravar senha ou segredo em texto plano no localStorage."
+    pattern-either:
+      - pattern: localStorage.setItem($KEY, $VAL.senha)
+      - pattern: localStorage.setItem($KEY, $VAL.password)

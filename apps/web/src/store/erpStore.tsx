@@ -326,7 +326,7 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   useEffect(() => {
     if (!isAuthenticated || getCloudToken()) return;
     if (typeof window === 'undefined' || typeof fetch !== 'function') return;
-    const proto = window.location?.protocol;
+    const proto = window.location.protocol;
     if (proto !== 'http:' && proto !== 'https:') return;
     let cancelled = false;
     void fetch(SYNC_ENDPOINT, { method: 'GET', cache: 'no-store' })
@@ -1437,10 +1437,11 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       appendAudit(parsed.db, 'BACKUP', 'config', 'RESTAURAR', 'Backup JSON restaurado', user.nome);
       dbRef.current = parsed.db;
       setDb(parsed.db);
-      notify('Backup restaurado com sucesso');
+      scheduleCloudPush();
+      notify('Backup restaurado com sucesso e sincronizado com a nuvem');
       return true;
     },
-    [notify, user.nome, user.perfil],
+    [notify, scheduleCloudPush, user.nome, user.perfil],
   );
 
   const resetDemo = useCallback(async (withDemoData: boolean) => {

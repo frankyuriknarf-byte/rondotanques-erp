@@ -34,6 +34,29 @@ export function appendAudit(
   return entry;
 }
 
+/**
+ * Acrescenta evento encadeado com snapshot estruturado de antes/depois e contexto do dispositivo.
+ */
+export function appendAuditWithDiff(
+  db: ErpDatabase,
+  acao: string,
+  entidade: string,
+  ref: string,
+  detalhe: string,
+  user: string,
+  before: unknown,
+  after: unknown,
+  ts = Date.now(),
+): AuditEntry {
+  const device =
+    typeof navigator !== 'undefined' && navigator.userAgent ? navigator.userAgent.slice(0, 120) : 'server';
+  return appendAudit(db, acao, entidade, ref, detalhe, user, ts, {
+    antes: before ?? null,
+    depois: after ?? null,
+    dispositivo: device,
+  });
+}
+
 /** Verifica a integridade da cadeia encadeada de auditoria. */
 export function verifyAuditChain(db: ErpDatabase): { ok: boolean; count: number; brokenAt?: number } {
   let prev = 'GENESIS';

@@ -52,7 +52,7 @@ export function clearCloudSession(): void {
 
 function canUseCloudSync(): boolean {
   if (typeof window === 'undefined' || typeof fetch !== 'function') return false;
-  const proto = window.location?.protocol;
+  const proto = window.location.protocol;
   return proto === 'http:' || proto === 'https:';
 }
 
@@ -110,7 +110,7 @@ export async function cloudLogin(
         error: typeof data.error === 'string' ? data.error : 'Usuário ou senha inválidos.',
       };
     }
-    const token = String(data.token ?? '');
+    const token = typeof data.token === 'string' ? data.token : '';
     const rev = Number(data.rev ?? 0);
     setCloudToken(token);
     setStoredCloudRev(rev);
