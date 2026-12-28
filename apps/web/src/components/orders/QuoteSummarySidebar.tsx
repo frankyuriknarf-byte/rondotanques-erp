@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { CONDICOES, ENTREGA_TIPOS, FORMAS, PRIORIDADES } from '../../domain/constants.js';
 import { addBusinessDaysIso, formatDateBr, todayIso } from '../../domain/dates.js';
 import { formatBrl, formatNum, parseDecimal } from '../../domain/money.js';
+import { calculateRkwCosting } from '../../domain/rkwCosting.js';
 import type { OrderMaterialPreview } from '../../domain/stockService.js';
 import type { DeliveryType, PaymentConditionKey, Priority } from '../../domain/types.js';
 
@@ -62,7 +63,16 @@ export const QuoteSummarySidebar: React.FC<QuoteSummarySidebarProps> = ({
   onChangeEntregaTipo,
   obs,
   onChangeObs,
-}) => (
+}) => {
+  const [showRkwInternal, setShowRkwInternal] = useState(false);
+  const rkwPreview = calculateRkwCosting({
+    materialsCostCents: totals.custoCents,
+    laborMinutes: 60,
+    salePriceCents: totals.totalCents,
+    minMarginPct: 25,
+  });
+
+  return (
   <aside className="min-w-0 space-y-3 rounded-2xl border border-[var(--line)] bg-[var(--surface-muted)] p-4">
     <div>
       <div className="text-[11px] font-medium text-[var(--ink-3)]">Total da proposta</div>
@@ -73,6 +83,39 @@ export const QuoteSummarySidebar: React.FC<QuoteSummarySidebarProps> = ({
         <div className="flex justify-between">
           <span className="text-[var(--ink-3)]">Subtotal</span>
           <span className="num font-medium">{formatBrl(totals.subCents)}</span>
+        </div>
+        <div className="pt-1">
+          <button
+            type="button"
+            onClick={() => setShowRkwInternal((v) => !v)}
+            className="text-[11px] font-semibold text-[var(--ink-2)] underline decoration-dotted underline-offset-2 hover:text-[var(--ink)]"
+          >
+            {showRkwInternal ? 'Ocultar análise RKW interna' : 'Análise RKW interna'}
+          </button>
+          {showRkwInternal ? (
+            <div className="mt-1.5 space-y-1 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-2 text-[11px]">
+              <div className="flex justify-between">
+                <span className="text-[var(--ink-3)]">Ponto de equilíbrio RKW</span>
+                <span className="num font-semibold">{formatBrl(rkwPreview.breakevenPriceCents)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[var(--ink-3)]">Resultado líquido</span>
+                <span
+                  className={`num font-bold ${
+                    rkwPreview.belowMinMargin ? 'text-[var(--red-ink)]' : 'text-[var(--green-ink)]'
+                  }`}
+                >
+                  {formatBrl(rkwPreview.profitCents)} ({formatNum(rkwPreview.marginPct, 1)}%)
+                </span>
+              </div>
+              {rkwPreview.requiresAdminApproval ? (
+                <div className="rounded-lg bg-[var(--red-soft)] px-2 py-1 text-[10.5px] font-semibold text-[var(--red-ink)]">
+                  Abaixo do piso de {rkwPreview.minMarginPct}% — requer aprovação ADM (mín.{' '}
+                  {formatBrl(rkwPreview.minRecommendedPriceCents)})
+                </div>
+              ) : null}
+            </div>
+          ) : null}
         </div>
         {materialPreview?.hasRequirements ? (
           <div className="mt-1.5 space-y-1 border-t border-[var(--line)] pt-1.5">
@@ -241,4 +284,5 @@ export const QuoteSummarySidebar: React.FC<QuoteSummarySidebarProps> = ({
       />
     </label>
   </aside>
-);
+  );
+};

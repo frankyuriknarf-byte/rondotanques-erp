@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { Calculator, Check, Plus, Trash2 } from 'lucide-react';
+import { Calculator, Check, Layers, Plus, ShieldAlert, Trash2 } from 'lucide-react';
 import { calcAdhesiveComposition, type AdhesiveCalcLineInput, type MeasureMode } from '../../domain/adhesiveCalculator.js';
+import { calculateRkwCosting, simulateCoilNesting } from '../../domain/rkwCosting.js';
 import { CATEGORIAS } from '../../domain/constants.js';
 import { uid } from '../../domain/dates.js';
 import { formatBrl, formatNum, parseDecimal, parseMoneyToCents } from '../../domain/money.js';
@@ -19,6 +20,11 @@ export const AdhesiveCostCalculator: React.FC = () => {
   const [serviceName, setServiceName] = useState('');
   const [categoria, setCategoria] = useState<string>(CATEGORIAS[0]);
   const [precoVendaReais, setPrecoVendaReais] = useState('450,00');
+  const [laborMinutes, setLaborMinutes] = useState(90);
+  const [laborHourlyReais, setLaborHourlyReais] = useState('45,00');
+  const [boxHourlyReais, setBoxHourlyReais] = useState('25,00');
+  const [overheadPct, setOverheadPct] = useState(12);
+  const [minMarginPct, setMinMarginPct] = useState(25);
   const [lines, setLines] = useState<CalcLineDraft[]>(() => [
     {
       id: uid(),
@@ -37,6 +43,43 @@ export const AdhesiveCostCalculator: React.FC = () => {
   const saleCents = parseMoneyToCents(precoVendaReais);
   const summary = useMemo(() => calcAdhesiveComposition(lines, db, saleCents), [db, lines, saleCents]);
   const draftMap = useMemo(() => new Map(lines.map((l) => [l.id, l])), [lines]);
+
+  const nestingByLineId = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof simulateCoilNesting>>();
+    for (const line of lines) {
+      if (line.modoMedida !== 'dimensoes' || line.larguraM <= 0 || line.comprimentoM <= 0) continue;
+      const mat = db.materiais.find((m) => m.id === line.materialId);
+      const coilWidth = mat && mat.largura > 0 ? mat.largura : 106;
+      const isSqm = mat?.unidade === 'm²';
+      const matCost = mat ? Math.max(0, Math.round(mat.custoCents)) : 0;
+      map.set(
+        line.id,
+        simulateCoilNesting({
+          coilWidth,
+          pieceWidth: line.larguraM,
+          pieceHeight: line.comprimentoM,
+          pieceUnit: 'm',
+          quantity: line.qtdPecas,
+          ...(isSqm ? { costPerSqmCents: matCost } : { costPerLinearMeterCents: matCost }),
+        }),
+      );
+    }
+    return map;
+  }, [db.materiais, lines]);
+
+  const rkw = useMemo(
+    () =>
+      calculateRkwCosting({
+        materialsCostCents: summary.custoTotalMateriaisCents,
+        laborMinutes,
+        laborHourlyRateCents: parseMoneyToCents(laborHourlyReais),
+        boxHourlyRateCents: parseMoneyToCents(boxHourlyReais),
+        overheadRatePct: overheadPct,
+        salePriceCents: saleCents,
+        minMarginPct,
+      }),
+    [boxHourlyReais, laborHourlyReais, laborMinutes, minMarginPct, overheadPct, saleCents, summary.custoTotalMateriaisCents],
+  );
 
   const addLine = () => {
     const used = new Set(lines.map((l) => l.materialId));
@@ -85,7 +128,7 @@ export const AdhesiveCostCalculator: React.FC = () => {
       consumoModo: 'fixo_servico',
       composicao: summary.specs,
       precoCents: saleCents,
-      custoMOCents: 0,
+      custoMOCents: rkw.laborCostCents + rkw.boxCostCents,
       perda: 0,
       larguraPadrao: 0,
       alturaPadrao: 0,
@@ -231,21 +274,108 @@ export const AdhesiveCostCalculator: React.FC = () => {
               >
                 <Trash2 className="h-3.5 w-3.5" />
               </button>
+
+              {(() => {
+                const nest = nestingByLineId.get(line.id);
+                if (!nest) return null;
+                return (
+                  <div className="col-span-full flex flex-wrap items-center gap-2 border-t border-[var(--line)]/70 pt-2 text-[11px] text-[var(--ink-2)]">
+                    <span className="inline-flex items-center gap-1 font-semibold text-[var(--ink)]">
+                      <Layers className="h-3.5 w-3.5 text-[var(--ink-3)]" />
+                      Bobina {formatNum(nest.coilWidthCm / 100, 2)} m · Arranjo:{' '}
+                      {nest.orientation === 'rotacionado_90'
+                        ? 'Rotacionado 90°'
+                        : nest.orientation === 'emenda'
+                          ? 'Emenda em faixas'
+                          : 'Normal'}
+                    </span>
+                    <span className="num rounded-full bg-white px-2 py-0.5">
+                      {nest.piecesAcross} peça(s)/largura · {formatNum(nest.linearMeters, 2)} m linear
+                    </span>
+                    <span className="num rounded-full bg-white px-2 py-0.5">
+                      Perda: {formatNum(nest.wastePct, 1)}%
+                    </span>
+                    {nest.reusableScrap.available ? (
+                      <span className="num rounded-full bg-[var(--lime-soft)] px-2 py-0.5 font-semibold text-[var(--ink)]">
+                        Retalho útil: {formatNum(nest.reusableScrap.widthCm, 0)} × {formatNum(nest.reusableScrap.lengthCm, 0)} cm ({formatNum(nest.reusableScrap.areaSqm, 2)} m²)
+                      </span>
+                    ) : null}
+                  </div>
+                );
+              })()}
             </div>
           ))}
         </div>
       )}
 
-      {/* Denominador de custo, margem e salvamento direto */}
-      <div className="grid gap-3 rounded-2xl border border-[var(--line)] bg-[var(--surface-muted)] p-4 sm:grid-cols-4">
+      {/* Parâmetros de Custeio Completo RKW */}
+      <div className="grid gap-2.5 rounded-2xl border border-[var(--line)] bg-[var(--surface-muted)]/50 p-3.5 text-xs sm:grid-cols-2 lg:grid-cols-5">
+        <label className="block">
+          <span className="mb-1 block text-[11px] font-medium text-[var(--ink-2)]">Tempo padrão (min)</span>
+          <input
+            type="number"
+            min={0}
+            value={laborMinutes}
+            onChange={(e) => setLaborMinutes(Math.max(0, Number(e.target.value) || 0))}
+            className="num h-8 w-full rounded-xl border border-[var(--line-strong)] bg-white px-2.5"
+          />
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-[11px] font-medium text-[var(--ink-2)]">Aplicador (R$/h)</span>
+          <input
+            value={laborHourlyReais}
+            onChange={(e) => setLaborHourlyReais(e.target.value)}
+            className="num h-8 w-full rounded-xl border border-[var(--line-strong)] bg-white px-2.5"
+          />
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-[11px] font-medium text-[var(--ink-2)]">Box / Equip. (R$/h)</span>
+          <input
+            value={boxHourlyReais}
+            onChange={(e) => setBoxHourlyReais(e.target.value)}
+            className="num h-8 w-full rounded-xl border border-[var(--line-strong)] bg-white px-2.5"
+          />
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-[11px] font-medium text-[var(--ink-2)]">Rateio fixo (%)</span>
+          <input
+            type="number"
+            min={0}
+            max={80}
+            value={overheadPct}
+            onChange={(e) => setOverheadPct(Math.max(0, Math.min(80, Number(e.target.value) || 0)))}
+            className="num h-8 w-full rounded-xl border border-[var(--line-strong)] bg-white px-2.5"
+          />
+        </label>
+        <label className="block">
+          <span className="mb-1 block text-[11px] font-medium text-[var(--ink-2)]">Margem mínima (%)</span>
+          <input
+            type="number"
+            min={0}
+            max={90}
+            value={minMarginPct}
+            onChange={(e) => setMinMarginPct(Math.max(0, Math.min(90, Number(e.target.value) || 0)))}
+            className="num h-8 w-full rounded-xl border border-[var(--line-strong)] bg-white px-2.5"
+          />
+        </label>
+      </div>
+
+      {/* Denominador de custo RKW, ponto de equilíbrio, margem e trava mínima */}
+      <div className="grid gap-3 rounded-2xl border border-[var(--line)] bg-[var(--surface-muted)] p-4 sm:grid-cols-2 lg:grid-cols-5">
         <div>
-          <span className="text-[11px] text-[var(--ink-3)]">Metragem total</span>
-          <div className="num mt-0.5 text-lg font-bold text-[var(--ink)]">{formatNum(summary.metrosTotais, 2)} m</div>
+          <span className="text-[11px] text-[var(--ink-3)]">Metragem & Materiais</span>
+          <div className="num mt-0.5 text-base font-bold text-[var(--ink)]">
+            {formatBrl(rkw.materialsCostCents)}
+          </div>
+          <div className="num text-[10.5px] text-[var(--ink-3)]">{formatNum(summary.metrosTotais, 2)} m totais</div>
         </div>
         <div>
-          <span className="text-[11px] text-[var(--ink-3)]">Custo total de materiais</span>
-          <div className="num mt-0.5 text-lg font-bold text-[var(--ink)]">
-            {formatBrl(summary.custoTotalMateriaisCents)}
+          <span className="text-[11px] text-[var(--ink-3)]">MO + Box + Rateio RKW</span>
+          <div className="num mt-0.5 text-base font-bold text-[var(--ink)]">
+            {formatBrl(rkw.laborCostCents + rkw.boxCostCents + rkw.overheadCostCents)}
+          </div>
+          <div className="num text-[10.5px] text-[var(--ink-3)]">
+            Ponto de equilíbrio: <b>{formatBrl(rkw.breakevenPriceCents)}</b>
           </div>
         </div>
         <label className="block">
@@ -258,14 +388,33 @@ export const AdhesiveCostCalculator: React.FC = () => {
           />
         </label>
         <div>
-          <span className="text-[11px] text-[var(--ink-3)]">Margem líquida</span>
+          <span className="text-[11px] text-[var(--ink-3)]">Margem líquida RKW</span>
           <div
-            className={`num mt-0.5 text-lg font-bold ${
-              summary.lucroCents >= 0 ? 'text-[var(--green-ink)]' : 'text-[var(--red-ink)]'
+            className={`num mt-0.5 text-base font-bold ${
+              rkw.belowMinMargin
+                ? 'text-[var(--red-ink)]'
+                : rkw.profitCents >= 0
+                  ? 'text-[var(--green-ink)]'
+                  : 'text-[var(--red-ink)]'
             }`}
           >
-            {formatBrl(summary.lucroCents)} ({formatNum(summary.margemPct, 1)}%)
+            {formatBrl(rkw.profitCents)} ({formatNum(rkw.marginPct, 1)}%)
           </div>
+          <div className="num text-[10.5px] text-[var(--ink-3)]">
+            Mínimo p/ {rkw.minMarginPct}%: {formatBrl(rkw.minRecommendedPriceCents)}
+          </div>
+        </div>
+        <div className="flex items-center">
+          {rkw.requiresAdminApproval ? (
+            <div className="flex items-center gap-1.5 rounded-xl border border-[var(--red)]/40 bg-[var(--red-soft)] px-2.5 py-2 text-[11px] font-semibold text-[var(--red-ink)]">
+              <ShieldAlert className="h-4 w-4 shrink-0" />
+              Abaixo da margem mínima ({rkw.minMarginPct}%): exige aprovação ADM
+            </div>
+          ) : (
+            <div className="rounded-xl border border-[var(--green)]/30 bg-[var(--green-soft)] px-2.5 py-2 text-[11px] font-semibold text-[var(--green-ink)]">
+              Margem dentro da política ({rkw.minMarginPct}%+)
+            </div>
+          )}
         </div>
       </div>
 
