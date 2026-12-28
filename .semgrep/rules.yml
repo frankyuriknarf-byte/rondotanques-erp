@@ -12,9 +12,9 @@ rules:
     severity: ERROR
     message: "dangerouslySetInnerHTML exige HTML sanitizado via sanitizeDocHtml()."
     patterns:
-      - pattern: 'dangerouslySetInnerHTML={{ __html: $X }}'
-      - pattern-not: 'dangerouslySetInnerHTML={{ __html: safeHtml }}'
-      - pattern-not: 'dangerouslySetInnerHTML={{ __html: sanitizeDocHtml(...) }}'
+      - pattern: '<$EL dangerouslySetInnerHTML={{ __html: $X }} />'
+      - pattern-not: '<$EL dangerouslySetInnerHTML={{ __html: safeHtml }} />'
+      - pattern-not: '<$EL dangerouslySetInnerHTML={{ __html: sanitizeDocHtml(...) }} />'
 
   - id: rtq-no-plaintext-password-in-localstorage
     languages: [typescript, javascript]
