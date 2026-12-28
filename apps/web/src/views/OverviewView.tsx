@@ -20,6 +20,7 @@ import { formatBrl, formatNum } from '../domain/money.js';
 import { useErp } from '../store/erpStore.js';
 import { useApprovalAuthorizer } from '../components/orders/ApprovalAuthorizerModal.js';
 import { OverviewChart, type ChartMode } from '../components/charts/OverviewChart.js';
+import { AdaptiveCalendar } from '../components/ui/AdaptiveCalendar.js';
 import { GlassContainer, GlassView } from '../components/ui/ExpoGlass.js';
 
 interface OverviewViewProps {
@@ -311,7 +312,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       ) : null}
 
       {/* Hero Bento Card: Pedidos & Fluxo (idêntico ao Runs today do vídeo Mullion) */}
-      <section className="rounded-[22px] border border-[var(--line)] bg-[var(--surface)] p-5 shadow-[0_1px_2px_rgba(17,18,20,0.04)]">
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_310px]">
+      <section className="min-w-0 rounded-[22px] border border-[var(--line)] bg-[var(--surface)] p-5 shadow-[0_1px_2px_rgba(17,18,20,0.04)]">
         <div className="grid gap-6 lg:grid-cols-[270px_minmax(0,1fr)]">
           {/* Coluna de KPIs e StatBlock delta */}
           <div className="flex min-w-0 flex-col justify-between border-b border-[var(--line)] pb-4 lg:border-r lg:border-b-0 lg:pr-6 lg:pb-0">
@@ -471,6 +473,13 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           </div>
         </div>
       </section>
+
+      <AdaptiveCalendar
+        db={db}
+        onOpenOrder={onOpenOrder}
+        onQuickAdd={() => onNavigate('kanban')}
+      />
+      </div>
 
       {/* Faixa horizontal compacta "Precisa de você" (sem ocupar altura vertical excessiva) */}
       <section

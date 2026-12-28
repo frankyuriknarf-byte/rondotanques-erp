@@ -285,7 +285,7 @@ export const ALERT_CLASSES: Record<AlertClass, { nome: string; color: string }> 
   vencimento: { nome: 'Vencimentos', color: '#EAB308' },
   anomalia: { nome: 'Fora do padrão', color: '#EF4444' },
   pendencia: { nome: 'Pendências e pausas', color: '#8B5CF6' },
-  estoque: { nome: 'Almoxarifado', color: '#10B981' },
+  estoque: { nome: 'Almoxarifado', color: '#374151' },
   legislacao: { nome: 'Legislação', color: '#2563EB' },
   fiscal: { nome: 'Notas fiscais', color: '#0D9488' },
   aprovacao: { nome: 'Autorização', color: '#DC2626' },

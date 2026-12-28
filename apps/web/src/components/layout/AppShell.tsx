@@ -218,7 +218,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                   onClick={onOpenSearch}
                   aria-label="Rastrear pedido, placa ou cliente"
                   title="Rastrear pedido, placa ou cliente (Ctrl+K)"
-                  className="inline-flex h-7 items-center gap-1.5 rounded-full px-2 text-xs font-medium text-[var(--ink-2)] hover:text-[var(--ink)] sm:px-2.5"
+                  className="search-pill-well inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-[var(--ink-2)] hover:text-[var(--ink)] sm:px-3"
                 >
                   <Search className="h-3.5 w-3.5" />
                   <span className="hidden sm:inline">Rastrear</span>
@@ -369,7 +369,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                     layoutId="mobile-dock-active-pill"
                     transition={springTab}
                     aria-hidden="true"
-                    className="expo-glass-lime absolute inset-0 rounded-full"
+                    className="absolute inset-0 rounded-full bg-[var(--ink)] shadow-[0_4px_12px_-4px_rgba(0,0,0,0.4)]"
                   />
                 ) : null}
                 <Icon
@@ -400,7 +400,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                   layoutId="mobile-dock-active-pill"
                   transition={springTab}
                   aria-hidden="true"
-                  className="expo-glass-lime absolute inset-0 rounded-full"
+                  className="absolute inset-0 rounded-full bg-[var(--ink)] shadow-[0_4px_12px_-4px_rgba(0,0,0,0.4)]"
                 />
               ) : null}
               <MoreHorizontal

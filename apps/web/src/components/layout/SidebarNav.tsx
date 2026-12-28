@@ -202,7 +202,7 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
             >
               <svg className="h-4 w-4 shrink-0" viewBox={ORBITAL_EMBLEM_VIEWBOX} aria-hidden="true">
                 {ORBITAL_EMBLEM_PATH_DS.map((d, idx) => (
-                  <path key={idx} d={d} fill="#C4F73A" />
+                  <path key={idx} d={d} fill="#FFFFFF" />
                 ))}
               </svg>
               <span className="truncate text-xs font-bold tracking-tight text-white md:hidden">

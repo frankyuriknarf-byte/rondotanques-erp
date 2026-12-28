@@ -135,8 +135,14 @@ export const AuthGate: React.FC = () => {
         transition={{ duration: 0.24, ease: [0.23, 1, 0.32, 1] }}
         className="auth-card-3d liquid-glass-auth-card grid w-full max-w-[820px] grid-cols-1 overflow-hidden md:grid-cols-[45%_55%]"
       >
-        {/* Coluna Esquerda (45%): Palco Tátil 3D */}
-        <AuthLockStage3D verified={verified} isDark={isDark} companyName={db.config.empresa} />
+        {/* Coluna Esquerda (45%): Palco Tátil 3D Monocromático com anel de verificação */}
+        <AuthLockStage3D
+          verified={verified}
+          isDark={isDark}
+          companyName={db.config.empresa}
+          busy={busy}
+          hasError={Boolean(error)}
+        />
 
         {/* Coluna Direita (55%): Formulário Neumórfico + Liquid Glass */}
         <div className="flex flex-col justify-between p-6 sm:p-8">
@@ -161,7 +167,7 @@ export const AuthGate: React.FC = () => {
                 onClick={toggleMode}
                 aria-label={isDark ? 'Alternar para tema Frost (Claro)' : 'Alternar para tema Graphite (Escuro)'}
                 title={isDark ? 'Tema Frost (Claro)' : 'Tema Graphite (Escuro)'}
-                className="pressable inline-flex h-7 items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--surface-muted)] px-2.5 text-[10.5px] font-semibold text-[var(--ink-2)] hover:text-[var(--ink)]"
+                className="pressable inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-[var(--line-strong)] bg-[var(--surface-recessed)] px-3 text-[11px] font-semibold text-[var(--ink-2)] hover:text-[var(--ink)]"
               >
                 {isDark ? <Sun className="h-3.5 w-3.5" strokeWidth={1.7} /> : <Moon className="h-3.5 w-3.5" strokeWidth={1.7} />}
                 <span>{isDark ? 'Frost' : 'Graphite'}</span>
@@ -420,11 +426,13 @@ export const AuthGate: React.FC = () => {
 
           <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-3.5 text-[11px]">
             {verified ? (
-              <span className="font-semibold text-[#10B981]">Acesso verificado com sucesso</span>
+              <span aria-live="polite" className="font-semibold text-[var(--ink)]">
+                Acesso verificado com sucesso
+              </span>
             ) : (
               <span className="text-[var(--ink-3)]">{db.config.cnpj} · {db.config.cidade}</span>
             )}
-            <span className="mono text-[10px] text-[var(--ink-3)]">PBKDF2 210K · SHA-256</span>
+            <span className="mono text-[10.5px] text-[var(--ink-3)]">PBKDF2 210K · SHA-256</span>
           </div>
         </div>
       </motion.div>

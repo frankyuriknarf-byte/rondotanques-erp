@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { AuthLockStage3D } from '../src/components/auth/AuthLockStage3D.js';
 import { OverviewChart, type ChartMode } from '../src/components/charts/OverviewChart.js';
 import { ThemeSwitcher } from '../src/components/layout/ThemeSwitcher.js';
+import { AdaptiveCalendar } from '../src/components/ui/AdaptiveCalendar.js';
 import { createBlankDb, seedDemoDb } from '../src/domain/seed.js';
 import {
   applyThemeToDocument,
@@ -13,46 +14,49 @@ import {
   THEME_STORAGE_KEY,
 } from '../src/store/useTheme.js';
 
-describe('Mullion Neo-Industrial Theme, 3D Auth Stage & Polymorphic Chart (TDD)', () => {
+describe('Sistema Visual Monocromático (Frost / Graphite), Auth 3D, Calendário & Gráfico', () => {
   beforeEach(() => {
     localStorage.clear();
     document.documentElement.removeAttribute('data-theme');
   });
 
-  it('valida cores hex, resolve presets de accent e aplica data-theme frost/graphite no documento', () => {
-    expect(isValidHexColor('#C4F82A')).toBe(true);
+  it('valida cores hex, aplica tokens monocromáticos adaptativos e migra presets legados com verde', () => {
+    expect(isValidHexColor('#141619')).toBe(true);
     expect(isValidHexColor('#123')).toBe(false);
     expect(isValidHexColor('invalid')).toBe(false);
 
     const defaults = loadThemePreferences();
     expect(defaults.mode).toBe('frost');
-    expect(defaults.accentPreset).toBe('lime');
+    expect(defaults.accentPreset).toBe('obsidian');
 
-    const mint = resolveAccentColors({ mode: 'graphite', accentPreset: 'mint', customHex: '#C4F82A' });
-    expect(mint.hex).toBe('#34D399');
+    // Mode-aware: Obsidian é preto no Frost e branco cromático no Graphite
+    const lightObs = resolveAccentColors({ mode: 'frost', accentPreset: 'obsidian', customHex: '#141619' });
+    expect(lightObs.hex).toBe('#141619');
+    expect(lightObs.ink).toBe('#FFFFFF');
 
-    const customDark = resolveAccentColors({ mode: 'frost', accentPreset: 'custom', customHex: '#1E293B' });
-    expect(customDark.hex).toBe('#1E293B');
-    expect(customDark.ink).toBe('#F5F7FA');
+    const darkObs = resolveAccentColors({ mode: 'graphite', accentPreset: 'obsidian', customHex: '#141619' });
+    expect(darkObs.hex).toBe('#F3F4F6');
+    expect(darkObs.ink).toBe('#0D0F12');
 
-    const customLight = resolveAccentColors({ mode: 'graphite', accentPreset: 'custom', customHex: '#FEF08A' });
-    expect(customLight.ink).toBe('#111315');
+    // Migração segura: presets legados com verde/lima caem automaticamente para monocromático
+    localStorage.setItem(THEME_STORAGE_KEY, JSON.stringify({ mode: 'graphite', accentPreset: 'lime', customHex: '#C4F82A' }));
+    const migrated = loadThemePreferences();
+    expect(migrated.mode).toBe('graphite');
+    expect(migrated.accentPreset).toBe('obsidian');
+    expect(migrated.customHex).toBe('#F3F4F6');
 
-    const invalidCustomFallback = resolveAccentColors({ mode: 'frost', accentPreset: 'custom', customHex: 'bad' });
-    expect(invalidCustomFallback.hex).toBe('#C4F82A');
-
-    applyThemeToDocument({ mode: 'graphite', accentPreset: 'periwinkle', customHex: '#C4F82A' });
+    applyThemeToDocument({ mode: 'graphite', accentPreset: 'steel', customHex: '#9CA3AF' });
     expect(document.documentElement.getAttribute('data-theme')).toBe('graphite');
-    expect(document.documentElement.style.getPropertyValue('--accent')).toBe('#818CF8');
+    expect(document.documentElement.style.getPropertyValue('--accent')).toBe('#9CA3AF');
+    expect(document.documentElement.style.getPropertyValue('--lime')).toBe('#9CA3AF');
 
-    localStorage.setItem(THEME_STORAGE_KEY, JSON.stringify({ mode: 'graphite', accentPreset: 'amber', customHex: '#FF7AD9' }));
-    const loaded = loadThemePreferences();
-    expect(loaded.mode).toBe('graphite');
-    expect(loaded.accentPreset).toBe('amber');
-    expect(loaded.customHex).toBe('#FF7AD9');
+    localStorage.setItem(THEME_STORAGE_KEY, JSON.stringify({ mode: 'frost', accentPreset: 'silver' }));
+    const loadedSilver = loadThemePreferences();
+    expect(loadedSilver.accentPreset).toBe('silver');
+    expect(loadedSilver.customHex).toBe('#E5E7EB');
   });
 
-  it('ThemeSwitcher alterna Frost <-> Graphite, aplica accent Mint e cor personalizada', () => {
+  it('ThemeSwitcher alterna Frost <-> Graphite e aplica tons monocromáticos sem verde', () => {
     render(<ThemeSwitcher />);
     expect(document.documentElement.getAttribute('data-theme')).toBe('frost');
 
@@ -62,24 +66,52 @@ describe('Mullion Neo-Industrial Theme, 3D Auth Stage & Polymorphic Chart (TDD)'
     fireEvent.click(screen.getByTestId('accent-picker-toggle'));
     expect(screen.getByTestId('accent-picker-popover')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByTestId('accent-opt-mint'));
-    expect(document.documentElement.style.getPropertyValue('--accent')).toBe('#34D399');
+    fireEvent.click(screen.getByTestId('accent-opt-steel'));
+    expect(document.documentElement.style.getPropertyValue('--accent')).toBe('#9CA3AF');
 
     fireEvent.click(screen.getByTestId('accent-picker-toggle'));
-    fireEvent.change(screen.getByLabelText(/Cor personalizada em hexadecimal/i), { target: { value: '#ff7ad9' } });
-    expect(document.documentElement.style.getPropertyValue('--accent')).toBe('#FF7AD9');
-
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByTestId('accent-picker-popover')).toBeNull();
   });
 
-  it('AuthLockStage3D alterna cadeado 3D fosco para selo circular verde verificado', () => {
-    const { rerender } = render(<AuthLockStage3D verified={false} isDark={false} companyName="Rondotanques" />);
+  it('AuthLockStage3D alterna cadeado 3D fosco com anel circular para selo monocromático verificado', () => {
+    const { rerender } = render(
+      <AuthLockStage3D verified={false} isDark={false} companyName="Rondotanques" busy={false} hasError={false} />,
+    );
     expect(screen.getByTestId('auth-3d-stage')).toHaveAttribute('data-verified', 'false');
     expect(screen.getByText('ACESSO SEGURO')).toBeInTheDocument();
 
-    rerender(<AuthLockStage3D verified={true} isDark={true} companyName="Rondotanques" />);
+    rerender(
+      <AuthLockStage3D verified={true} isDark={true} companyName="Rondotanques" busy={false} hasError={false} />,
+    );
     expect(screen.getByTestId('auth-3d-stage')).toHaveAttribute('data-verified', 'true');
+  });
+
+  it('AdaptiveCalendar alterna Semana <-> Mês e navega entre meses exibindo eventos reais', () => {
+    const db = createBlankDb();
+    seedDemoDb(db);
+    let pickedIso = '';
+    render(
+      <AdaptiveCalendar
+        db={db}
+        onSelectDate={(iso) => {
+          pickedIso = iso;
+        }}
+      />,
+    );
+    expect(screen.getByTestId('adaptive-calendar')).toBeInTheDocument();
+
+    const monthTab = screen.getByRole('tab', { name: 'Mês' });
+    fireEvent.click(monthTab);
+    expect(monthTab).toHaveAttribute('aria-selected', 'true');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Próximo mês' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Mês anterior' }));
+
+    const weekTab = screen.getByRole('tab', { name: 'Semana' });
+    fireEvent.click(weekTab);
+    expect(weekTab).toHaveAttribute('aria-selected', 'true');
+    expect(pickedIso).toBe('');
   });
 
   it('OverviewChart alterna entre halftone (dots), ridgelines (breakdown) e skyline (bars)', () => {

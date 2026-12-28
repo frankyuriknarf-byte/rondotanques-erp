@@ -235,7 +235,7 @@ export function buildProposalHtml(db: ErpDatabase, orderId: string, operatorName
   const pixBox = isBlockedForPayment
     ? `<div style="margin-top:10px;border:1px dashed #CBD5E1;border-radius:8px;padding:10px 12px;background:#F8FAFC;font-size:8.5pt;color:#334155"><strong>Pagamento antecipado bloqueado:</strong> QR Code Pix e cobrança em cartão são liberados somente após a aprovação formal deste orçamento, evitando duplicidade contábil.</div>`
     : isFullyPaid
-      ? `<div style="margin-top:10px;border:1.5px solid #16A34A;border-radius:8px;padding:10px 12px;background:#F0FDF4;font-size:9pt;color:#166534"><strong>✓ PAGAMENTO JÁ EXECUTADO</strong> · Quitado integralmente (${esc(formatBrl(paidCents))})${paidRecs[0]?.forma ? ` via ${esc(paidRecs[0].forma)}` : ''}.</div>`
+      ? `<div style="margin-top:10px;border:1.5px solid #111315;border-radius:8px;padding:10px 12px;background:#F4F5F7;font-size:9pt;color:#111315"><strong>✓ PAGAMENTO JÁ EXECUTADO</strong> · Quitado integralmente (${esc(formatBrl(paidCents))})${paidRecs[0]?.forma ? ` via ${esc(paidRecs[0].forma)}` : ''}.</div>`
       : docPixPaymentHtml(db, {
           amountCents: pixCents,
           txid: q.ov || q.codigo,

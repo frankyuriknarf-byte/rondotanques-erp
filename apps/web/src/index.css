@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./styles/tactile.css";
 
 /* Fonte local Poppins empacotada em public/fonts/ para uso 100% offline e em emissões A4 */
 @font-face {
@@ -45,40 +46,40 @@
   --surface-muted: #f4f6f9;
   --surface-subtle: #e9ecf1;
 
-  /* Texto & Bordas */
-  --ink: #111315;
-  --ink-2: #5a6270;
-  --ink-3: #6c7586;
-  --line: rgba(17, 24, 39, 0.08);
-  --line-strong: rgba(17, 24, 39, 0.15);
+  /* Texto & Bordas (WCAG AA >= 4.5:1 em Frost claro e sob luz forte) */
+  --ink: #0f1114;
+  --ink-2: #434a57;
+  --ink-3: #565e6b;
+  --line: rgba(17, 24, 39, 0.11);
+  --line-strong: rgba(17, 24, 39, 0.22);
 
-  /* Accent dinâmico (--accent único, trocável) */
-  --accent: #c4f82a;
-  --accent-strong: #9fe014;
-  --accent-ink: #152400;
-  --accent-soft: rgba(196, 248, 42, 0.22);
-  --accent-ring: rgba(166, 226, 30, 0.85);
+  /* Accent monocromático padrão (--accent dinâmico adaptado ao tema) */
+  --accent: #141619;
+  --accent-strong: #0c0d0f;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(20, 22, 25, 0.1);
+  --accent-ring: rgba(20, 22, 25, 0.34);
 
-  /* Aliases compatíveis com todo o ERP */
+  /* Aliases compatíveis com todo o ERP (estritamente monocromáticos — zero verde) */
   --lime: var(--accent);
   --lime-strong: var(--accent-strong);
   --lime-ink: var(--accent-ink);
   --lime-soft: var(--accent-soft);
   --lime-ring: var(--accent-ring);
 
-  /* Semântica (ok #10B981 | err #EF4444) */
-  --red: #ef4444;
-  --red-ink: #b91c1c;
-  --red-soft: rgba(239, 68, 68, 0.12);
-  --amber: #f59e0b;
-  --amber-ink: #92400e;
-  --amber-soft: rgba(245, 158, 11, 0.14);
-  --green: #10b981;
-  --green-ink: #047857;
-  --green-soft: rgba(16, 185, 129, 0.13);
-  --blue: #2563eb;
-  --blue-ink: #1d4ed8;
-  --blue-soft: rgba(37, 99, 235, 0.12);
+  /* Semântica (sucesso/concluído em grafite/preto monocromático; erro crítico em vermelho dessaturado) */
+  --red: #dc2626;
+  --red-ink: #991b1b;
+  --red-soft: rgba(220, 38, 38, 0.1);
+  --amber: #6b7280;
+  --amber-ink: #374151;
+  --amber-soft: rgba(107, 114, 128, 0.14);
+  --green: #1f2329;
+  --green-ink: #111315;
+  --green-soft: rgba(17, 24, 39, 0.08);
+  --blue: #374151;
+  --blue-ink: #1f2937;
+  --blue-soft: rgba(55, 65, 81, 0.1);
 
   /* Rail invertido (contraste Neo-Industrial) */
   --rail-bg: #141619;
@@ -107,26 +108,33 @@
   --surface-muted: #14171c;
   --surface-subtle: #22262e;
 
-  /* Texto & Bordas */
+  /* Texto & Bordas (WCAG AA >= 4.5:1 em Graphite escuro) */
   --ink: #f5f7fa;
-  --ink-2: #9ca3af;
-  --ink-3: #828b99;
-  --line: rgba(255, 255, 255, 0.08);
-  --line-strong: rgba(255, 255, 255, 0.16);
+  --ink-2: #c5cbd5;
+  --ink-3: #9ca5b4;
+  --line: rgba(255, 255, 255, 0.11);
+  --line-strong: rgba(255, 255, 255, 0.22);
 
-  /* Semântica adaptada para contraste Dark */
-  --red: #ef4444;
-  --red-ink: #f87171;
+  /* Accent monocromático invertido no modo escuro */
+  --accent: #f3f4f6;
+  --accent-strong: #ffffff;
+  --accent-ink: #0d0f12;
+  --accent-soft: rgba(243, 244, 246, 0.16);
+  --accent-ring: rgba(243, 244, 246, 0.46);
+
+  /* Semântica adaptada para contraste Dark (zero verde) */
+  --red: #f87171;
+  --red-ink: #fca5a5;
   --red-soft: rgba(239, 68, 68, 0.18);
-  --amber: #f59e0b;
-  --amber-ink: #fbbf24;
-  --amber-soft: rgba(245, 158, 11, 0.18);
-  --green: #10b981;
-  --green-ink: #34d399;
-  --green-soft: rgba(16, 185, 129, 0.18);
-  --blue: #60a5fa;
-  --blue-ink: #93c5fd;
-  --blue-soft: rgba(96, 165, 250, 0.18);
+  --amber: #9ca3af;
+  --amber-ink: #e5e7eb;
+  --amber-soft: rgba(156, 163, 175, 0.18);
+  --green: #e5e7eb;
+  --green-ink: #f9fafb;
+  --green-soft: rgba(255, 255, 255, 0.12);
+  --blue: #d1d5db;
+  --blue-ink: #f3f4f6;
+  --blue-soft: rgba(209, 213, 219, 0.14);
 
   /* Rail invertido mais profundo no Graphite */
   --rail-bg: #080a0d;
@@ -223,13 +231,18 @@ button {
 }
 
 body {
-  font-family: "Poppins", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable", "Inter", system-ui, sans-serif;
+  font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", Roboto, "Poppins", system-ui, sans-serif;
   background: var(--bg-outer);
   color: var(--ink);
   font-size: 14px;
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
   font-feature-settings: "kern", "liga";
+}
+
+.a4-doc-shell,
+#erp-print-sheet {
+  font-family: "Poppins", ui-sans-serif, system-ui, sans-serif;
 }
 
 .num {
@@ -304,14 +317,12 @@ body {
   }
 
   .expo-glass-lime {
-    background: linear-gradient(180deg, rgba(208, 252, 84, 0.92), rgba(182, 240, 32, 0.82));
-    -webkit-backdrop-filter: blur(14px) saturate(185%);
-    backdrop-filter: blur(14px) saturate(185%);
-    border: 1px solid rgba(255, 255, 255, 0.78);
+    background: linear-gradient(180deg, var(--accent-strong), var(--accent));
+    border: 1px solid rgba(255, 255, 255, 0.24);
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.88),
-      0 8px 22px -6px rgba(159, 224, 20, 0.48);
-    color: var(--lime-ink);
+      inset 0 1px 0 rgba(255, 255, 255, 0.28),
+      0 6px 18px -6px rgba(0, 0, 0, 0.34);
+    color: var(--accent-ink);
   }
 
   .expo-glass-container {
@@ -339,16 +350,16 @@ body {
      ===================================================================== */
   .auth-glass-backdrop {
     background:
-      radial-gradient(62% 52% at 18% 16%, var(--accent-soft), transparent 62%),
-      radial-gradient(48% 44% at 86% 82%, rgba(37, 99, 235, 0.09), transparent 64%),
+      radial-gradient(62% 52% at 18% 16%, rgba(17, 24, 39, 0.06), transparent 62%),
+      radial-gradient(48% 44% at 86% 82%, rgba(255, 255, 255, 0.72), transparent 64%),
       linear-gradient(155deg, var(--bg-outer) 0%, var(--surface-recessed) 100%);
   }
 
   :root[data-theme='graphite'] .auth-glass-backdrop {
     background:
-      radial-gradient(58% 48% at 20% 18%, rgba(196, 248, 42, 0.11), transparent 62%),
-      radial-gradient(46% 42% at 84% 82%, rgba(96, 165, 250, 0.11), transparent 64%),
-      linear-gradient(155deg, #0b0d10 0%, #12161d 100%);
+      radial-gradient(58% 48% at 20% 18%, rgba(255, 255, 255, 0.07), transparent 62%),
+      radial-gradient(46% 42% at 84% 82%, rgba(156, 163, 175, 0.08), transparent 64%),
+      linear-gradient(155deg, #0b0d10 0%, #12151a 100%);
   }
 
   .liquid-glass-auth-card {
@@ -430,10 +441,20 @@ body {
   .diagonal-hatch-lime {
     background-image: repeating-linear-gradient(
       -45deg,
-      rgba(166, 226, 30, 0.26) 0,
-      rgba(166, 226, 30, 0.26) 2px,
-      rgba(196, 247, 58, 0.12) 2px,
-      rgba(196, 247, 58, 0.12) 7px
+      rgba(17, 24, 39, 0.14) 0,
+      rgba(17, 24, 39, 0.14) 2px,
+      rgba(17, 24, 39, 0.05) 2px,
+      rgba(17, 24, 39, 0.05) 7px
+    );
+  }
+
+  :root[data-theme='graphite'] .diagonal-hatch-lime {
+    background-image: repeating-linear-gradient(
+      -45deg,
+      rgba(255, 255, 255, 0.14) 0,
+      rgba(255, 255, 255, 0.14) 2px,
+      rgba(255, 255, 255, 0.04) 2px,
+      rgba(255, 255, 255, 0.04) 7px
     );
   }
 

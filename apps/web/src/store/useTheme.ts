@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 export type ThemeMode = 'frost' | 'graphite';
-export type AccentPreset = 'lime' | 'mint' | 'amber' | 'periwinkle' | 'custom';
+export type AccentPreset = 'obsidian' | 'graphite' | 'steel' | 'silver';
 
 export interface ThemePreferences {
   mode: ThemeMode;
@@ -12,19 +12,39 @@ export interface ThemePreferences {
 export const THEME_STORAGE_KEY = 'rondotanques_theme_v1';
 
 export const ACCENT_PRESETS: Record<
-  Exclude<AccentPreset, 'custom'>,
-  { label: string; hex: string; strong: string; ink: string }
+  AccentPreset,
+  {
+    label: string;
+    light: { hex: string; strong: string; ink: string };
+    dark: { hex: string; strong: string; ink: string };
+  }
 > = {
-  lime: { label: 'Lima', hex: '#C4F82A', strong: '#9FE014', ink: '#152400' },
-  mint: { label: 'Menta', hex: '#34D399', strong: '#10B981', ink: '#042F2E' },
-  amber: { label: 'Âmbar', hex: '#F59E0B', strong: '#D97706', ink: '#291700' },
-  periwinkle: { label: 'Índigo', hex: '#818CF8', strong: '#6366F1', ink: '#0F1035' },
+  obsidian: {
+    label: 'Preto',
+    light: { hex: '#141619', strong: '#0C0D0F', ink: '#FFFFFF' },
+    dark: { hex: '#F3F4F6', strong: '#FFFFFF', ink: '#0D0F12' },
+  },
+  graphite: {
+    label: 'Grafite',
+    light: { hex: '#2A2F37', strong: '#1E2228', ink: '#FFFFFF' },
+    dark: { hex: '#D1D5DB', strong: '#E5E7EB', ink: '#111315' },
+  },
+  steel: {
+    label: 'Aço',
+    light: { hex: '#4B5563', strong: '#374151', ink: '#FFFFFF' },
+    dark: { hex: '#9CA3AF', strong: '#D1D5DB', ink: '#0D0F12' },
+  },
+  silver: {
+    label: 'Branco',
+    light: { hex: '#E5E7EB', strong: '#D1D5DB', ink: '#111315' },
+    dark: { hex: '#FFFFFF', strong: '#E5E7EB', ink: '#0D0F12' },
+  },
 };
 
 const DEFAULT_PREFS: ThemePreferences = {
   mode: 'frost',
-  accentPreset: 'lime',
-  customHex: '#C4F82A',
+  accentPreset: 'obsidian',
+  customHex: '#141619',
 };
 
 export function isValidHexColor(hex: string): boolean {
@@ -40,12 +60,10 @@ function hexToRgb(hex: string): { r: number; g: number; b: number } {
   };
 }
 
-function computeContrastInk(hex: string): string {
-  const { r, g, b } = hexToRgb(hex);
-  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-  return luminance > 0.58 ? '#111315' : '#F5F7FA';
-}
-
+/**
+ * Resolve cores de destaque estritamente monocromáticas adaptadas ao modo Frost (claro)
+ * e Graphite (escuro), garantindo contraste >= 4.5:1 em botões, ícones e selos.
+ */
 export function resolveAccentColors(prefs: ThemePreferences): {
   hex: string;
   strong: string;
@@ -53,42 +71,40 @@ export function resolveAccentColors(prefs: ThemePreferences): {
   soft: string;
   ring: string;
 } {
-  if (prefs.accentPreset === 'custom' && isValidHexColor(prefs.customHex)) {
-    const hex = prefs.customHex.toUpperCase();
-    const { r, g, b } = hexToRgb(hex);
-    return {
-      hex,
-      strong: hex,
-      ink: computeContrastInk(hex),
-      soft: `rgba(${r}, ${g}, ${b}, 0.20)`,
-      ring: `rgba(${r}, ${g}, ${b}, 0.72)`,
-    };
-  }
-  const presetKey = prefs.accentPreset === 'custom' ? 'lime' : prefs.accentPreset;
-  const preset = ACCENT_PRESETS[presetKey];
-  const { r, g, b } = hexToRgb(preset.hex);
+  const validPreset: AccentPreset =
+    prefs.accentPreset in ACCENT_PRESETS ? prefs.accentPreset : 'obsidian';
+  const entry = ACCENT_PRESETS[validPreset];
+  const palette = prefs.mode === 'graphite' ? entry.dark : entry.light;
+  const { r, g, b } = hexToRgb(palette.hex);
+  const softAlpha = prefs.mode === 'graphite' ? 0.16 : 0.1;
+  const ringAlpha = prefs.mode === 'graphite' ? 0.45 : 0.32;
+
   return {
-    hex: preset.hex,
-    strong: preset.strong,
-    ink: preset.ink,
-    soft: `rgba(${r}, ${g}, ${b}, 0.22)`,
-    ring: `rgba(${r}, ${g}, ${b}, 0.78)`,
+    hex: palette.hex,
+    strong: palette.strong,
+    ink: palette.ink,
+    soft: `rgba(${r}, ${g}, ${b}, ${softAlpha})`,
+    ring: `rgba(${r}, ${g}, ${b}, ${ringAlpha})`,
   };
 }
 
+/**
+ * Lê preferências salvas migrando automaticamente presets legados com verde/lima
+ * (`lime`, `mint`, `amber`, `periwinkle`, `custom`) para o padrão monocromático.
+ */
 export function loadThemePreferences(): ThemePreferences {
   try {
     const raw = localStorage.getItem(THEME_STORAGE_KEY);
     if (!raw) return DEFAULT_PREFS;
-    const parsed = JSON.parse(raw) as Partial<ThemePreferences>;
+    const parsed = JSON.parse(raw) as { mode?: string; accentPreset?: string };
     const mode: ThemeMode = parsed.mode === 'graphite' ? 'graphite' : 'frost';
-    const validPresets: readonly AccentPreset[] = ['lime', 'mint', 'amber', 'periwinkle', 'custom'];
+    const validPresets: readonly AccentPreset[] = ['obsidian', 'graphite', 'steel', 'silver'];
     const accentPreset: AccentPreset =
-      parsed.accentPreset && validPresets.includes(parsed.accentPreset) ? parsed.accentPreset : 'lime';
-    const customHex =
-      typeof parsed.customHex === 'string' && isValidHexColor(parsed.customHex)
-        ? parsed.customHex.toUpperCase()
-        : DEFAULT_PREFS.customHex;
+      parsed.accentPreset && validPresets.includes(parsed.accentPreset as AccentPreset)
+        ? (parsed.accentPreset as AccentPreset)
+        : 'obsidian';
+    const resolved = ACCENT_PRESETS[accentPreset];
+    const customHex = mode === 'graphite' ? resolved.dark.hex : resolved.light.hex;
     return { mode, accentPreset, customHex };
   } catch {
     return DEFAULT_PREFS;
@@ -108,7 +124,7 @@ export function applyThemeToDocument(prefs: ThemePreferences): void {
   root.style.setProperty('--accent-soft', accent.soft);
   root.style.setProperty('--accent-ring', accent.ring);
 
-  // Mantém aliases --lime sincronizados com --accent para coesão imediata em todo o ERP
+  // Mantém aliases --lime sincronizados com o token monocromático (zero verde legado)
   root.style.setProperty('--lime', accent.hex);
   root.style.setProperty('--lime-strong', accent.strong);
   root.style.setProperty('--lime-ink', accent.ink);
@@ -162,15 +178,24 @@ export function useTheme(): {
     [commit],
   );
   const setAccentPreset = useCallback(
-    (accentPreset: AccentPreset) => commit((p) => ({ ...p, accentPreset })),
+    (accentPreset: AccentPreset) =>
+      commit((p) => {
+        const entry = ACCENT_PRESETS[accentPreset];
+        return {
+          ...p,
+          accentPreset,
+          customHex: p.mode === 'graphite' ? entry.dark.hex : entry.light.hex,
+        };
+      }),
     [commit],
   );
   const setCustomHex = useCallback(
-    (hex: string) => {
-      const clean = hex.trim().toUpperCase();
-      if (!isValidHexColor(clean)) return;
-      commit((p) => ({ ...p, accentPreset: 'custom', customHex: clean }));
-    },
+    (hex: string) =>
+      commit((p) => ({
+        ...p,
+        accentPreset: 'obsidian',
+        customHex: isValidHexColor(hex) ? hex.toUpperCase() : p.customHex,
+      })),
     [commit],
   );
 

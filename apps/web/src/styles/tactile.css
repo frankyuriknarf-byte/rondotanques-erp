@@ -1,0 +1,248 @@
+/* =====================================================================
+   Tactile Monochrome Design System (Videos 1–4 · Emil Design Engineering)
+   Paleta: Preto (#0c0d0f/#141619), Cinza escuro refinado (#1f2329–#2a2f37),
+   Cinza neutro (AA >= 4.5:1) e Branco cromático Liquid Glass. Zero verde.
+   ===================================================================== */
+
+/* Video 1: Botão/barra clicável com preenchimento clip-path e press scale(0.97) */
+.tactile-fill-bar {
+  position: relative;
+  overflow: hidden;
+  background: var(--surface-recessed);
+  border: 1px solid var(--line-strong);
+  box-shadow:
+    inset 1.5px 1.5px 4px rgba(17, 24, 39, 0.08),
+    inset -1.5px -1.5px 4px rgba(255, 255, 255, 0.72);
+  color: var(--ink);
+  transition: transform 140ms var(--ease-out), border-color 150ms ease;
+}
+
+:root[data-theme='graphite'] .tactile-fill-bar {
+  background: #171a1f;
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow:
+    inset 2px 2px 5px rgba(0, 0, 0, 0.52),
+    inset -1px -1px 3px rgba(255, 255, 255, 0.04);
+  color: #f3f4f6;
+}
+
+.tactile-fill-bar::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--ink);
+  clip-path: inset(0 100% 0 0);
+  transition: clip-path 260ms var(--ease-out);
+  pointer-events: none;
+}
+
+.tactile-fill-bar:active {
+  transform: scale(0.97);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tactile-fill-bar:hover::before {
+    clip-path: inset(0 88% 0 0);
+  }
+}
+
+.tactile-fill-bar[data-filled='true']::before {
+  clip-path: inset(0 0 0 0);
+}
+
+.tactile-fill-bar[data-filled='true'] {
+  color: var(--bg-canvas);
+}
+
+/* Video 1 & 4: Botão circular extrudado (sem blur pesado em listas) */
+.tactile-circle-btn {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(236, 239, 244, 0.9));
+  border: 1px solid rgba(17, 24, 39, 0.12);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    0 4px 12px -4px rgba(17, 24, 39, 0.16);
+  color: var(--ink);
+  transition: transform 140ms var(--ease-out), border-color 150ms ease, box-shadow 150ms ease;
+}
+
+:root[data-theme='graphite'] .tactile-circle-btn {
+  background: linear-gradient(180deg, #2b3038, #1c2026);
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 6px 14px -4px rgba(0, 0, 0, 0.56);
+  color: #f3f4f6;
+}
+
+.tactile-circle-btn:active {
+  transform: scale(0.94);
+}
+
+/* Video 1: Interruptor (toggle) tátil monocromático */
+.tactile-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 44px;
+  height: 24px;
+  padding: 2px;
+  border-radius: 9999px;
+  background: var(--surface-recessed);
+  border: 1px solid var(--line-strong);
+  box-shadow: inset 1.5px 1.5px 3px rgba(17, 24, 39, 0.14);
+  transition: background-color 160ms var(--ease-out), border-color 160ms ease;
+}
+
+:root[data-theme='graphite'] .tactile-switch {
+  background: #14171c;
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow: inset 2px 2px 4px rgba(0, 0, 0, 0.58);
+}
+
+.tactile-switch[data-checked='true'] {
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+.tactile-switch-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background: var(--surface);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
+  transform: translateX(0);
+  transition: transform 180ms var(--ease-out);
+}
+
+:root[data-theme='graphite'] .tactile-switch[data-checked='true'] .tactile-switch-thumb {
+  background: #0d0f12;
+}
+
+.tactile-switch[data-checked='true'] .tactile-switch-thumb {
+  transform: translateX(20px);
+}
+
+/* Video 2: Cavidade e célula flutuante do AdaptiveCalendar (Semana <-> Mês) */
+.cal-well {
+  background: var(--surface-recessed);
+  border: 1px solid var(--line-strong);
+  box-shadow:
+    inset 2px 2px 6px rgba(17, 24, 39, 0.08),
+    inset -2px -2px 6px rgba(255, 255, 255, 0.72);
+}
+
+:root[data-theme='graphite'] .cal-well {
+  background: #14171c;
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow:
+    inset 2px 2px 6px rgba(0, 0, 0, 0.52),
+    inset -1px -1px 3px rgba(255, 255, 255, 0.04);
+}
+
+.cal-day-active {
+  background: var(--ink);
+  color: var(--bg-canvas);
+  box-shadow: 0 6px 14px -4px rgba(0, 0, 0, 0.34);
+}
+
+.cal-grid-morph {
+  transition: clip-path 240ms var(--ease-out), opacity 180ms ease;
+}
+
+/* Video 3: Anel circular de verificação e shake curto no erro de senha */
+@keyframes auth-ring-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.auth-ring-busy {
+  animation: auth-ring-spin 1.1s linear infinite;
+}
+
+@keyframes auth-shake {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  20%, 60% {
+    transform: translateX(-5px);
+  }
+  40%, 80% {
+    transform: translateX(5px);
+  }
+}
+
+.auth-shake {
+  animation: auth-shake 260ms var(--ease-out);
+}
+
+/* Video 4: Superfície de busca pílula rebaixada */
+.search-pill-well {
+  background: var(--surface-recessed);
+  border: 1px solid var(--line-strong);
+  box-shadow:
+    inset 1.5px 1.5px 3px rgba(17, 24, 39, 0.08),
+    inset -1px -1px 2px rgba(255, 255, 255, 0.65);
+}
+
+:root[data-theme='graphite'] .search-pill-well {
+  background: #14171c;
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow: inset 2px 2px 5px rgba(0, 0, 0, 0.52);
+}
+
+/* Foco visível acessível (forced-colors + teclado) */
+:is(button, a, input, select, textarea, [role='button']):focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* Otimização GPU Safari iOS: limitar blur em telas touch */
+@media (pointer: coarse) {
+  .liquid-glass,
+  .liquid-glass-pill-panel,
+  .liquid-glass-auth-card,
+  .liquid-glass-dock,
+  .liquid-glass-legend,
+  .expo-glass,
+  .expo-glass-dark {
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+  }
+}
+
+/* Redução de movimento: cobre todos os novos componentes táteis */
+@media (prefers-reduced-motion: reduce) {
+  .tactile-fill-bar,
+  .tactile-fill-bar::before,
+  .tactile-circle-btn,
+  .tactile-switch,
+  .tactile-switch-thumb,
+  .cal-grid-morph,
+  .auth-ring-busy,
+  .auth-shake,
+  .auth-neu-input,
+  .auth-neu-cta {
+    animation: none !important;
+    transition-duration: 0ms !important;
+  }
+}
+
+/* Transparência reduzida / alto contraste: inclui .liquid-glass-legend */
+@media (prefers-reduced-transparency: reduce) {
+  .liquid-glass-legend {
+    background: var(--surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .liquid-glass-legend,
+  .cal-well,
+  .search-pill-well,
+  .tactile-fill-bar {
+    background: var(--surface);
+    border-color: var(--ink);
+  }
+}

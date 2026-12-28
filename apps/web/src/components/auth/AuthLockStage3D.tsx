@@ -5,17 +5,21 @@ interface AuthLockStage3DProps {
   verified: boolean;
   isDark: boolean;
   companyName: string;
+  busy?: boolean;
+  hasError?: boolean;
 }
 
 /**
- * Palco Tátil 3D (Spec Auth 3D Tactile — Vídeo 2 adaptado a Frost/Graphite).
- * Superfície rebaixada com anéis concêntricos suaves e cadeado 3D fosco que faz
- * morph suave para selo circular verde (#10B981) com check ao autenticar.
+ * Palco Tátil 3D Monocromático (Vídeo 3 adaptado a Frost / Graphite — zero verde).
+ * Anel circular de verificação girando durante autenticação, feedback sutil de erro
+ * e morph suave do cadeado para selo circular monocromático com check ao validar.
  */
 export const AuthLockStage3D: React.FC<AuthLockStage3DProps> = ({
   verified,
   isDark,
   companyName,
+  busy = false,
+  hasError = false,
 }) => {
   return (
     <div
@@ -54,9 +58,40 @@ export const AuthLockStage3D: React.FC<AuthLockStage3DProps> = ({
         </span>
       </div>
 
-      {/* Palco central: Cadeado 3D fosco <-> Selo circular verde (#10B981) com check */}
+      {/* Palco central: Anel circular de verificação + Cadeado 3D fosco <-> Selo monocromático verificado */}
       <div className="relative z-10 my-2 flex items-center justify-center md:my-6">
-        <div className="relative flex h-[96px] w-[96px] items-center justify-center md:h-[156px] md:w-[156px]">
+        <div
+          className={`relative flex h-[112px] w-[112px] items-center justify-center rounded-full md:h-[172px] md:w-[172px] ${
+            hasError ? 'auth-shake' : ''
+          }`}
+        >
+          {/* Anel circular de progresso/verificação (Video 3 — transform rotate GPU) */}
+          <svg
+            viewBox="0 0 120 120"
+            aria-hidden="true"
+            className={`pointer-events-none absolute inset-0 h-full w-full ${busy ? 'auth-ring-busy' : ''}`}
+          >
+            <circle
+              cx="60"
+              cy="60"
+              r="54"
+              fill="none"
+              stroke={isDark ? 'rgba(255,255,255,0.1)' : 'rgba(17,24,39,0.1)'}
+              strokeWidth="2.5"
+            />
+            <circle
+              cx="60"
+              cy="60"
+              r="54"
+              fill="none"
+              stroke={hasError ? 'var(--red)' : 'var(--ink)'}
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeDasharray={verified ? '339 0' : busy ? '110 229' : '64 275'}
+              opacity={verified || busy || hasError ? 0.9 : 0.35}
+            />
+          </svg>
+
           {/* Estado 1: Cadeado 3D fosco */}
           <div
             className="absolute inset-0 flex items-center justify-center transition-[opacity,transform,filter] duration-300 ease-[var(--ease-out)] motion-reduce:transition-opacity"
@@ -135,7 +170,7 @@ export const AuthLockStage3D: React.FC<AuthLockStage3DProps> = ({
             </svg>
           </div>
 
-          {/* Estado 2: Selo circular verde (#10B981) com check */}
+          {/* Estado 2: Selo circular monocromático com check (zero verde) */}
           <div
             className="absolute inset-0 flex items-center justify-center transition-[opacity,transform,filter] duration-300 ease-[var(--ease-out)] motion-reduce:transition-opacity"
             style={{
@@ -146,19 +181,19 @@ export const AuthLockStage3D: React.FC<AuthLockStage3DProps> = ({
             }}
           >
             <div
-              className="grid h-[112px] w-[112px] place-items-center rounded-full bg-[#10B981] text-white shadow-[0_20px_44px_-10px_rgba(16,185,129,0.58),inset_0_2px_4px_rgba(255,255,255,0.45)]"
+              className="grid h-[86px] w-[86px] place-items-center rounded-full bg-[var(--ink)] text-[var(--bg-canvas)] shadow-[0_20px_44px_-10px_rgba(0,0,0,0.42),inset_0_1.5px_0_rgba(255,255,255,0.28)] md:h-[116px] md:w-[116px]"
             >
-              <Check className="h-12 w-12" strokeWidth={2.5} />
+              <Check className="h-10 w-10 md:h-12 md:w-12" strokeWidth={2.5} />
             </div>
           </div>
         </div>
       </div>
 
       {/* Rodapé micro-eyebrow (Spec §3) */}
-      <div className="relative z-10 flex items-center justify-between gap-2 text-[10px] font-semibold tracking-[0.08em] text-[var(--ink-3)] uppercase">
+      <div className="relative z-10 flex items-center justify-between gap-2 text-[10.5px] font-semibold tracking-[0.08em] text-[var(--ink-3)] uppercase">
         <span>ACESSO SEGURO</span>
         <span className="inline-flex items-center gap-1.5 text-[var(--ink-2)]">
-          <span className="h-1.5 w-1.5 rounded-full bg-[#10B981]" />
+          <span className="h-1.5 w-1.5 rounded-full bg-[var(--ink)]" />
           Protegido por Token
         </span>
       </div>

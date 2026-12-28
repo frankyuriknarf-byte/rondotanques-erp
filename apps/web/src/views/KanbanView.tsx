@@ -54,8 +54,8 @@ const MANCHESTER_DOT_STYLES: Record<
     rule: 'Prazo ou parcela vencida, orçamento sem retorno, pausado, cancelado ou recusado.',
   },
   verde: {
-    dotClass: 'bg-[var(--green)]',
-    ringClass: 'ring-[var(--green)]/45',
+    dotClass: 'bg-[var(--ink)]',
+    ringClass: 'ring-[var(--ink)]/40',
     rule: 'Serviços concluídos em todas as etapas com pagamento verificado e consolidado.',
   },
 };
@@ -340,7 +340,7 @@ export const KanbanView: React.FC<KanbanViewProps> = ({ onNewQuote, onOpenOrder 
                       setManchesterFilter((prev) => (prev === colorKey ? null : colorKey));
                       setLegendOpen(true);
                     }}
-                    className={`pressable h-3.5 w-3.5 rounded-full transition-transform ${MANCHESTER_DOT_STYLES[colorKey].dotClass} ${
+                    className={`pressable relative h-4 w-4 rounded-full border border-black/15 transition-transform before:absolute before:-inset-2 before:content-[''] ${MANCHESTER_DOT_STYLES[colorKey].dotClass} ${
                       active ? `scale-115 ring-3 ${MANCHESTER_DOT_STYLES[colorKey].ringClass}` : 'opacity-85 hover:scale-110 hover:opacity-100'
                     }`}
                   />
