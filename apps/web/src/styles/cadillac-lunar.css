@@ -171,6 +171,25 @@
   }
 }
 
+/* Logo superior sincronizada com o tema: Branco + Laranja (Claro) / Preto + Verde Limão (Preto) */
+.brand-logo-tile {
+  background: #ffffff;
+  color: #ff6210;
+  border: 1px solid rgba(17, 24, 39, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    0 8px 18px -6px rgba(255, 98, 16, 0.34);
+}
+
+:root[data-theme='graphite'] .brand-logo-tile {
+  background: #0b0d10;
+  color: #b8f514;
+  border: 1px solid rgba(184, 245, 20, 0.32);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 8px 20px -6px rgba(184, 245, 20, 0.28);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cadillac-capsule,
   .cadillac-rocker,

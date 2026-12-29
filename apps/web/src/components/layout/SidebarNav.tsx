@@ -186,12 +186,13 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
           <div className="flex shrink-0 items-center gap-2 md:w-full md:flex-col md:gap-2">
             <button
               type="button"
+              data-testid="top-brand-logo"
               onClick={() => onSelectTab('overview')}
               aria-label={`${companyName} · Visão Geral`}
               title={`${companyName} · Visão Geral`}
-              className="pressable grid h-10 w-10 shrink-0 place-items-center rounded-[14px] bg-[var(--ink)] text-[var(--bg-canvas)] shadow-[0_8px_18px_-6px_rgba(0,0,0,0.4)]"
+              className="pressable brand-logo-tile grid h-10 w-10 shrink-0 place-items-center rounded-[14px]"
             >
-              <svg className="h-4 w-4 shrink-0" viewBox={ORBITAL_EMBLEM_VIEWBOX} aria-hidden="true">
+              <svg className="h-4.5 w-4.5 shrink-0" viewBox={ORBITAL_EMBLEM_VIEWBOX} aria-hidden="true">
                 {ORBITAL_EMBLEM_PATH_DS.map((d, idx) => (
                   <path key={idx} d={d} fill="currentColor" />
                 ))}
@@ -322,13 +323,14 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
         <div className="flex flex-col items-center gap-3">
           <button
             type="button"
+            data-testid="top-brand-logo"
             tabIndex={-1}
             onClick={() => onSelectTab('overview')}
-            className="pressable grid h-9 w-9 place-items-center rounded-xl border border-white/10 bg-white/5"
+            className="pressable brand-logo-tile grid h-9 w-9 place-items-center rounded-xl"
           >
             <svg className="h-4.5 w-4.5" viewBox={ORBITAL_EMBLEM_VIEWBOX} aria-hidden="true">
               {ORBITAL_EMBLEM_PATH_DS.map((d, idx) => (
-                <path key={idx} d={d} fill="var(--rail-ink)" />
+                <path key={idx} d={d} fill="currentColor" />
               ))}
             </svg>
           </button>
@@ -378,10 +380,10 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
             onClick={() => onSelectTab('overview')}
             className="pressable flex min-w-0 items-center gap-2.5 text-left"
           >
-            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[var(--ink)] shadow-sm lg:hidden">
+            <span className="brand-logo-tile grid h-9 w-9 shrink-0 place-items-center rounded-xl lg:hidden">
               <svg className="h-4.5 w-4.5" viewBox={ORBITAL_EMBLEM_VIEWBOX} aria-hidden="true">
                 {ORBITAL_EMBLEM_PATH_DS.map((d, idx) => (
-                  <path key={idx} d={d} fill="var(--accent-ink)" />
+                  <path key={idx} d={d} fill="currentColor" />
                 ))}
               </svg>
             </span>

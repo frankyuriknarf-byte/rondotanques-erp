@@ -35,7 +35,9 @@ import { VehiclePlatesBadge } from '../components/common/VehiclePlatesBadge.js';
 import { useApprovalAuthorizer } from '../components/orders/ApprovalAuthorizerModal.js';
 import { PresetServicesShelf, type PresetLaunchRequest } from '../components/kanban/PresetServicesShelf.js';
 import { Modal } from '../components/ui/Overlays.js';
+import { PrintPreviewModal, type PrintDocumentPayload } from '../components/print/PrintPreviewModal.js';
 import { CalculadoraDinamicaPanel } from '../modules/calculadora-dinamica/ui/CalculadoraDinamicaPanel.js';
+import type { MultiMaterialSummary } from '../modules/calculadora-dinamica/domain/multiMaterial.js';
 
 const MANCHESTER_DOT_STYLES: Record<
   ManchesterColor,
@@ -106,7 +108,7 @@ function getOrderDelayLabel(p: Order, db: ErpDatabase): string | null {
 }
 
 export const KanbanView: React.FC<KanbanViewProps> = ({ onNewQuote, onOpenOrder }) => {
-  const { db, user, approve, revive, pause, resume, notify } = useErp();
+  const { db, user, saveOrder, approve, backPhase, toQuality, inspect, revive, pause, resume, notify } = useErp();
   const ctxMenu = useContextMenu();
   const { confirmWithPassword, securityModal } = useSecurityConfirm();
   const { requestAuthorization, authorizerModal } = useApprovalAuthorizer();
@@ -121,6 +123,14 @@ export const KanbanView: React.FC<KanbanViewProps> = ({ onNewQuote, onOpenOrder 
   const [dragCol, setDragCol] = useState<'orc' | 'exec' | 'ent' | null>(null);
   const [launchReq, setLaunchReq] = useState<PresetLaunchRequest | null>(null);
   const [calcOpen, setCalcOpen] = useState(false);
+  const [printDoc, setPrintDoc] = useState<PrintDocumentPayload | null>(null);
+  const [dndRequest, setDndRequest] = useState<{
+    order: Order;
+    targetCol: 'orc' | 'exec' | 'ent';
+    targetFase: Order['fase'];
+    requiresReasonAndPassword: boolean;
+  } | null>(null);
+  const [dndReason, setDndReason] = useState('');
   const [nfseOrderId, setNfseOrderId] = useState<string | null>(null);
   const nfseOrder = useMemo(
     () => (nfseOrderId ? db.pedidos.find((o) => o.id === nfseOrderId) ?? null : null),
@@ -435,7 +445,6 @@ export const KanbanView: React.FC<KanbanViewProps> = ({ onNewQuote, onOpenOrder 
             <section
               key={col.id}
               onDragOver={(e) => {
-                if (col.id === 'ent') return;
                 e.preventDefault();
                 setDragCol(col.id);
               }}
@@ -456,16 +465,36 @@ export const KanbanView: React.FC<KanbanViewProps> = ({ onNewQuote, onOpenOrder 
                   return;
                 }
                 const orderId = e.dataTransfer.getData('application/x-erp-order');
-                if (orderId && col.id === 'exec') {
-                  const targetOrder = db.pedidos.find((x) => x.id === orderId);
-                  if (targetOrder && targetOrder.fase === 'orcamento') {
-                    requestAuthorization({
-                      order: targetOrder,
-                      initialDescontarEstoque: true,
-                      onConfirm: (payload) => approve(targetOrder.id, payload),
-                    });
-                  }
+                if (!orderId) return;
+                const targetOrder = db.pedidos.find((x) => x.id === orderId);
+                if (!targetOrder) return;
+                const fromCol = colOfOrder(targetOrder, db);
+                if (!fromCol || fromCol === col.id) return;
+
+                if (fromCol === 'orc' && col.id === 'exec') {
+                  requestAuthorization({
+                    order: targetOrder,
+                    initialDescontarEstoque: true,
+                    onConfirm: (payload) => approve(targetOrder.id, payload),
+                  });
+                  return;
                 }
+                if (fromCol === 'orc' && col.id === 'ent') {
+                  notify('Aprove primeiro em Execução antes de mover para Entrega & Quitação.', 'info');
+                  return;
+                }
+                const targetFase: Order['fase'] =
+                  col.id === 'orc' ? 'orcamento' : col.id === 'exec' ? 'producao' : 'expedicao';
+                setDndReason('');
+                setDndRequest({
+                  order: targetOrder,
+                  targetCol: col.id,
+                  targetFase,
+                  requiresReasonAndPassword:
+                    (fromCol === 'ent' && col.id === 'exec') ||
+                    (fromCol === 'exec' && col.id === 'orc') ||
+                    (fromCol === 'ent' && col.id === 'orc'),
+                });
               }}
               className={`studio-panel flex min-h-[380px] flex-col rounded-[26px] p-4 transition-colors md:max-h-[calc(100dvh-270px)] ${
                 isDropHot ? 'ring-2 ring-[var(--ink)]' : ''
@@ -529,7 +558,7 @@ export const KanbanView: React.FC<KanbanViewProps> = ({ onNewQuote, onOpenOrder 
                         key={p.id}
                         role="button"
                         tabIndex={0}
-                        draggable={p.fase === 'orcamento'}
+                        draggable={true}
                         onDragStart={(e) => {
                           e.dataTransfer.setData('application/x-erp-order', p.id);
                           e.dataTransfer.effectAllowed = 'move';
@@ -892,12 +921,203 @@ export const KanbanView: React.FC<KanbanViewProps> = ({ onNewQuote, onOpenOrder 
         onClose={() => setCalcOpen(false)}
         size="wide"
         title="Calculadora Dinâmica & Ficha Técnica"
-        subtitle="Módulo independente · Bobina/Chapa · Perda 15% · Modo Interno vs. Cliente"
+        subtitle="Até 15 materiais · Custos opcionais · Mapa de materiais e integração real"
       >
         <CalculadoraDinamicaPanel
-          onNotify={(msg, tone) => notify(msg, tone === 'success' ? 'ok' : tone)}
+          companyName={db.config.empresa}
+          stockMaterials={db.materiais
+            .filter((m) => !m.inativo)
+            .map((m) => ({
+              id: m.id,
+              nome: m.nome,
+              custoCents: m.custoCents,
+              unidade: m.unidade,
+            }))}
+          clients={db.clientes
+            .filter((c) => !c.inativo)
+            .map((c) => ({ id: c.id, nome: c.nome }))}
+          integrations={{
+            onSendToQuote: (summary: MultiMaterialSummary, clientId: string, briefing: string) => {
+              const chosenClientId = clientId || db.clientes[0]?.id || '';
+              if (!chosenClientId) {
+                notify('Cadastre ao menos um cliente antes de gerar orçamento.', 'info');
+                return;
+              }
+              const created = saveOrder({
+                clienteId: chosenClientId,
+                veiculoIds: [],
+                itens: summary.items.map((it, idx) => ({
+                  id: `calc-it-${String(Date.now())}-${String(idx)}`,
+                  produtoId: '',
+                  desc: `${it.label} (${it.widthM.toFixed(2)}m × ${it.heightM.toFixed(2)}m)`,
+                  unid: 'm2',
+                  larg: it.widthM,
+                  alt: it.heightM,
+                  comp: 0,
+                  qtd: it.quantity,
+                  precoUnitCents: it.areaNetM2 > 0 ? Math.round(it.linePriceCents / it.areaNetM2) : 0,
+                  base: it.areaNetM2,
+                  totalCents: it.linePriceCents,
+                  consumo: it.areaGrossM2,
+                  area: it.areaNetM2,
+                  custoCents: it.lineCostCents,
+                  custom: true,
+                })),
+                desconto: 0,
+                freteCents: 0,
+                condicao: 'avista',
+                prazoDias: 7,
+                validade: todayIso(),
+                entregaTipo: 'retirada',
+                prioridade: 'normal',
+                obs: briefing,
+              });
+              setCalcOpen(false);
+              onOpenOrder(created.id);
+            },
+            onCreateAuthorizedOs: (summary: MultiMaterialSummary, clientId: string, briefing: string) => {
+              const chosenClientId = clientId || db.clientes[0]?.id || '';
+              if (!chosenClientId) {
+                notify('Cadastre ao menos um cliente antes de gerar OS autorizada.', 'info');
+                return;
+              }
+              const created = saveOrder({
+                clienteId: chosenClientId,
+                veiculoIds: [],
+                itens: summary.items.map((it, idx) => ({
+                  id: `calc-os-${String(Date.now())}-${String(idx)}`,
+                  produtoId: '',
+                  desc: `${it.label} (${it.widthM.toFixed(2)}m × ${it.heightM.toFixed(2)}m)`,
+                  unid: 'm2',
+                  larg: it.widthM,
+                  alt: it.heightM,
+                  comp: 0,
+                  qtd: it.quantity,
+                  precoUnitCents: it.areaNetM2 > 0 ? Math.round(it.linePriceCents / it.areaNetM2) : 0,
+                  base: it.areaNetM2,
+                  totalCents: it.linePriceCents,
+                  consumo: it.areaGrossM2,
+                  area: it.areaNetM2,
+                  custoCents: it.lineCostCents,
+                  custom: true,
+                })),
+                desconto: 0,
+                freteCents: 0,
+                condicao: 'avista',
+                prazoDias: 7,
+                validade: todayIso(),
+                entregaTipo: 'retirada',
+                prioridade: 'normal',
+                obs: briefing,
+              });
+              setCalcOpen(false);
+              requestAuthorization({
+                order: created,
+                initialDescontarEstoque: true,
+                onConfirm: (payload) => {
+                  approve(created.id, payload);
+                  onOpenOrder(created.id);
+                },
+              });
+            },
+            onReserveStock: (summary: MultiMaterialSummary) => {
+              const matched = summary.items.filter((it) => Boolean(it.stockMaterialId)).length;
+              return matched > 0
+                ? `${String(matched)} material(is) vinculados ao estoque. A baixa real ocorre ao autorizar a OS.`
+                : 'Nenhum item vinculado ao estoque. Selecione materiais do estoque para validar baixa.';
+            },
+            onExportClientPdf: (html: string, title: string) => {
+              setPrintDoc({
+                title,
+                subtitle: 'Briefing Técnico do Cliente (sem custos internos)',
+                filename: 'briefing-cliente',
+                html,
+              });
+            },
+            onSendWhatsapp: (text: string) => {
+              void navigator.clipboard.writeText(text).catch(() => undefined);
+              if (typeof window !== 'undefined') {
+                window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
+              }
+            },
+          }}
+          onNotify={(msg, tone) => notify(msg, tone === 'ok' ? 'ok' : tone)}
         />
       </Modal>
+      <Modal
+        open={Boolean(dndRequest)}
+        onClose={() => setDndRequest(null)}
+        size="sm"
+        title={
+          dndRequest?.requiresReasonAndPassword
+            ? `Retroceder ${orderCode(dndRequest.order)} (Justificativa + Senha)`
+            : dndRequest
+              ? `Mover ${orderCode(dndRequest.order)} para Entrega`
+              : ''
+        }
+        subtitle={
+          dndRequest?.requiresReasonAndPassword
+            ? 'Retornar etapa no Kanban exige justificativa registrada em auditoria e senha de gestor/administrador.'
+            : 'Confirme a justificativa para concluir a etapa de execução e encaminhar para Entrega.'
+        }
+        footer={
+          dndRequest ? (
+            <div className="flex w-full justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setDndRequest(null)}
+                className="pressable rounded-full border border-[var(--line)] px-4 py-1.5 text-xs font-medium text-[var(--ink-2)]"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={dndReason.trim().length < 5}
+                onClick={() => {
+                  const req = dndRequest;
+                  const reason = dndReason.trim();
+                  setDndRequest(null);
+                  if (req.requiresReasonAndPassword) {
+                    confirmWithPassword({
+                      title: `Autorizar retorno · ${orderCode(req.order)}`,
+                      description: `Motivo: "${reason}". Informe usuário e senha de gestor ou administrador.`,
+                      actionLabel: `Retroceder ${orderCode(req.order)} para ${formatOrderPhase(req.targetFase)}`,
+                      requiredRoles: ['admin', 'gestor'],
+                      onAuthorized: () => backPhase(req.order.id, req.targetFase, reason),
+                    });
+                  } else {
+                    if (req.order.fase === 'producao') {
+                      toQuality(req.order.id);
+                    }
+                    inspect(req.order.id, {
+                      checklist: [true, true, true, true],
+                      obs: reason,
+                      aprovado: true,
+                    });
+                  }
+                }}
+                className="pressable rounded-full bg-[var(--ink)] px-4 py-1.5 text-xs font-semibold text-[var(--accent-ink)] disabled:opacity-40"
+              >
+                {dndRequest.requiresReasonAndPassword ? 'Solicitar senha e retornar' : 'Confirmar avanço'}
+              </button>
+            </div>
+          ) : null
+        }
+      >
+        <label className="block text-xs">
+          <span className="mb-1.5 block font-medium text-[var(--ink-2)]">
+            Justificativa obrigatória (mín. 5 caracteres)
+          </span>
+          <textarea
+            rows={3}
+            value={dndReason}
+            onChange={(e) => setDndReason(e.target.value)}
+            placeholder="Ex.: Cliente solicitou alteração de medida / retrabalho de acabamento…"
+            className="w-full rounded-xl border border-[var(--line)] bg-[var(--surface-muted)] p-2.5 text-xs outline-none focus:border-[var(--accent)]"
+          />
+        </label>
+      </Modal>
+      <PrintPreviewModal doc={printDoc} onClose={() => setPrintDoc(null)} />
     </div>
   );
 };
