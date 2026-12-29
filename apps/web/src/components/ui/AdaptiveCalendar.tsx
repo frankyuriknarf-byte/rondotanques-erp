@@ -9,6 +9,7 @@ interface AdaptiveCalendarProps {
   db: ErpDatabase;
   onSelectDate?: (iso: string) => void;
   onOpenOrder?: (orderId: string) => void;
+  onNavigateModule?: (tab: string) => void;
   onQuickAdd?: (iso: string) => void;
 }
 
@@ -17,6 +18,7 @@ interface DayEventSummary {
   label: string;
   kind: 'entrega' | 'prazo' | 'financeiro';
   orderId?: string;
+  targetModule?: string;
 }
 
 const WEEKDAY_INITIALS = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'] as const;
@@ -64,6 +66,7 @@ export const AdaptiveCalendar: React.FC<AdaptiveCalendarProps> = ({
   db,
   onSelectDate,
   onOpenOrder,
+  onNavigateModule,
   onQuickAdd,
 }) => {
   const initialIso = todayIso();
@@ -71,7 +74,7 @@ export const AdaptiveCalendar: React.FC<AdaptiveCalendarProps> = ({
   const springCal = reduceMotion
     ? { duration: 0 }
     : { type: 'spring' as const, duration: 0.28, bounce: 0.14 };
-  const [viewMode, setViewMode] = useState<'week' | 'month'>('week');
+  const [viewMode, setViewMode] = useState<'week' | 'month' | 'year'>('week');
   const [selectedIso, setSelectedIso] = useState(initialIso);
   const [cursorDate, setCursorDate] = useState(() => parseIsoDate(initialIso));
 
@@ -109,6 +112,7 @@ export const AdaptiveCalendar: React.FC<AdaptiveCalendarProps> = ({
         id: `fin-${f.id}`,
         label: `${f.tipo === 'receber' ? 'Receber' : 'Pagar'} · ${f.descricao}`,
         kind: 'financeiro',
+        targetModule: 'financeiro',
       });
     }
 
@@ -144,10 +148,44 @@ export const AdaptiveCalendar: React.FC<AdaptiveCalendarProps> = ({
     : monthCells;
 
   const selectedEvents = eventsByDate.get(selectedIso) ?? [];
-  const primaryEvent = selectedEvents[0];
 
-  const handleShiftMonth = (delta: number) => {
+  const yearMonthCounts = useMemo(() => {
+    const year = cursorDate.getFullYear();
+    const counts = new Array<number>(12).fill(0);
+    for (const [iso, list] of eventsByDate.entries()) {
+      const y = Number(iso.slice(0, 4));
+      const m = Number(iso.slice(5, 7)) - 1;
+      if (y === year && m >= 0 && m < 12) {
+        counts[m] = (counts[m] ?? 0) + list.length;
+      }
+    }
+    return counts;
+  }, [cursorDate, eventsByDate]);
+
+  const handleShiftPeriod = (delta: number) => {
+    if (viewMode === 'week') {
+      const next = parseIsoDate(selectedIso);
+      next.setDate(next.getDate() + delta * 7);
+      const nextIso = toIsoDate(next);
+      setSelectedIso(nextIso);
+      setCursorDate(next);
+      return;
+    }
+    if (viewMode === 'year') {
+      setCursorDate((prev) => new Date(prev.getFullYear() + delta, prev.getMonth(), 1));
+      return;
+    }
     setCursorDate((prev) => new Date(prev.getFullYear(), prev.getMonth() + delta, 1));
+  };
+
+  const handleEventClick = (ev: DayEventSummary) => {
+    if (ev.orderId && onOpenOrder) {
+      onOpenOrder(ev.orderId);
+      return;
+    }
+    if (ev.targetModule && onNavigateModule) {
+      onNavigateModule(ev.targetModule);
+    }
   };
 
   const handlePickDay = (iso: string) => {
@@ -209,21 +247,41 @@ export const AdaptiveCalendar: React.FC<AdaptiveCalendarProps> = ({
             ) : null}
             <span className="relative z-10">Mês</span>
           </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={viewMode === 'year'}
+            onClick={() => setViewMode('year')}
+            className={`pressable relative rounded-full px-3 py-1 transition-colors ${
+              viewMode === 'year' ? 'text-[var(--ink)]' : 'text-[var(--ink-3)] hover:text-[var(--ink)]'
+            }`}
+          >
+            {viewMode === 'year' ? (
+              <motion.span
+                layoutId="cal-mode-thumb"
+                data-testid="cal-mode-thumb"
+                transition={springCal}
+                aria-hidden="true"
+                className="cal-day-float absolute inset-0 rounded-full"
+              />
+            ) : null}
+            <span className="relative z-10">Ano</span>
+          </button>
         </div>
 
         <div className="flex items-center gap-1">
           <button
             type="button"
-            aria-label="Mês anterior"
-            onClick={() => handleShiftMonth(-1)}
+            aria-label={viewMode === 'week' ? 'Semana anterior' : viewMode === 'year' ? 'Ano anterior' : 'Mês anterior'}
+            onClick={() => handleShiftPeriod(-1)}
             className="tactile-circle-btn grid h-8 w-8 place-items-center rounded-full"
           >
             <ChevronLeft className="h-3.5 w-3.5" />
           </button>
           <button
             type="button"
-            aria-label="Próximo mês"
-            onClick={() => handleShiftMonth(1)}
+            aria-label={viewMode === 'week' ? 'Próxima semana' : viewMode === 'year' ? 'Próximo ano' : 'Próximo mês'}
+            onClick={() => handleShiftPeriod(1)}
             className="tactile-circle-btn grid h-8 w-8 place-items-center rounded-full"
           >
             <ChevronRight className="h-3.5 w-3.5" />
@@ -255,95 +313,132 @@ export const AdaptiveCalendar: React.FC<AdaptiveCalendarProps> = ({
         </div>
       </div>
 
-      {/* Grade rebaixada com tile flutuante deslizante */}
+      {/* Grade rebaixada: Semana / Mês (dias) ou Ano (12 meses clicáveis) */}
       <div className="cal-well mt-3 rounded-2xl p-2">
-        <div className="mb-1 grid grid-cols-7 text-center text-[10.5px] font-semibold text-[var(--ink-3)]">
-          {WEEKDAY_INITIALS.map((letter, idx) => (
-            <span key={idx} className="py-0.5">
-              {letter}
-            </span>
-          ))}
-        </div>
-
-        <motion.div
-          layout={!reduceMotion}
-          data-testid="cal-grid"
-          data-mode={viewMode}
-          transition={springCal}
-          className="cal-grid-morph grid grid-cols-7 gap-0.5"
-        >
-          {visibleCells.map((cell) => {
-            const isSelected = cell.iso === selectedIso;
-            const isToday = cell.iso === initialIso;
-            const count = eventsByDate.get(cell.iso)?.length ?? 0;
-            return (
-              <button
-                key={cell.iso}
-                type="button"
-                aria-label={`${formatDateBr(cell.iso)}${count > 0 ? `, ${count} evento(s)` : ''}`}
-                aria-pressed={isSelected}
-                onClick={() => handlePickDay(cell.iso)}
-                className={`pressable num relative flex h-9 flex-col items-center justify-center rounded-xl text-xs font-medium transition-colors ${
-                  isSelected
-                    ? 'font-bold text-[var(--ink)]'
-                    : cell.inMonth
-                      ? 'text-[var(--ink)] hover:bg-[var(--surface)]/55'
-                      : 'text-[var(--ink-3)]/55 hover:bg-[var(--surface)]/40'
-                } ${isToday && !isSelected ? 'ring-1.5 ring-[var(--accent)]' : ''}`}
-              >
-                {isSelected ? (
-                  <motion.span
-                    layoutId="cal-selected-tile"
-                    data-testid="cal-selected-tile"
-                    transition={springCal}
-                    aria-hidden="true"
-                    className="cal-day-float absolute inset-0 rounded-xl"
-                  />
-                ) : null}
-                <span className="relative z-10">{cell.dayNum}</span>
-                {count > 0 ? (
-                  <span className="relative z-10 mt-0.5 flex items-center gap-0.5" aria-hidden="true">
-                    {Array.from({ length: Math.min(3, count) }).map((_, dotIdx) => (
-                      <span
-                        key={dotIdx}
-                        className={`h-1.5 w-1.5 rounded-full ${
-                          isSelected ? 'accent-dynamic-bar' : 'bg-[var(--accent)]'
-                        }`}
-                      />
-                    ))}
+        {viewMode === 'year' ? (
+          <div data-testid="cal-year-grid" className="grid grid-cols-3 gap-1.5 sm:grid-cols-4">
+            {MONTH_NAMES.map((mName, mIdx) => {
+              const evCount = yearMonthCounts[mIdx] ?? 0;
+              const isCurrentMonth =
+                cursorDate.getMonth() === mIdx && cursorDate.getFullYear() === selectedDateObj.getFullYear();
+              return (
+                <button
+                  key={mName}
+                  type="button"
+                  onClick={() => {
+                    const next = new Date(cursorDate.getFullYear(), mIdx, 1);
+                    setCursorDate(next);
+                    setSelectedIso(toIsoDate(next));
+                    setViewMode('month');
+                  }}
+                  className={`pressable flex flex-col items-center justify-center rounded-xl px-2 py-2.5 text-xs transition-colors ${
+                    isCurrentMonth
+                      ? 'cal-day-float font-semibold text-[var(--ink)]'
+                      : 'text-[var(--ink-2)] hover:bg-[var(--surface)]/55 hover:text-[var(--ink)]'
+                  }`}
+                >
+                  <span>{mName.slice(0, 3)}</span>
+                  <span className={`num mt-0.5 text-[10px] font-semibold ${evCount > 0 ? 'text-[var(--accent-text)]' : 'text-[var(--ink-3)]'}`}>
+                    {evCount > 0 ? `${evCount} ev.` : '—'}
                   </span>
-                ) : null}
-              </button>
-            );
-          })}
-        </motion.div>
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <>
+            <div className="mb-1 grid grid-cols-7 text-center text-[10.5px] font-semibold text-[var(--ink-3)]">
+              {WEEKDAY_INITIALS.map((letter, idx) => (
+                <span key={idx} className="py-0.5">
+                  {letter}
+                </span>
+              ))}
+            </div>
+
+            <motion.div
+              layout={!reduceMotion}
+              data-testid="cal-grid"
+              data-mode={viewMode}
+              transition={springCal}
+              className="cal-grid-morph grid grid-cols-7 gap-0.5"
+            >
+              {visibleCells.map((cell) => {
+                const isSelected = cell.iso === selectedIso;
+                const isToday = cell.iso === initialIso;
+                const count = eventsByDate.get(cell.iso)?.length ?? 0;
+                return (
+                  <button
+                    key={cell.iso}
+                    type="button"
+                    aria-label={`${formatDateBr(cell.iso)}${count > 0 ? `, ${count} evento(s)` : ''}`}
+                    aria-pressed={isSelected}
+                    onClick={() => handlePickDay(cell.iso)}
+                    className={`pressable num relative flex h-9 flex-col items-center justify-center rounded-xl text-xs font-medium transition-colors ${
+                      isSelected
+                        ? 'font-bold text-[var(--ink)]'
+                        : cell.inMonth
+                          ? 'text-[var(--ink)] hover:bg-[var(--surface)]/55'
+                          : 'text-[var(--ink-3)]/55 hover:bg-[var(--surface)]/40'
+                    } ${isToday && !isSelected ? 'ring-1.5 ring-[var(--accent)]' : ''}`}
+                  >
+                    {isSelected ? (
+                      <motion.span
+                        layoutId="cal-selected-tile"
+                        data-testid="cal-selected-tile"
+                        transition={springCal}
+                        aria-hidden="true"
+                        className="cal-day-float absolute inset-0 rounded-xl"
+                      />
+                    ) : null}
+                    <span className="relative z-10">{cell.dayNum}</span>
+                    {count > 0 ? (
+                      <span className="relative z-10 mt-0.5 flex items-center gap-0.5" aria-hidden="true">
+                        {Array.from({ length: Math.min(3, count) }).map((_, dotIdx) => (
+                          <span
+                            key={dotIdx}
+                            className={`h-1.5 w-1.5 rounded-full ${
+                              isSelected ? 'accent-dynamic-bar' : 'bg-[var(--accent)]'
+                            }`}
+                          />
+                        ))}
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              })}
+            </motion.div>
+          </>
+        )}
       </div>
 
-      {/* Barra inferior rebaixada com transição suave do evento do dia + botão circular '+' */}
-      <div className="mt-3 flex items-center gap-2">
-        <button
-          type="button"
-          onClick={() => {
-            if (primaryEvent?.orderId && onOpenOrder) onOpenOrder(primaryEvent.orderId);
-          }}
-          className="cal-well flex min-h-[38px] min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-full px-3.5 text-left text-xs transition-colors hover:border-[var(--ink)]/40"
-        >
-          <span className="accent-dynamic-bar h-3.5 w-1 shrink-0 rounded-full" aria-hidden="true" />
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.span
-              key={`${selectedIso}-${primaryEvent?.id ?? 'empty'}`}
-              initial={reduceMotion ? false : { opacity: 0, y: 4 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
-              transition={{ duration: 0.14, ease: [0.23, 1, 0.32, 1] }}
-              className="truncate text-[var(--ink-2)]"
-            >
-              {primaryEvent
-                ? `${primaryEvent.label}${selectedEvents.length > 1 ? ` (+${selectedEvents.length - 1})` : ''}`
-                : 'Nenhum evento agendado'}
-            </motion.span>
-          </AnimatePresence>
-        </button>
+      {/* Lista completa clicável de eventos da data (redireciona para OS/Orçamento ou Financeiro) */}
+      <div className="mt-3 flex items-start gap-2">
+        <div className="max-h-36 min-w-0 flex-1 space-y-1.5 overflow-y-auto pr-0.5">
+          {selectedEvents.length === 0 ? (
+            <div className="cal-well flex min-h-[38px] items-center gap-2 rounded-full px-3.5 text-xs text-[var(--ink-3)]">
+              <span className="accent-dynamic-bar h-3.5 w-1 shrink-0 rounded-full" aria-hidden="true" />
+              <span>Nenhum evento agendado nesta data</span>
+            </div>
+          ) : (
+            selectedEvents.map((ev) => (
+              <button
+                key={ev.id}
+                type="button"
+                data-testid={`cal-event-${ev.id}`}
+                onClick={() => handleEventClick(ev)}
+                className="cal-well pressable flex min-h-[36px] w-full items-center justify-between gap-2 overflow-hidden rounded-full px-3.5 py-1.5 text-left text-xs transition-colors hover:border-[var(--accent)]"
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  <span className="accent-dynamic-bar h-3.5 w-1 shrink-0 rounded-full" aria-hidden="true" />
+                  <span className="truncate font-medium text-[var(--ink)]">{ev.label}</span>
+                </span>
+                <span className="shrink-0 text-[10px] font-semibold text-[var(--accent-text)]">
+                  {ev.kind === 'financeiro' ? 'Financeiro →' : 'Abrir →'}
+                </span>
+              </button>
+            ))
+          )}
+        </div>
 
         {onQuickAdd ? (
           <button

@@ -7,6 +7,8 @@ import {
   BarChart2,
   Calendar,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Layers,
   RefreshCw,
@@ -20,7 +22,7 @@ import { formatBrl, formatNum } from '../domain/money.js';
 import { useErp } from '../store/erpStore.js';
 import { useApprovalAuthorizer } from '../components/orders/ApprovalAuthorizerModal.js';
 import { ClayRadialGauge } from '../components/charts/ClayRadialGauge.js';
-import { OverviewChart, type ChartMode } from '../components/charts/OverviewChart.js';
+import { OverviewChart } from '../components/charts/OverviewChart.js';
 import { GlassContainer, GlassView } from '../components/ui/ExpoGlass.js';
 
 interface OverviewViewProps {
@@ -51,7 +53,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   const [customFrom, setCustomFrom] = useState(() => addDaysIso(todayIso(), -14));
   const [customTo, setCustomTo] = useState(() => todayIso());
   const [accountingOpen, setAccountingOpen] = useState(true);
-  const [chartMode, setChartMode] = useState<ChartMode>('spline');
+  const [kpiSlide, setKpiSlide] = useState(0);
   const [listTab, setListTab] = useState<'ativos' | 'pausados' | 'orcamentos'>('ativos');
   const [approvingIds, setApprovingIds] = useState<ReadonlySet<string>>(() => new Set());
   const [spinning, setSpinning] = useState(false);
@@ -122,6 +124,98 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       pipelineStages,
     };
   }, [db]);
+
+  const heroSlides = useMemo(() => {
+    const revPeriod = timeline.accounting.receitaGeradaCents;
+    const costPeriod = timeline.accounting.gastoAdesivosCents;
+    const netPeriod = timeline.accounting.resultadoAdesivosCents;
+    const costEfficiencyPct = revPeriod > 0 ? Math.max(0, Math.min(100, Math.round((netPeriod / revPeriod) * 100))) : 0;
+    const onTimePct =
+      metrics.activeOrders.length > 0
+        ? Math.max(0, Math.min(100, Math.round(((metrics.activeOrders.length - metrics.lateCount) / metrics.activeOrders.length) * 100)))
+        : 100;
+    const flowPct =
+      metrics.validOrders.length > 0
+        ? Math.round((metrics.approvedOrders.length / metrics.validOrders.length) * 100)
+        : 0;
+    const criticalAlerts = alerts.filter((a) => a.sev === 'critico').length;
+
+    return [
+      {
+        id: 'fluxo',
+        title: 'Pedidos no fluxo',
+        percent: flowPct,
+        valueLabel: String(metrics.approvedOrders.length),
+        caption: 'aprovados',
+        badge: formatBrl(metrics.totalRevenueCents),
+        badgeCaption: 'receita aprovada',
+        rows: [
+          { label: 'Em produção / entrega', value: String(metrics.activeOrders.length) },
+          { label: 'Orçamentos abertos', value: String(metrics.quotes.length) },
+          { label: 'Notas pendentes', value: String(metrics.nfPendCount) },
+        ],
+      },
+      {
+        id: 'aprovacao',
+        title: 'Taxa de aprovação',
+        percent: metrics.approvalRate,
+        valueLabel: `${formatNum(metrics.approvalRate, 0)}%`,
+        caption: 'aprovados',
+        badge: `${metrics.approvedOrders.length}/${Math.max(1, db.pedidos.length)}`,
+        badgeCaption: 'sobre total lançado',
+        rows: [
+          { label: 'Aprovados ativos', value: String(metrics.approvedOrders.length) },
+          { label: 'Orçamentos em análise', value: String(metrics.quotes.length) },
+          { label: 'Taxa de aprovação', value: `${formatNum(metrics.approvalRate, 1)}%` },
+        ],
+      },
+      {
+        id: 'mensal',
+        title: 'Receitas e custos',
+        percent: costEfficiencyPct,
+        valueLabel: `${costEfficiencyPct}%`,
+        caption: 'resultado',
+        badge: formatBrl(netPeriod),
+        badgeCaption: timeline.periodLabel,
+        rows: [
+          { label: 'Receita gerada', value: formatBrl(revPeriod) },
+          { label: 'Custo Adesivos', value: formatBrl(costPeriod) },
+          { label: 'Resultado líquido', value: formatBrl(netPeriod) },
+        ],
+      },
+      {
+        id: 'margem',
+        title: 'Margem de lucro real',
+        percent: metrics.avgMargin,
+        valueLabel: `${formatNum(metrics.avgMargin, 0)}%`,
+        caption: 'margem média',
+        badge: formatBrl(metrics.totalRevenueCents),
+        badgeCaption: 'base aprovada',
+        rows: [
+          { label: 'Margem média', value: `${formatNum(metrics.avgMargin, 1)}%` },
+          { label: 'Receita recebida', value: formatBrl(timeline.accounting.receitaRecebidaCents) },
+          { label: 'Excluídos (equip.)', value: formatBrl(timeline.accounting.excluidosNaoAdesivosCents) },
+        ],
+      },
+      {
+        id: 'pendencias',
+        title: 'Assertividade & pendências',
+        percent: onTimePct,
+        valueLabel: `${onTimePct}%`,
+        caption: 'no prazo',
+        badge: `${alerts.length} alerta(s)`,
+        badgeCaption: `${criticalAlerts} crítico(s)`,
+        rows: [
+          { label: 'Atrasos ativos', value: String(metrics.lateCount) },
+          { label: 'Notas pendentes', value: String(metrics.nfPendCount) },
+          { label: 'Alertas críticos', value: String(criticalAlerts) },
+        ],
+      },
+    ];
+  }, [alerts, db.pedidos.length, metrics, timeline]);
+
+  const safeSlideIdx = kpiSlide % heroSlides.length;
+  const activeSlide = heroSlides[safeSlideIdx] ?? heroSlides[0];
 
   const listItems = useMemo(() => {
     const source =
@@ -327,101 +421,109 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       {/* Hero Bento Card: Pedidos & Fluxo em largura total (calendário movido para a Roda de Atalhos Shift+Tab) */}
       <div>
       <section className="studio-panel min-w-0 rounded-[26px] p-5">
-        <div className="grid gap-6 lg:grid-cols-[270px_minmax(0,1fr)]">
-          {/* Coluna de KPIs e StatBlock delta */}
+        <div className="grid gap-6 lg:grid-cols-[290px_minmax(0,1fr)]">
+          {/* Coluna de KPIs com dial radial + pontos para navegar entre métricas reais */}
           <div className="flex min-w-0 flex-col justify-between border-b border-[var(--line)] pb-4 lg:border-r lg:border-b-0 lg:pr-6 lg:pb-0">
             <div>
-              <div className="flex items-center justify-between">
-                <span className="text-[13px] font-medium text-[var(--ink-2)]">Pedidos no fluxo</span>
-                <span className="expo-glass-clear inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold text-[var(--ink-2)]">
-                  <Sparkles className="h-3.5 w-3.5 text-[var(--accent-text)]" />
+              <div className="flex items-center justify-between gap-2">
+                <span className="truncate text-[13px] font-medium text-[var(--ink-2)]">
+                  {activeSlide?.title ?? 'Pedidos no fluxo'}
+                </span>
+                <span className="clay-nav-active-pill inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold text-[var(--ink-2)]">
+                  <Sparkles className="h-3 w-3 text-[var(--accent-text)]" />
                   Tempo real
                 </span>
               </div>
 
-              <div className="lunar-dot-display mt-2 rounded-2xl p-3.5">
-                <div className="flex items-center justify-between text-[9.5px] font-semibold tracking-[0.14em] text-[var(--ink-3)] uppercase">
-                  <span className="mono">TELEMETRIA · FLUXO</span>
-                  <span className="inline-flex items-center gap-1 text-[var(--accent-text)]">
-                    <span className="cadillac-led" data-active="true" aria-hidden="true" />
-                    LIVE
-                  </span>
-                </div>
-                <div className="studio-display-num mt-1 text-[44px] font-light tracking-[-0.04em] text-[var(--ink)]">
-                  {metrics.approvedOrders.length}
-                </div>
-                <div className="mt-2 flex flex-wrap items-center gap-2">
-                  <span className="expo-glass-lime num inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold">
-                    <ArrowUpRight className="h-3.5 w-3.5" />
-                    {formatBrl(metrics.totalRevenueCents)}
-                  </span>
-                  <span className="text-xs text-[var(--ink-3)]">receita aprovada</span>
-                </div>
-                {/* Micro barras de hardware dinâmicas (ref. AQNmJR_or) */}
-                <div className="mt-3 grid grid-cols-3 gap-2 border-t border-[var(--line)] pt-2.5">
-                  <div>
-                    <div className="mono text-[8.5px] tracking-[0.1em] text-[var(--ink-3)] uppercase">Aprov.</div>
-                    <div className="num text-xs font-semibold text-[var(--ink)]">{formatNum(metrics.approvalRate, 0)}%</div>
-                    <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[var(--ink)]/10">
-                      <div
-                        className="accent-dynamic-bar h-full rounded-full"
-                        style={{ width: `${Math.min(100, Math.max(8, Math.round(metrics.approvalRate)))}%` }}
+              <div className="lunar-dot-display mt-2.5 flex flex-col items-center rounded-2xl p-4">
+                <AnimatePresence mode="wait" initial={false}>
+                  {activeSlide ? (
+                    <motion.div
+                      key={activeSlide.id}
+                      data-testid={`hero-kpi-slide-${activeSlide.id}`}
+                      initial={shouldReduceMotion ? false : { opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
+                      transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                      className="flex w-full flex-col items-center"
+                    >
+                      <ClayRadialGauge
+                        percent={activeSlide.percent}
+                        valueLabel={activeSlide.valueLabel}
+                        caption={activeSlide.caption}
+                        ariaLabel={`${activeSlide.title}: ${activeSlide.valueLabel} ${activeSlide.caption}`}
                       />
-                    </div>
+                      <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5">
+                        <span className="expo-glass-lime num inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold">
+                          <ArrowUpRight className="h-3 w-3" />
+                          {activeSlide.badge}
+                        </span>
+                        <span className="text-[11px] text-[var(--ink-3)]">{activeSlide.badgeCaption}</span>
+                      </div>
+                    </motion.div>
+                  ) : null}
+                </AnimatePresence>
+
+                {/* Pontos de navegação entre abas do dial (Pedidos / Aprovação / Receitas / Margem / Pendências) */}
+                <div className="mt-3.5 flex w-full items-center justify-between gap-2 border-t border-[var(--line)] pt-2.5">
+                  <button
+                    type="button"
+                    aria-label="Métrica anterior"
+                    onClick={() => setKpiSlide((prev) => (prev - 1 + heroSlides.length) % heroSlides.length)}
+                    className="tactile-circle-btn grid h-7 w-7 place-items-center rounded-full"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                  </button>
+                  <div className="flex items-center gap-1.5" role="group" aria-label="Alternar indicador principal">
+                    {heroSlides.map((slide, idx) => {
+                      const active = idx === safeSlideIdx;
+                      return (
+                        <button
+                          key={slide.id}
+                          type="button"
+                          data-testid={`hero-kpi-dot-${slide.id}`}
+                          aria-label={slide.title}
+                          aria-pressed={active}
+                          title={slide.title}
+                          onClick={() => setKpiSlide(idx)}
+                          className={`pressable h-2 rounded-full transition-[width,background-color] duration-200 ${
+                            active
+                              ? 'w-5 bg-[var(--accent)] shadow-[0_0_8px_var(--accent-glow)]'
+                              : 'w-2 bg-[var(--ink-mark)]/45 hover:bg-[var(--ink-2)]'
+                          }`}
+                        />
+                      );
+                    })}
                   </div>
-                  <div>
-                    <div className="mono text-[8.5px] tracking-[0.1em] text-[var(--ink-3)] uppercase">Margem</div>
-                    <div className="num text-xs font-semibold text-[var(--ink)]">{formatNum(metrics.avgMargin, 0)}%</div>
-                    <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[var(--ink)]/10">
-                      <div
-                        className="h-full rounded-full bg-[var(--ink)]"
-                        style={{ width: `${Math.min(100, Math.max(8, Math.round(metrics.avgMargin)))}%` }}
-                      />
-                    </div>
-                  </div>
-                  <div>
-                    <div className="mono text-[8.5px] tracking-[0.1em] text-[var(--ink-3)] uppercase">NF Pend.</div>
-                    <div className="num text-xs font-semibold text-[var(--ink)]">{metrics.nfPendCount}</div>
-                    <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[var(--ink)]/10">
-                      <div
-                        className="h-full rounded-full bg-[var(--ink)]/65"
-                        style={{ width: `${Math.min(100, Math.max(10, metrics.nfPendCount * 14))}%` }}
-                      />
-                    </div>
-                  </div>
+                  <button
+                    type="button"
+                    aria-label="Próxima métrica"
+                    onClick={() => setKpiSlide((prev) => (prev + 1) % heroSlides.length)}
+                    className="tactile-circle-btn grid h-7 w-7 place-items-center rounded-full"
+                  >
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
                 </div>
               </div>
-              <p className="mt-2 text-xs text-[var(--ink-3)]">
-                {metrics.activeOrders.length} em produção/entrega · {metrics.quotes.length}{' '}
-                {metrics.quotes.length === 1 ? 'orçamento aberto' : 'orçamentos abertos'}
-              </p>
             </div>
 
-            <dl className="mt-5 space-y-2 border-t border-[var(--line)] pt-3.5 text-xs">
-              <div className="flex items-center justify-between">
-                <dt className="text-[var(--ink-3)]">Taxa de aprovação</dt>
-                <dd className="num font-semibold text-[var(--ink)]">{formatNum(metrics.approvalRate, 1)}%</dd>
-              </div>
-              <div className="flex items-center justify-between">
-                <dt className="text-[var(--ink-3)]">Margem média</dt>
-                <dd className="num font-semibold text-[var(--ink)]">{formatNum(metrics.avgMargin, 1)}%</dd>
-              </div>
-              <div className="flex items-center justify-between">
-                <dt className="text-[var(--ink-3)]">Notas pendentes</dt>
-                <dd className="num font-semibold text-[var(--ink)]">{metrics.nfPendCount}</dd>
-              </div>
+            <dl className="mt-4 space-y-2 border-t border-[var(--line)] pt-3 text-xs">
+              {(activeSlide?.rows ?? []).map((row) => (
+                <div key={row.label} className="flex items-center justify-between gap-2">
+                  <dt className="truncate text-[var(--ink-3)]">{row.label}</dt>
+                  <dd className="num shrink-0 font-semibold text-[var(--ink)]">{row.value}</dd>
+                </div>
+              ))}
             </dl>
           </div>
 
-          {/* Gráfico polimórfico (halftone / ridgelines / skyline) com zoom de datas */}
+          {/* Gráfico único em curva contínua adaptativo ao período */}
           <div className="min-w-0 overflow-hidden">
             <OverviewChart
               db={db}
               period={period}
               timeline={timeline}
               {...(customRange ? { customRange } : {})}
-              mode={chartMode}
-              onModeChange={setChartMode}
               onOpenAccounting={() => setAccountingOpen((v) => !v)}
             />
           </div>
@@ -623,79 +725,53 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         </div>
       </section>
 
-      {/* Strip One Clay: Dial Radial de Aprovação + Pipeline em Cápsulas Rebaixadas (ref. AQP0YTFXZP) */}
-      <div className="grid gap-4 md:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
-        <section
-          aria-label="Taxa de aprovação do fluxo"
-          className="studio-panel flex flex-col items-center justify-between gap-4 rounded-[26px] p-5 sm:flex-row sm:items-center md:flex-col lg:flex-row"
-        >
-          <div className="min-w-0 text-center sm:text-left md:text-center lg:text-left">
-            <h2 className="text-[13px] font-medium text-[var(--ink-2)]">Taxa de aprovação</h2>
-            <p className="mt-1 text-xs leading-relaxed text-[var(--ink-3)]">
-              Pedidos aprovados sobre o total lançado no sistema.
-            </p>
-            <div className="mt-3 flex flex-wrap justify-center gap-2 sm:justify-start md:justify-center lg:justify-start">
-              <span className="clay-nav-active-pill num inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold text-[var(--ink)]">
-                <span className="h-2 w-2 rounded-full bg-[var(--accent)]" />
-                Margem {formatNum(metrics.avgMargin, 0)}%
-              </span>
-            </div>
+      {/* Pipeline do fluxo em largura integral (Taxa de aprovação subiu para o carrossel do Hero) */}
+      <section
+        data-testid="clay-pipeline-card"
+        aria-label="Pipeline do fluxo operacional"
+        className="studio-panel flex flex-col justify-between rounded-[26px] p-5"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-[13px] font-medium text-[var(--ink-2)]">Pipeline</h2>
+            <p className="text-[11px] text-[var(--ink-3)]">Distribuição instantânea das ordens por etapa</p>
           </div>
-          <ClayRadialGauge
-            percent={metrics.approvalRate}
-            valueLabel={`${formatNum(metrics.approvalRate, 0)}%`}
-            caption="aprovados"
-            ariaLabel={`Taxa de aprovação ${formatNum(metrics.approvalRate, 1)}%`}
-          />
-        </section>
+          <span className="clay-nav-active-pill num rounded-full px-2.5 py-1 text-[11px] font-semibold text-[var(--ink)]">
+            {metrics.validOrders.length} no ciclo
+          </span>
+        </div>
 
-        <section
-          data-testid="clay-pipeline-card"
-          aria-label="Pipeline do fluxo operacional"
-          className="studio-panel flex flex-col justify-between rounded-[26px] p-5"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-[13px] font-medium text-[var(--ink-2)]">Pipeline</h2>
-              <p className="text-[11px] text-[var(--ink-3)]">Distribuição instantânea das ordens por etapa</p>
+        {(() => {
+          const maxStage = Math.max(1, ...metrics.pipelineStages.map((s) => s.count));
+          return (
+            <div className="mt-4 grid grid-cols-4 items-end gap-3 sm:gap-8">
+              {metrics.pipelineStages.map((stage) => {
+                const pct = stage.count <= 0 ? 0.08 : Math.max(0.18, stage.count / maxStage);
+                return (
+                  <button
+                    key={stage.key}
+                    type="button"
+                    onClick={() => onNavigate('kanban')}
+                    className="pressable group flex flex-col items-center gap-2 text-center outline-none"
+                  >
+                    <span className="num text-base font-medium text-[var(--ink)]">{stage.count}</span>
+                    <span className="clay-pipeline-track relative flex h-[92px] w-7 items-end overflow-hidden rounded-full p-1 sm:w-9">
+                      <span
+                        data-highlight={stage.highlight ? 'true' : 'false'}
+                        className="clay-pipeline-fill block h-full w-full origin-bottom rounded-full"
+                        style={{ transform: `scaleY(${pct})` }}
+                      />
+                    </span>
+                    <span className="text-[11px] font-medium text-[var(--ink-3)] transition-colors group-hover:text-[var(--ink)]">
+                      {stage.label}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
-            <span className="clay-nav-active-pill num rounded-full px-2.5 py-1 text-[11px] font-semibold text-[var(--ink)]">
-              {metrics.validOrders.length} no ciclo
-            </span>
-          </div>
-
-          {(() => {
-            const maxStage = Math.max(1, ...metrics.pipelineStages.map((s) => s.count));
-            return (
-              <div className="mt-4 grid grid-cols-4 items-end gap-3 sm:gap-5">
-                {metrics.pipelineStages.map((stage) => {
-                  const pct = stage.count <= 0 ? 0.08 : Math.max(0.18, stage.count / maxStage);
-                  return (
-                    <button
-                      key={stage.key}
-                      type="button"
-                      onClick={() => onNavigate('kanban')}
-                      className="pressable group flex flex-col items-center gap-2 text-center outline-none"
-                    >
-                      <span className="num text-base font-medium text-[var(--ink)]">{stage.count}</span>
-                      <span className="clay-pipeline-track relative flex h-[92px] w-7 items-end overflow-hidden rounded-full p-1 sm:w-8">
-                        <span
-                          data-highlight={stage.highlight ? 'true' : 'false'}
-                          className="clay-pipeline-fill block h-full w-full origin-bottom rounded-full"
-                          style={{ transform: `scaleY(${pct})` }}
-                        />
-                      </span>
-                      <span className="text-[11px] font-medium text-[var(--ink-3)] transition-colors group-hover:text-[var(--ink)]">
-                        {stage.label}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            );
-          })()}
-        </section>
-      </div>
+          );
+        })()}
+      </section>
 
       {/* Lista de Pedidos Ativos em largura integral */}
       <div className="grid gap-4">

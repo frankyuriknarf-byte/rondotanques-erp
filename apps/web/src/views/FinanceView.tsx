@@ -52,8 +52,9 @@ export const FinanceView: React.FC = () => {
   const [valorStr, setValorStr] = useState('');
   const [venc, setVenc] = useState(todayIso());
   const [entryClientId, setEntryClientId] = useState('');
+  const [entryOrderId, setEntryOrderId] = useState('');
   const [quickPixModal, setQuickPixModal] = useState(false);
-  const [quickPixClientId, setQuickPixClientId] = useState('');
+  const [quickPixOrderId, setQuickPixOrderId] = useState('');
   const [quickPixDesc, setQuickPixDesc] = useState('');
 
   const activeEntries = useMemo(() => db.financeiro.filter((f) => !f.cancelado), [db.financeiro]);
@@ -137,7 +138,7 @@ export const FinanceView: React.FC = () => {
                   notify('Cadastre um cliente antes de emitir um QR Pix rápido.', 'error');
                   return;
                 }
-                setQuickPixClientId('');
+                setQuickPixOrderId('');
                 setQuickPixDesc('');
                 setQuickPixModal(true);
               };
@@ -536,8 +537,8 @@ export const FinanceView: React.FC = () => {
         open={quickPixModal}
         onClose={() => setQuickPixModal(false)}
         size="sm"
-        title="Pix Rápido — Vincular Cliente"
-        subtitle="Toda entrada financeira exige vínculo obrigatório a um cliente cadastrado"
+        title="Pix Vinculado a OS Aprovada"
+        subtitle="Cobranças Pix exigem obrigatoriamente orçamento aprovado ou OS estabelecida"
         footer={
           <>
             <button
@@ -551,20 +552,32 @@ export const FinanceView: React.FC = () => {
             <button
               type="button"
               onClick={() => {
-                const cli = db.clientes.find((c) => c.id === quickPixClientId);
-                if (!cli) {
-                  notify('Selecione um cliente obrigatório antes de gerar o QR Pix.', 'error');
+                const ord = db.pedidos.find(
+                  (p) => p.id === quickPixOrderId && p.fase !== 'orcamento' && p.fase !== 'cancelado' && p.fase !== 'perdido',
+                );
+                if (!ord) {
+                  notify('Selecione uma OS ou orçamento aprovado antes de gerar o QR Pix.', 'error');
+                  return;
+                }
+                const cli = db.clientes.find((c) => c.id === ord.clienteId);
+                const openTotal = db.financeiro
+                  .filter((f) => f.ref === ord.id && f.tipo === 'receber' && !f.cancelado && !f.pago)
+                  .reduce((s, f) => s + f.valorCents, 0);
+                const amountCents = openTotal > 0 ? openTotal : (ord.totalCents ?? 0);
+                if (amountCents <= 0) {
+                  notify('Esta OS não possui valor aprovado em aberto para cobrança Pix.', 'error');
                   return;
                 }
                 setQuickPixModal(false);
                 setPixCharge({
-                  title: `QR Code Pix · ${cli.nome}`,
-                  subtitle: `Cliente vinculado: ${cli.codigo} · ${cli.nome}`,
-                  amountCents: 0,
-                  txid: cli.codigo.replace(/[^A-Z0-9]/gi, '').slice(0, 20) || 'PIX',
-                  description: quickPixDesc.trim() || `Recebimento Pix - ${cli.nome}`,
-                  serviceLabel: `${cli.codigo} · ${cli.nome}`,
-                  allowCustomAmount: true,
+                  title: `QR Code Pix · ${ord.codigo}`,
+                  subtitle: `${cli?.nome ?? 'Cliente'} · Valor travado na OS aprovada`,
+                  amountCents,
+                  txid: ord.codigo.replace(/[^A-Z0-9]/gi, '').slice(0, 20) || 'OS',
+                  description: quickPixDesc.trim() || `Pagamento ${ord.codigo}`,
+                  serviceLabel: `${ord.codigo} · ${cli?.nome ?? 'Cliente'}`,
+                  allowCustomAmount: false,
+                  requireApprovedOrder: true,
                 });
               }}
               className="pressable rounded-full bg-[var(--ink)] px-4 py-2 text-xs font-semibold text-white"
@@ -576,19 +589,19 @@ export const FinanceView: React.FC = () => {
       >
         <div className="space-y-3 text-xs">
           <label className="block">
-            <span className="mb-1 block font-medium text-[var(--ink-2)]">Cliente *</span>
+            <span className="mb-1 block font-medium text-[var(--ink-2)]">OS ou Orçamento aprovado *</span>
             <select
-              aria-label="Cliente do Pix Rápido"
-              value={quickPixClientId}
-              onChange={(e) => setQuickPixClientId(e.target.value)}
+              aria-label="OS do Pix Rápido"
+              value={quickPixOrderId}
+              onChange={(e) => setQuickPixOrderId(e.target.value)}
               className="h-9 w-full rounded-xl border border-[var(--line-strong)] px-2"
             >
-              <option value="">Selecione um cliente...</option>
-              {db.clientes
-                .filter((c) => !c.inativo)
-                .map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.codigo} · {c.nome}
+              <option value="">Selecione uma OS aprovada...</option>
+              {db.pedidos
+                .filter((p) => p.fase !== 'orcamento' && p.fase !== 'cancelado' && p.fase !== 'perdido')
+                .map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.codigo} · {db.clientes.find((c) => c.id === p.clienteId)?.nome ?? 'Cliente'}
                   </option>
                 ))}
             </select>
@@ -625,6 +638,10 @@ export const FinanceView: React.FC = () => {
                   notify('Informe um valor maior que R$ 0,00.', 'error');
                   return;
                 }
+                if (tipo === 'receber' && !entryOrderId) {
+                  notify('Recebimentos exigem vínculo obrigatório a um orçamento aprovado ou OS estabelecida.', 'error');
+                  return;
+                }
                 if (tipo === 'receber' && !entryClientId) {
                   notify('Selecione um cliente obrigatório para registrar uma entrada financeira.', 'error');
                   return;
@@ -636,11 +653,13 @@ export const FinanceView: React.FC = () => {
                   valorCents: cents,
                   vencimento: venc,
                   pago: false,
+                  ...(tipo === 'receber' && entryOrderId ? { ref: entryOrderId } : {}),
                   ...(tipo === 'receber' && entryClientId ? { clienteId: entryClientId } : {}),
                 });
                 setDescricao('');
                 setValorStr('');
                 setEntryClientId('');
+                setEntryOrderId('');
                 setNewModal(false);
               }}
               className="pressable rounded-full bg-[var(--ink)] px-4 py-2 text-xs font-semibold text-white"
@@ -681,25 +700,54 @@ export const FinanceView: React.FC = () => {
             </label>
           </div>
           {tipo === 'receber' ? (
-            <label className="block">
-              <span className="mb-1 block font-medium text-[var(--ink-2)]">Cliente vinculado *</span>
-              <select
-                aria-label="Cliente vinculado"
-                value={entryClientId}
-                onChange={(e) => setEntryClientId(e.target.value)}
-                required
-                className="h-9 w-full rounded-xl border border-[var(--line-strong)] px-2"
-              >
-                <option value="">Selecione um cliente obrigatório...</option>
-                {db.clientes
-                  .filter((c) => !c.inativo)
-                  .map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.codigo} · {c.nome}
-                    </option>
-                  ))}
-              </select>
-            </label>
+            <div className="space-y-2">
+              <label className="block">
+                <span className="mb-1 block font-medium text-[var(--ink-2)]">OS ou Orçamento aprovado *</span>
+                <select
+                  aria-label="OS ou Orçamento aprovado vinculado"
+                  value={entryOrderId}
+                  onChange={(e) => {
+                    const nextOrdId = e.target.value;
+                    setEntryOrderId(nextOrdId);
+                    const ord = db.pedidos.find((p) => p.id === nextOrdId);
+                    if (ord) {
+                      setEntryClientId(ord.clienteId);
+                      if (!descricao.trim()) setDescricao(`Pagamento · ${ord.codigo}`);
+                    }
+                  }}
+                  required
+                  className="h-9 w-full rounded-xl border border-[var(--line-strong)] px-2"
+                >
+                  <option value="">Selecione uma OS ou orçamento aprovado...</option>
+                  {db.pedidos
+                    .filter((p) => p.fase !== 'orcamento' && p.fase !== 'cancelado' && p.fase !== 'perdido')
+                    .map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.codigo} · {db.clientes.find((c) => c.id === p.clienteId)?.nome ?? 'Cliente'}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              <label className="block">
+                <span className="mb-1 block font-medium text-[var(--ink-2)]">Cliente vinculado *</span>
+                <select
+                  aria-label="Cliente vinculado"
+                  value={entryClientId}
+                  onChange={(e) => setEntryClientId(e.target.value)}
+                  required
+                  className="h-9 w-full rounded-xl border border-[var(--line-strong)] px-2"
+                >
+                  <option value="">Selecione um cliente obrigatório...</option>
+                  {db.clientes
+                    .filter((c) => !c.inativo)
+                    .map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.codigo} · {c.nome}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            </div>
           ) : null}
           <label className="block">
             <span className="mb-1 block font-medium text-[var(--ink-2)]">Descrição *</span>

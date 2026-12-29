@@ -344,7 +344,9 @@ export const SettingsView: React.FC = () => {
               amountCents={0}
               txid="RONDOTANQUES"
               description="Pagamento Rondotanques Adesivos"
-              serviceLabel="Pré-visualização estática · valor livre ou carregado do serviço"
+              allowCustomAmount={false}
+              requireApprovedOrder
+              serviceLabel="Cobrança liberada exclusivamente a partir de OS ou orçamento aprovado"
             />
           </div>
         </div>

@@ -35,7 +35,7 @@ describe('Radial Command Hub (Shift+Tab) & Cadillac/Lunar Design System (TDD)', 
     expect(opItems.map((i) => i.id)).toEqual(['overview', 'kanban', 'clientes']);
   });
 
-  it('abre e fecha o dial radial via cápsula flutuante, Shift+Tab e Esc, e navega para módulos e sub-ações', () => {
+  it('abre e fecha o dial radial via cápsula flutuante, Shift+Tab e Esc, e navega para módulos e sub-ações', async () => {
     const db = createBlankDb();
     seedDemoDb(db);
     const onNavigate = vi.fn();
@@ -77,8 +77,11 @@ describe('Radial Command Hub (Shift+Tab) & Cadillac/Lunar Design System (TDD)', 
     expect(kanbanPath).toHaveAttribute('data-aura', 'false');
 
     fireEvent.click(newSub);
-    expect(onNewQuote).toHaveBeenCalledTimes(1);
-    expect(screen.queryByTestId('radial-hub-dialog')).toBeNull();
+    expect(newSub).toHaveAttribute('data-selecting', 'true');
+    await vi.waitFor(() => {
+      expect(onNewQuote).toHaveBeenCalledTimes(1);
+      expect(screen.queryByTestId('radial-hub-dialog')).toBeNull();
+    });
 
     // 3. Abre por atalho Shift+Tab no workspace
     fireEvent.keyDown(window, { key: 'Tab', shiftKey: true });

@@ -57,6 +57,43 @@ export function appendAuditWithDiff(
   });
 }
 
+/** Garante que nenhum registro existente do log de auditoria foi removido, reordenado ou alterado. */
+export function hasValidAppendOnlyAuditPrefix(
+  prevAudit: readonly AuditEntry[],
+  nextAudit: readonly AuditEntry[],
+): boolean {
+  if (nextAudit.length < prevAudit.length) return false;
+  for (let i = 0; i < prevAudit.length; i++) {
+    const a = prevAudit[i];
+    const b = nextAudit[i];
+    if (!a || !b) return false;
+    if (
+      a.id !== b.id ||
+      a.n !== b.n ||
+      a.hash !== b.hash ||
+      a.prev !== b.prev ||
+      a.ts !== b.ts ||
+      a.acao !== b.acao ||
+      a.ref !== b.ref ||
+      a.detalhe !== b.detalhe
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** Verifica se um pedido está aprovado / virou OS estabelecida apta para cobrança ou recebimento. */
+export function isOrderApprovedForPayment(
+  db: ErpDatabase,
+  orderId: string | undefined,
+): boolean {
+  if (!orderId) return false;
+  const order = db.pedidos.find((p) => p.id === orderId);
+  if (!order) return false;
+  return order.fase !== 'orcamento' && order.fase !== 'cancelado' && order.fase !== 'perdido';
+}
+
 /** Verifica a integridade da cadeia encadeada de auditoria. */
 export function verifyAuditChain(db: ErpDatabase): { ok: boolean; count: number; brokenAt?: number } {
   let prev = 'GENESIS';

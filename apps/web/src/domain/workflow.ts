@@ -1,4 +1,4 @@
-import { appendAudit } from './audit.js';
+import { appendAudit, isOrderApprovedForPayment } from './audit.js';
 import {
   AVISTA_FORMAS,
   CHECK_QUAL,
@@ -1070,6 +1070,12 @@ export function settleFinancialEntry(
   if (!f) return { ok: false, error: 'Lançamento não encontrado.' };
   if (f.cancelado) return { ok: false, error: 'Lançamento cancelado não pode ser baixado.' };
   if (f.pago) return { ok: false, error: 'Lançamento já está baixado.' };
+  if (f.tipo === 'receber' && !isOrderApprovedForPayment(db, f.ref)) {
+    return {
+      ok: false,
+      error: 'Pagamento bloqueado: recebimentos exigem orçamento aprovado ou OS estabelecida.',
+    };
+  }
 
   const proofCheck = validateSettlementProof(forma, proofRef, db, {
     ...(f.ref ? { orderId: f.ref } : {}),

@@ -73,12 +73,12 @@ describe('ERP v3 UI & Security — Fluxos Visuais, Idle Lock, ContextMenu, OCR e
     expect(secondaryPlates[1]).toHaveTextContent('IJK7L89');
   });
 
-  it('Req #9: OverviewChart em 30d renderiza 30 mini-gráficos diários individuais', () => {
+  it('Req #9: OverviewChart em 30d renderiza curva contínua adaptativa com 30 pontos', () => {
     const db = createBlankDb();
     seedDemoDb(db, 'Admin');
-    render(<OverviewChart db={db} period="30d" mode="bars" onModeChange={() => undefined} />);
-    const dailyMiniCharts = screen.getAllByTestId('overview-day-minichart');
-    expect(dailyMiniCharts).toHaveLength(30);
+    render(<OverviewChart db={db} period="30d" />);
+    expect(screen.getByTestId('chart-spline')).toBeInTheDocument();
+    expect(screen.getAllByTestId('overview-spline-point')).toHaveLength(30);
   });
 
   it('Req #11: Menu de contexto por botão direito abre, executa ação e fecha com Esc', () => {
@@ -175,8 +175,9 @@ describe('ERP v3 UI & Security — Fluxos Visuais, Idle Lock, ContextMenu, OCR e
     expect(document.body.textContent).not.toContain('⌘');
     expect(document.body.textContent).not.toContain('↵');
 
-    // Apenas 1 botão de retrair barra e 1 gatilho Rastrear Ctrl+K
-    expect(screen.getAllByRole('button', { name: /retrair barra lateral/i })).toHaveLength(1);
+    // Barra lateral fixa slim (sem botão expandir/retrair) e apenas 1 gatilho Rastrear Ctrl+K
+    expect(screen.queryByRole('button', { name: /retrair barra lateral|expandir barra lateral/i })).toBeNull();
+    expect(screen.getByLabelText('Barra lateral de navegação')).toHaveAttribute('data-sidebar-state', 'collapsed');
     expect(screen.getAllByText(/Ctrl\+K/i)).toHaveLength(1);
 
     // Faixa horizontal compacta "Precisa de você"

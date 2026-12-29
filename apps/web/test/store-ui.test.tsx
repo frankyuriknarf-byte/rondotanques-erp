@@ -537,19 +537,11 @@ describe('ErpProvider store & UI integration', () => {
     expect(screen.getByText('Rondotanques Adesivos')).toBeInTheDocument();
     expect(screen.getByText('Pedidos ativos')).toBeInTheDocument();
 
-    // Testa alternância Barra Expandida <-> Rail Retraído (superfície unificada One Clay studio-rail)
-    const expandedSidebar = screen.getByLabelText('Barra lateral expandida');
-    expect(expandedSidebar.getAttribute('data-sidebar-state')).toBe('expanded');
-    expect(expandedSidebar.className).toContain('studio-rail');
-    expect(within(expandedSidebar).getByText('Fluxo de trabalhos')).toBeInTheDocument();
-    expect(within(expandedSidebar).queryByText('Ao vivo')).not.toBeInTheDocument();
-    expect(within(expandedSidebar).queryByText('Em produção')).not.toBeInTheDocument();
-    expect(within(expandedSidebar).queryByText('Orçamentos')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Retrair barra lateral' }));
-
-    const collapsedSidebar = screen.getByLabelText('Barra lateral retraída');
+    // Barra lateral fixa slim (One Clay, sem modo de expansão)
+    const collapsedSidebar = screen.getByLabelText('Barra lateral de navegação');
     expect(collapsedSidebar.getAttribute('data-sidebar-state')).toBe('collapsed');
     expect(collapsedSidebar.className).toContain('studio-rail');
+    expect(screen.queryByRole('button', { name: /retrair barra lateral|expandir barra lateral/i })).toBeNull();
     expect(within(collapsedSidebar).getByText('RONDOTANQUES ADESIVOS')).toBeInTheDocument();
     expect(within(collapsedSidebar).queryByText('24H')).not.toBeInTheDocument();
     expect(within(collapsedSidebar).queryByText('OPS CONSOLE')).not.toBeInTheDocument();
@@ -557,7 +549,6 @@ describe('ErpProvider store & UI integration', () => {
     // Navega para Ajustes -> Backup e carrega demonstração via confirmação criptográfica
     const collapsedNav = screen.getByRole('navigation', { name: 'Navegação principal' });
     fireEvent.click(within(collapsedNav).getByRole('button', { name: 'Ajustes' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Expandir barra lateral' }));
 
     fireEvent.click(screen.getByRole('button', { name: /Backup e dados/i }));
     fireEvent.click(screen.getByRole('button', { name: /Carregar demonstração/i }));
@@ -567,12 +558,10 @@ describe('ErpProvider store & UI integration', () => {
     fireEvent.click(within(secDialog).getByRole('button', { name: /Autorizar e executar/i }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
-    // Testa modos do gráfico datado na Visão Geral
+    // Testa gráfico único em curva adaptativa na Visão Geral
     const nav = screen.getByRole('navigation', { name: 'Navegação principal' });
     fireEvent.click(within(nav).getByRole('button', { name: 'Visão Geral' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Detalhamento por tipo de serviço' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Barras com datas e valores R$' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Matriz de valores por dia' }));
+    expect(screen.getByTestId('chart-spline')).toBeInTheDocument();
 
     // Testa bloqueio e desbloqueio pela senha de YURIKNARF
     fireEvent.click(screen.getByRole('button', { name: /YURIKNARF/i }));

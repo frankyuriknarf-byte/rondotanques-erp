@@ -25,8 +25,6 @@ import { GlassContainer, GlassView } from '../ui/ExpoGlass.js';
 import { SidebarNav, type SidebarNavItem } from './SidebarNav.js';
 import { ThemeSwitcher } from './ThemeSwitcher.js';
 
-const SIDEBAR_STORAGE_KEY = 'rondotanques_sidebar_expanded';
-
 export const NAV_ITEMS: readonly SidebarNavItem[] = [
   { id: 'overview', label: 'Visão Geral', group: 'workspace', icon: LayoutDashboard },
   { id: 'kanban', label: 'Fluxo', group: 'workspace', icon: Kanban },
@@ -58,17 +56,6 @@ export const AppShell: React.FC<AppShellProps> = ({
   const springTab = reduceMotion
     ? { duration: 0 }
     : { type: 'spring' as const, duration: 0.26, bounce: 0.14 };
-  const [sidebarExpanded, setSidebarExpanded] = useState<boolean>(() => {
-    try {
-      const isDesktopOrTest = typeof window === 'undefined' || window.innerWidth >= 1024;
-      if (!isDesktopOrTest) return false;
-      const saved = localStorage.getItem(SIDEBAR_STORAGE_KEY);
-      if (saved !== null) return saved === 'true';
-      return true;
-    } catch {
-      return true;
-    }
-  });
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -76,21 +63,6 @@ export const AppShell: React.FC<AppShellProps> = ({
   const handleSelectTab = (tab: string) => {
     onSelectTab(tab);
     setMobileMoreOpen(false);
-    if (typeof window !== 'undefined' && typeof window.innerWidth === 'number' && window.innerWidth < 1024) {
-      setSidebarExpanded(false);
-    }
-  };
-
-  const toggleSidebar = () => {
-    setSidebarExpanded((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem(SIDEBAR_STORAGE_KEY, String(next));
-      } catch {
-        // Ignora caso localStorage esteja indisponível
-      }
-      return next;
-    });
   };
 
   const allowedMods = PERFIS[user.perfil].mods;
@@ -157,14 +129,10 @@ export const AppShell: React.FC<AppShellProps> = ({
         data-testid="erp-adaptive-shell"
         className="flex min-h-[calc(100dvh-0.75rem)] w-full flex-col gap-0 rounded-[20px] sm:min-h-[calc(100dvh-1rem)] sm:rounded-[26px] md:h-[calc(100dvh-1rem)] md:flex-row md:overflow-hidden"
       >
-        {/* Barra lateral Mullion Neo-Industrial: Rail invertido + Sidebar colapsável */}
+        {/* Barra lateral fixa slim One Clay */}
         <SidebarNav
-          expanded={sidebarExpanded}
-          onToggleExpand={toggleSidebar}
           activeTab={activeTab}
           onSelectTab={handleSelectTab}
-          onOpenSearch={onOpenSearch}
-          onNewQuote={onNewQuote}
           visibleNav={visibleNav}
           counts={counts}
           companyName={db.config.empresa}

@@ -203,6 +203,10 @@ export const ErpWorkspace: React.FC = () => {
               setCalendarOpen(false);
               setSelectedOrderId(orderId);
             }}
+            onNavigateModule={(tab) => {
+              setCalendarOpen(false);
+              setActiveTab(tab);
+            }}
             onQuickAdd={() => {
               setCalendarOpen(false);
               setActiveTab('kanban');

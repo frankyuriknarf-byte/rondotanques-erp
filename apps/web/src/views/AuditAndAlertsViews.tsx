@@ -74,6 +74,23 @@ export const AuditView: React.FC = () => {
         </div>
       </div>
 
+      <div
+        data-testid="audit-integrity-banner"
+        className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-4 py-2.5 text-xs ${
+          chainCheck.ok
+            ? 'border-[var(--line-strong)] bg-[var(--surface-muted)] text-[var(--ink)]'
+            : 'border-[var(--red)]/45 bg-[var(--red-soft)] text-[var(--red-ink)]'
+        }`}
+      >
+        <span className="inline-flex items-center gap-2 font-medium">
+          <ShieldCheck className={`h-4 w-4 shrink-0 ${chainCheck.ok ? 'text-[var(--accent-text)]' : 'text-[var(--red)]'}`} />
+          {chainCheck.ok
+            ? `Cadeia encadeada íntegra e protegida contra exclusão (${chainCheck.count} evento(s) imutáveis).`
+            : `Alerta de integridade: adulteração detectada no evento #${(chainCheck.brokenAt ?? 0) + 1}.`}
+        </span>
+        <span className="mono text-[10.5px] font-semibold uppercase text-[var(--ink-3)]">Append-only · Antifraude</span>
+      </div>
+
       <div data-scroll-x="true" className="ios-scroll max-h-[65dvh] overflow-x-auto overflow-y-auto rounded-[22px] border border-[var(--line)] bg-[var(--surface)]">
         <table className="w-full border-collapse text-left text-xs">
           <thead className="sticky top-0 z-10">

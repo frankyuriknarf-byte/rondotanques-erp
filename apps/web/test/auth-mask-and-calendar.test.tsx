@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { cleanup, createEvent, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AuthLockStage3D } from '../src/components/auth/AuthLockStage3D.js';
 import {
   computeSecurityRingProgress,
@@ -66,20 +66,21 @@ describe('Login mascarado (AQORgvq), anel de segurança e Calendário tátil (AQ
     expect(screen.getAllByTestId('masked-slot-filled')).toHaveLength(8);
     expect(screen.getByTestId('masked-slot-overflow')).toHaveTextContent('+1');
 
-    // Ordem simétrica do meio para os lados (6 e 8 slots)
+    // Ordem simétrica do meio para os lados (sem toggle 6|8 — sempre 8 slots fixos aceitando 6 a 8 dígitos)
     expect(getCenterOutSlotOrder(6)).toEqual([2, 3, 1, 4, 0, 5]);
     expect(getCenterOutSlotOrder(8)).toEqual([3, 4, 2, 5, 1, 6, 0, 7]);
+    expect(screen.queryByTestId('slot-count-6')).toBeNull();
+    expect(screen.queryByTestId('slot-count-8')).toBeNull();
 
-    // Toggle manual 6 <-> 8 slots
+    // Preenchendo 2 e 6 dígitos dentro dos 8 slots fixos (do meio para as laterais)
     fireEvent.change(input, { target: { value: '12' } });
-    fireEvent.click(screen.getByTestId('slot-count-6'));
-    expect(screen.getByTestId('masked-password-field')).toHaveAttribute('data-slots', '6');
-    const filled6 = screen.getAllByTestId('masked-slot-filled').map((el) => el.getAttribute('data-slot-index'));
-    expect(filled6).toEqual(['2', '3']);
-    fireEvent.click(screen.getByTestId('slot-count-8'));
     expect(screen.getByTestId('masked-password-field')).toHaveAttribute('data-slots', '8');
-    const filled8 = screen.getAllByTestId('masked-slot-filled').map((el) => el.getAttribute('data-slot-index'));
-    expect(filled8).toEqual(['3', '4']);
+    const filled2 = screen.getAllByTestId('masked-slot-filled').map((el) => el.getAttribute('data-slot-index'));
+    expect(filled2).toEqual(['3', '4']);
+    fireEvent.change(input, { target: { value: '123456' } });
+    expect(screen.getByTestId('masked-password-field')).toHaveAttribute('data-slots', '8');
+    const filled6 = screen.getAllByTestId('masked-slot-filled').map((el) => el.getAttribute('data-slot-index'));
+    expect(filled6).toEqual(['1', '2', '3', '4', '5', '6']);
 
     // Bloqueia copy / cut / dragstart no campo de senha
     const copyEvent = createEvent.copy(input);
@@ -144,10 +145,11 @@ describe('Login mascarado (AQORgvq), anel de segurança e Calendário tátil (AQ
     expect(screen.getByTestId('masked-status-label')).toHaveTextContent('Negado');
   });
 
-  it('AdaptiveCalendar exibe pílula deslizante Semana/Mês e tile flutuante no dia selecionado', () => {
+  it('AdaptiveCalendar exibe Semana/Mês/Ano, setas por período e eventos clicáveis para módulo', () => {
     const db = createBlankDb();
     seedDemoDb(db);
-    render(<AdaptiveCalendar db={db} />);
+    const onNavigateModule = vi.fn();
+    render(<AdaptiveCalendar db={db} onNavigateModule={onNavigateModule} />);
 
     expect(screen.getByTestId('cal-mode-thumb')).toBeInTheDocument();
     expect(screen.getByTestId('cal-selected-tile')).toBeInTheDocument();
@@ -156,7 +158,16 @@ describe('Login mascarado (AQORgvq), anel de segurança e Calendário tátil (AQ
     expect(screen.getByRole('tab', { name: 'Mês' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByTestId('cal-grid')).toHaveAttribute('data-mode', 'month');
 
+    fireEvent.click(screen.getByRole('tab', { name: 'Ano' }));
+    expect(screen.getByTestId('cal-year-grid')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Próximo ano' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ano anterior' }));
+    fireEvent.click(screen.getByRole('button', { name: /Jan/i }));
+    expect(screen.getByTestId('cal-grid')).toHaveAttribute('data-mode', 'month');
+
     fireEvent.click(screen.getByRole('tab', { name: 'Semana' }));
     expect(screen.getByTestId('cal-grid')).toHaveAttribute('data-mode', 'week');
+    fireEvent.click(screen.getByRole('button', { name: 'Próxima semana' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Semana anterior' }));
   });
 });

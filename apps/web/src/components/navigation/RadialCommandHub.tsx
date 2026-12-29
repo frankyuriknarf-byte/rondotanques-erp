@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
   Bell,
@@ -83,6 +83,8 @@ export const RadialCommandHub: React.FC<RadialCommandHubProps> = ({
   const [open, setOpen] = useState(false);
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const [hoveredSubId, setHoveredSubId] = useState<string | null>(null);
+  const [selectingSubId, setSelectingSubId] = useState<string | null>(null);
+  const selectTimerRef = useRef<number | null>(null);
 
   const items = useMemo(
     () => buildRadialHubItems(db, allowedMods, alertCount),
@@ -98,21 +100,55 @@ export const RadialCommandHub: React.FC<RadialCommandHubProps> = ({
   );
   const activeArc = activeIdx !== null ? wedgeArcs[activeIdx] : undefined;
 
+  const clearSelectTimer = useCallback(() => {
+    if (selectTimerRef.current !== null) {
+      window.clearTimeout(selectTimerRef.current);
+      selectTimerRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => clearSelectTimer, [clearSelectTimer]);
+
   const closeHub = useCallback(() => {
+    clearSelectTimer();
     setOpen(false);
     setHoveredIdx(null);
     setHoveredSubId(null);
-  }, []);
+    setSelectingSubId(null);
+  }, [clearSelectTimer]);
+
+  const runAfterSelectionPulse = useCallback(
+    (subId: string | null, run: () => void) => {
+      const reduceMotion =
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (reduceMotion || !subId) {
+        closeHub();
+        run();
+        return;
+      }
+      clearSelectTimer();
+      setSelectingSubId(subId);
+      selectTimerRef.current = window.setTimeout(() => {
+        selectTimerRef.current = null;
+        closeHub();
+        run();
+      }, 210);
+    },
+    [clearSelectTimer, closeHub],
+  );
 
   const executeSubAction = useCallback(
     (sub: RadialSubAction) => {
-      closeHub();
-      if (sub.action === 'search') onOpenSearch();
-      else if (sub.action === 'new-quote') onNewQuote();
-      else if (sub.action === 'calendar') onOpenCalendar?.();
-      else if (sub.tab) onNavigate(sub.tab);
+      runAfterSelectionPulse(sub.id, () => {
+        if (sub.action === 'search') onOpenSearch();
+        else if (sub.action === 'new-quote') onNewQuote();
+        else if (sub.action === 'calendar') onOpenCalendar?.();
+        else if (sub.tab) onNavigate(sub.tab);
+      });
     },
-    [closeHub, onNavigate, onNewQuote, onOpenCalendar, onOpenSearch],
+    [onNavigate, onNewQuote, onOpenCalendar, onOpenSearch, runAfterSelectionPulse],
   );
 
   const executeModule = useCallback(
@@ -338,6 +374,7 @@ export const RadialCommandHub: React.FC<RadialCommandHubProps> = ({
                     const norm = ((angle % 360) + 360) % 360;
                     const subRot = norm > 95 && norm < 265 ? norm + 180 : norm;
                     const isSubActive = hoveredSubId === sub.id;
+                    const isSelecting = selectingSubId === sub.id;
 
                     return (
                       <button
@@ -345,6 +382,7 @@ export const RadialCommandHub: React.FC<RadialCommandHubProps> = ({
                         type="button"
                         data-testid={`radial-subaction-${sub.id}`}
                         data-sub-active={isSubActive ? 'true' : 'false'}
+                        data-selecting={isSelecting ? 'true' : 'false'}
                         onMouseEnter={() => setHoveredSubId(sub.id)}
                         onMouseLeave={() => setHoveredSubId(null)}
                         onFocus={() => setHoveredSubId(sub.id)}

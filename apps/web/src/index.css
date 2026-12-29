@@ -483,35 +483,28 @@ body {
       0 6px 18px -8px rgba(0, 0, 0, 0.55);
   }
 
-  /* Padrão hachurado diagonal do vídeo Mullion e da foto */
+  /* Superfícies limpas sem textura hachurada — movimento sutil colorido por tema */
+  @keyframes ambient-sheen-drift {
+    0% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+    100% { background-position: 0% 50%; }
+  }
+
   .diagonal-hatch {
-    background-image: repeating-linear-gradient(
-      -45deg,
-      rgba(17, 18, 20, 0.085) 0,
-      rgba(17, 18, 20, 0.085) 2px,
-      transparent 2px,
-      transparent 7px
-    );
+    background: linear-gradient(125deg, var(--surface-subtle) 0%, var(--surface-muted) 50%, var(--surface-subtle) 100%);
+    background-size: 200% 200%;
+    animation: ambient-sheen-drift 9s var(--ease-clay) infinite;
   }
 
   .diagonal-hatch-lime {
-    background-image: repeating-linear-gradient(
-      -45deg,
-      rgba(17, 24, 39, 0.14) 0,
-      rgba(17, 24, 39, 0.14) 2px,
-      rgba(17, 24, 39, 0.05) 2px,
-      rgba(17, 24, 39, 0.05) 7px
-    );
+    background: linear-gradient(125deg, var(--accent-soft) 0%, var(--surface) 48%, var(--accent-soft) 100%);
+    background-size: 220% 220%;
+    animation: ambient-sheen-drift 7.5s var(--ease-clay) infinite;
   }
 
   :root[data-theme='graphite'] .diagonal-hatch-lime {
-    background-image: repeating-linear-gradient(
-      -45deg,
-      rgba(255, 255, 255, 0.14) 0,
-      rgba(255, 255, 255, 0.14) 2px,
-      rgba(255, 255, 255, 0.04) 2px,
-      rgba(255, 255, 255, 0.04) 7px
-    );
+    background: linear-gradient(125deg, var(--accent-soft) 0%, var(--surface) 48%, var(--accent-soft) 100%);
+    background-size: 220% 220%;
   }
 
   /* Botões táteis (Emil: active scale 0.97 em 150ms ease-out; troca discreta de cor sem meio-tom cinza) */
@@ -682,13 +675,8 @@ body {
   }
 
   :root[data-theme='graphite'] .diagonal-hatch {
-    background-image: repeating-linear-gradient(
-      -45deg,
-      rgba(255, 255, 255, 0.1) 0,
-      rgba(255, 255, 255, 0.1) 2px,
-      transparent 2px,
-      transparent 7px
-    );
+    background: linear-gradient(125deg, var(--surface-subtle) 0%, var(--surface-muted) 50%, var(--surface-subtle) 100%);
+    background-size: 200% 200%;
   }
 
   /* =====================================================================

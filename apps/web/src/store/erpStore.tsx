@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ackAlert, computeAlerts, snoozeAlert } from '../domain/alerts.js';
+import { hasValidAppendOnlyAuditPrefix, isOrderApprovedForPayment } from '../domain/audit.js';
 import { calcItem } from '../domain/calc.js';
 import { addDaysIso, todayIso, uid } from '../domain/dates.js';
 import { findDuplicateNf } from '../domain/duplicateCheck.js';
@@ -269,8 +270,24 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   const mutate = useCallback(<T,>(fn: (draft: ErpDatabase) => T): T => {
+    const prevAudit = dbRef.current.audit;
     const next = cloneDb(dbRef.current);
     const result = fn(next);
+    if (!hasValidAppendOnlyAuditPrefix(prevAudit, next.audit)) {
+      const safe = cloneDb(dbRef.current);
+      appendAudit(
+        safe,
+        'AUDITORIA_PROTEGIDA',
+        'auditoria',
+        `LEN:${prevAudit.length}`,
+        'Tentativa bloqueada de apagar, reordenar ou adulterar registros de auditoria.',
+        'Sistema',
+      );
+      dbRef.current = safe;
+      setDb(safe);
+      scheduleCloudPush();
+      return { ok: false as const, error: 'Auditoria é inapagável e protegida contra adulteração.' } as T;
+    }
     if (typeof result === 'object' && result !== null && 'ok' in result && (result as { ok: unknown }).ok === false) {
       return result;
     }
@@ -947,12 +964,19 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       notify('Informe um valor financeiro maior que zero.', 'error');
       return;
     }
-    const res = mutate((draft) => {
+    const res = mutate((draft): { ok: true } | { ok: false; error: string; fraudRef?: string } => {
       if (entry.tipo === 'receber') {
+        if (!isOrderApprovedForPayment(draft, entry.ref)) {
+          return {
+            ok: false,
+            fraudRef: entry.ref ?? 'SEM-OS',
+            error: 'Recebimento bloqueado: selecione um orçamento aprovado ou OS estabelecida.',
+          };
+        }
         const validClient = Boolean(entry.clienteId && draft.clientes.some((c) => c.id === entry.clienteId));
         if (!validClient) {
           return {
-            ok: false as const,
+            ok: false,
             error: 'Selecione um cliente válido para registrar qualquer entrada financeira.',
           };
         }
@@ -999,6 +1023,19 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return { ok: true as const };
     });
     if (!res.ok) {
+      if (res.fraudRef) {
+        const refToLog = res.fraudRef;
+        mutate((draft) => {
+          appendAudit(
+            draft,
+            'FRAUDE_BLOQUEIO',
+            'financeiro',
+            refToLog,
+            `Tentativa bloqueada de gerar recebimento sem orçamento aprovado ou OS (${entry.descricao}).`,
+            user.nome,
+          );
+        });
+      }
       notify(res.error, 'error');
       return;
     }

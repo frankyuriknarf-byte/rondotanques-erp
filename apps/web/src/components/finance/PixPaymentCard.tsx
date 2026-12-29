@@ -21,6 +21,7 @@ export interface PixChargeDescriptor {
   serviceLabel?: string;
   presets?: PixAmountOption[];
   allowCustomAmount?: boolean;
+  requireApprovedOrder?: boolean;
   onConfirmPaidPix?: (selectedPreset?: PixAmountOption, proofRef?: string) => unknown;
 }
 
@@ -31,6 +32,7 @@ interface PixPaymentCardProps {
   serviceLabel?: string;
   presets?: PixAmountOption[];
   allowCustomAmount?: boolean;
+  requireApprovedOrder?: boolean;
   compact?: boolean;
   onConfirmPaidPix?: (selectedPreset?: PixAmountOption, proofRef?: string) => unknown;
 }
@@ -41,7 +43,8 @@ export const PixPaymentCard: React.FC<PixPaymentCardProps> = ({
   description = '',
   serviceLabel,
   presets,
-  allowCustomAmount = true,
+  allowCustomAmount = false,
+  requireApprovedOrder = true,
   compact = false,
   onConfirmPaidPix,
 }) => {
@@ -136,7 +139,14 @@ export const PixPaymentCard: React.FC<PixPaymentCardProps> = ({
     >
       {/* QR Code vetorial com zona de silêncio branca */}
       <div className="flex flex-col items-center justify-center rounded-2xl border border-[var(--line)] bg-white p-3 shadow-xs">
-        {payload.ok && qrVector ? (
+        {requireApprovedOrder && effectiveCents <= 0 ? (
+          <div
+            data-testid="pix-blocked-unapproved"
+            className="flex h-36 w-36 flex-col items-center justify-center rounded-xl border border-dashed border-[var(--line-strong)] bg-[var(--surface-muted)] p-3 text-center text-[11px] font-medium text-[var(--ink-2)]"
+          >
+            Selecione uma OS ou orçamento aprovado para gerar o QR Code.
+          </div>
+        ) : payload.ok && qrVector ? (
           <>
             <svg
               viewBox={`0 0 ${qrVector.totalView} ${qrVector.totalView}`}
@@ -150,7 +160,7 @@ export const PixPaymentCard: React.FC<PixPaymentCardProps> = ({
               <path d={qrVector.pathData} fill="#111214" />
             </svg>
             <div className="num mt-2 text-center text-sm font-bold text-[var(--ink)]">
-              {effectiveCents > 0 ? formatBrl(effectiveCents) : 'Valor livre no app'}
+              {formatBrl(effectiveCents)}
             </div>
             <div className="mono mt-0.5 text-xs text-[var(--ink-3)]">Cód. Transação: {payload.txid}</div>
           </>
@@ -248,7 +258,11 @@ export const PixPaymentCard: React.FC<PixPaymentCardProps> = ({
           <span className="mb-1 block text-xs font-medium text-[var(--ink-2)]">
             Pix Copia e Cola (Padrão Banco Central)
           </span>
-          {payload.ok ? (
+          {requireApprovedOrder && effectiveCents <= 0 ? (
+            <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-[11px] text-[var(--ink-2)]">
+              Cobrança Pix bloqueada sem vínculo: vincule a um <b>orçamento aprovado</b> ou <b>OS estabelecida</b>.
+            </div>
+          ) : payload.ok ? (
             <div className="flex items-center gap-1.5">
               <input
                 readOnly
@@ -345,6 +359,7 @@ export const PixQrModal: React.FC<PixQrModalProps> = ({ charge, onClose }) => (
         {...(charge.serviceLabel ? { serviceLabel: charge.serviceLabel } : {})}
         {...(charge.presets ? { presets: charge.presets } : {})}
         {...(charge.allowCustomAmount !== undefined ? { allowCustomAmount: charge.allowCustomAmount } : {})}
+        {...(charge.requireApprovedOrder !== undefined ? { requireApprovedOrder: charge.requireApprovedOrder } : {})}
         {...(charge.onConfirmPaidPix
           ? {
               onConfirmPaidPix: (selectedPreset, proofRef) => {

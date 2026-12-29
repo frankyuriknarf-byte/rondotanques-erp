@@ -47,8 +47,6 @@ interface MaskedPasswordFieldProps {
   hasError?: boolean;
   verified?: boolean;
   required?: boolean;
-  maxSlots?: 6 | 8;
-  allowLengthToggle?: boolean;
   autoFocus?: boolean;
   inputRef?: React.RefObject<HTMLInputElement | null>;
 }
@@ -71,16 +69,13 @@ export const MaskedPasswordField: React.FC<MaskedPasswordFieldProps> = ({
   hasError = false,
   verified = false,
   required = true,
-  maxSlots = 8,
-  allowLengthToggle = true,
   autoFocus = false,
   inputRef,
 }) => {
   const [focused, setFocused] = useState(false);
-  const [preferredSlots, setPreferredSlots] = useState<6 | 8>(maxSlots);
 
-  // Sempre 8 slots por padrão; permite reduzir para 6 se o usuário preferir
-  const effectiveSlots: 6 | 8 = value.length > 6 ? 8 : preferredSlots;
+  // Sempre 8 posições fixas sem seletor manual: aceita 6, 7 ou 8 caracteres com preenchimento do meio para os lados
+  const effectiveSlots = 8;
   const order = getCenterOutSlotOrder(effectiveSlots);
   const filledCount = Math.min(value.length, effectiveSlots);
   const overflowCount = Math.max(0, value.length - effectiveSlots);
@@ -95,33 +90,7 @@ export const MaskedPasswordField: React.FC<MaskedPasswordFieldProps> = ({
           {label}
         </label>
         <div className="flex items-center gap-2">
-          {allowLengthToggle ? (
-            <div
-              role="group"
-              aria-label="Quantidade de caracteres visíveis"
-              className="inline-flex rounded-full border border-[var(--line)] bg-[var(--surface-recessed)] p-0.5 text-[9.5px] font-bold"
-            >
-              {([6, 8] as const).map((len) => {
-                const active = effectiveSlots === len;
-                return (
-                  <button
-                    key={len}
-                    type="button"
-                    data-testid={`slot-count-${String(len)}`}
-                    aria-pressed={active}
-                    onClick={() => setPreferredSlots(len)}
-                    className={`rounded-full px-2 py-0.5 transition-colors ${
-                      active
-                        ? 'bg-[var(--ink)] text-[var(--accent-ink)]'
-                        : 'text-[var(--ink-3)] hover:text-[var(--ink)]'
-                    }`}
-                  >
-                    {len}
-                  </button>
-                );
-              })}
-            </div>
-          ) : null}
+          <span className="text-[10px] font-medium text-[var(--ink-3)]">6 a 8 dígitos</span>
 
           <span
             data-testid="masked-status-label"
@@ -161,10 +130,10 @@ export const MaskedPasswordField: React.FC<MaskedPasswordFieldProps> = ({
         data-slots={effectiveSlots}
         data-fill-origin="center"
       >
-        {/* Slots visuais rebaixados — preenchem simetricamente do meio para os lados */}
+        {/* Slots visuais rebaixados — sempre 8 posições, preenchendo do meio para os lados */}
         <div
           aria-hidden="true"
-          className={`grid gap-1 sm:gap-1.5 ${effectiveSlots === 8 ? 'grid-cols-8' : 'grid-cols-6'}`}
+          className="grid grid-cols-8 gap-1 sm:gap-1.5"
         >
           {Array.from({ length: effectiveSlots }).map((_, idx) => {
             const fillStep = order.indexOf(idx);

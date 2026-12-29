@@ -1,9 +1,8 @@
-import React, { useState } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { AuthLockStage3D } from '../src/components/auth/AuthLockStage3D.js';
 import { ClayRadialGauge } from '../src/components/charts/ClayRadialGauge.js';
-import { OverviewChart, type ChartMode } from '../src/components/charts/OverviewChart.js';
+import { OverviewChart } from '../src/components/charts/OverviewChart.js';
 import { ThemeSwitcher } from '../src/components/layout/ThemeSwitcher.js';
 import { AdaptiveCalendar } from '../src/components/ui/AdaptiveCalendar.js';
 import { createBlankDb, seedDemoDb } from '../src/domain/seed.js';
@@ -128,29 +127,16 @@ describe('Sistema Visual Dinâmico (Frost Laranja / Graphite Verde Limão), Auth
     expect(pickedIso).toBe('');
   });
 
-  it('OverviewChart alterna entre halftone (dots), ridgelines (breakdown) e skyline (bars) com rockers LED', () => {
+  it('OverviewChart mantém apenas curva contínua adaptativa (sem botões de outros gráficos)', () => {
     const db = createBlankDb();
     seedDemoDb(db);
 
-    const Harness: React.FC = () => {
-      const [mode, setMode] = useState<ChartMode>('dots');
-      return <OverviewChart db={db} period="7d" mode={mode} onModeChange={setMode} />;
-    };
-
-    render(<Harness />);
-    expect(screen.getByTestId('overview-chart-canvas')).toHaveAttribute('data-chart-mode', 'dots');
-
-    fireEvent.click(screen.getByTestId('chart-mode-spline'));
+    render(<OverviewChart db={db} period="7d" />);
     expect(screen.getByTestId('overview-chart-canvas')).toHaveAttribute('data-chart-mode', 'spline');
     expect(screen.getByTestId('chart-spline')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByTestId('chart-mode-breakdown'));
-    expect(screen.getByTestId('overview-chart-canvas')).toHaveAttribute('data-chart-mode', 'breakdown');
-    expect(screen.getByTestId('chart-ridgelines')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByTestId('chart-mode-bars'));
-    expect(screen.getByTestId('overview-chart-canvas')).toHaveAttribute('data-chart-mode', 'bars');
-    expect(screen.getByTestId('chart-skyline')).toBeInTheDocument();
+    expect(screen.queryByTestId('chart-mode-dots')).toBeNull();
+    expect(screen.queryByTestId('chart-mode-breakdown')).toBeNull();
+    expect(screen.queryByTestId('chart-mode-bars')).toBeNull();
   });
 
   it('ClayRadialGauge renderiza porcentagem segura e rótulo central', () => {
