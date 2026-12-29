@@ -176,49 +176,49 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
       <aside
         data-sidebar-state="collapsed"
         aria-label="Barra lateral retraída"
-        style={{ backgroundColor: 'var(--rail-bg)' }}
-        className="sidebar-shell relative z-30 flex shrink-0 flex-row items-center justify-between gap-2 rounded-t-[20px] border-b border-[var(--rail-border)] bg-[#111214] px-3 py-2 text-[var(--rail-ink)] sm:rounded-t-[24px] sm:py-2.5 md:w-[68px] md:flex-col md:rounded-t-none md:rounded-l-[24px] md:border-r md:border-b-0 md:px-2 md:py-4"
+        className="sidebar-shell studio-rail relative z-30 flex shrink-0 flex-row items-center justify-between gap-2 rounded-[20px] px-3 py-2 text-[var(--ink)] sm:rounded-[24px] sm:py-2.5 md:my-2.5 md:ml-2.5 md:w-[68px] md:flex-col md:rounded-[26px] md:px-2 md:py-4"
       >
         <div className="flex min-w-0 flex-1 flex-row items-center gap-2 md:w-full md:flex-none md:flex-col">
-          {/* Botão expandir + logo */}
+          {/* Botão logo preto sólido (Workspace Studio) + expandir */}
           <div className="flex shrink-0 items-center gap-2 md:w-full md:flex-col md:gap-2">
-            <GlassView
-              glassEffectStyle="dark"
-              onClick={onToggleExpand}
-              aria-label="Expandir barra lateral"
-              aria-expanded={false}
-              title="Expandir barra lateral"
-              className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-white"
-            >
-              <PanelLeftOpen className="h-4 w-4 text-[var(--lime)]" />
-            </GlassView>
-
             <button
               type="button"
               onClick={() => onSelectTab('overview')}
               aria-label={`${companyName} · Visão Geral`}
               title={`${companyName} · Visão Geral`}
-              className="pressable flex min-w-0 items-center gap-2 rounded-xl text-left md:grid md:h-8 md:w-8 md:place-items-center md:border md:border-white/10 md:bg-white/5"
+              className="pressable grid h-10 w-10 shrink-0 place-items-center rounded-[14px] bg-[var(--ink)] text-[var(--bg-canvas)] shadow-[0_8px_18px_-6px_rgba(0,0,0,0.4)]"
             >
               <svg className="h-4 w-4 shrink-0" viewBox={ORBITAL_EMBLEM_VIEWBOX} aria-hidden="true">
                 {ORBITAL_EMBLEM_PATH_DS.map((d, idx) => (
-                  <path key={idx} d={d} fill="#FFFFFF" />
+                  <path key={idx} d={d} fill="currentColor" />
                 ))}
               </svg>
-              <span className="truncate text-xs font-bold tracking-tight text-white md:hidden">
-                {companyName}
-              </span>
+            </button>
+
+            <span className="truncate text-xs font-bold tracking-tight text-[var(--ink)] md:hidden">
+              {companyName}
+            </span>
+
+            <button
+              type="button"
+              onClick={onToggleExpand}
+              aria-label="Expandir barra lateral"
+              aria-expanded={false}
+              title="Expandir barra lateral"
+              className="tactile-circle-btn hidden h-8 w-8 shrink-0 place-items-center rounded-full md:grid"
+            >
+              <PanelLeftOpen className="h-3.5 w-3.5" />
             </button>
           </div>
 
-          <div className="hidden h-px w-8 bg-white/12 md:block" />
+          <div className="hidden h-px w-8 bg-[var(--line)] md:block" />
 
-          {/* Navegação principal em barra preta (iPad 810px+ e Desktop: rail vertical; iPhone usa dock inferior) */}
+          {/* Navegação principal em rail flutuante esculpido (Vídeo 4 Workspace Studio) */}
           <nav
             aria-label="Navegação principal"
             onMouseEnter={handleRailEnter}
             onMouseLeave={handleRailLeave}
-            className="hidden md:flex md:w-full md:flex-col md:items-center md:gap-1"
+            className="hidden md:flex md:w-full md:flex-col md:items-center md:gap-1.5"
           >
             {visibleNav.map((item) => {
               const Icon = item.icon;
@@ -226,23 +226,15 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
               const showPipe = item.id === 'kanban' && counts.quotes > 0;
               return (
                 <div key={item.id} className="group/rail relative flex w-full items-center justify-center">
-                  {active ? (
-                    <motion.span
-                      layoutId="rail-nav-active-bar"
-                      transition={springNav}
-                      aria-hidden="true"
-                      className="hidden h-5 w-[3px] rounded-full bg-[var(--lime)] md:absolute md:left-0 md:block"
-                    />
-                  ) : null}
                   <button
                     type="button"
                     onClick={() => onSelectTab(item.id)}
                     aria-label={item.label}
                     aria-current={active ? 'page' : undefined}
-                    className={`pressable relative grid h-10 w-10 place-items-center rounded-xl transition-colors duration-150 ${
+                    className={`pressable relative grid h-10 w-10 place-items-center rounded-[14px] transition-colors duration-150 ${
                       active
-                        ? 'text-[var(--lime)]'
-                        : 'text-white/65 hover:bg-white/10 hover:text-white'
+                        ? 'text-[var(--bg-canvas)]'
+                        : 'text-[var(--ink-3)] hover:bg-[var(--surface-recessed)] hover:text-[var(--ink)]'
                     }`}
                   >
                     {active ? (
@@ -250,12 +242,12 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
                         layoutId="rail-nav-active-bg"
                         transition={springNav}
                         aria-hidden="true"
-                        className="expo-glass-dark absolute inset-0 rounded-xl"
+                        className="absolute inset-0 rounded-[14px] bg-[var(--ink)] shadow-[0_8px_18px_-6px_rgba(0,0,0,0.42)]"
                       />
                     ) : null}
                     <Icon className="relative z-10 h-4 w-4" />
                     {showPipe ? (
-                      <span className="num absolute -top-1 -right-1 z-20 grid h-4 min-w-4 place-items-center rounded-full bg-[var(--lime)] px-1 text-[9px] font-bold text-[var(--lime-ink)]">
+                      <span className="num absolute -top-1 -right-1 z-20 grid h-4 min-w-4 place-items-center rounded-full bg-[var(--red)] px-1 text-[9px] font-bold text-white">
                         {counts.quotes}
                       </span>
                     ) : null}
@@ -264,7 +256,7 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
                   <span
                     aria-hidden="true"
                     data-instant={railWarm ? 'true' : 'false'}
-                    className="rail-tooltip pointer-events-none absolute left-full z-40 ml-2.5 hidden rounded-xl border border-white/15 bg-[#16181C] px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap text-white shadow-lg lg:block"
+                    className="rail-tooltip pointer-events-none absolute left-full z-40 ml-2.5 hidden rounded-xl border border-[var(--line-strong)] bg-[var(--ink)] px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap text-[var(--bg-canvas)] shadow-lg lg:block"
                   >
                     {item.label}
                   </span>
@@ -273,33 +265,33 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
             })}
           </nav>
 
-          {/* Marca vertical monocromática na barra preta */}
+          {/* Marca vertical monocromática */}
           <div className="my-2 hidden flex-col items-center lg:flex">
             <button
               type="button"
               onClick={() => onSelectTab('overview')}
               aria-label={`${companyName} · Visão Geral`}
               title={`${companyName} · Visão Geral`}
-              className="rail-brand-vertical cursor-pointer [writing-mode:vertical-rl] rotate-180 text-[8px] font-semibold tracking-[0.2em] uppercase"
+              className="cursor-pointer [writing-mode:vertical-rl] rotate-180 text-[8px] font-semibold tracking-[0.2em] text-[var(--ink-3)] uppercase hover:text-[var(--ink)]"
             >
               {companyName.toUpperCase()}
             </button>
           </div>
         </div>
 
-        {/* Rodapé da barra preta: apenas o menu do usuário */}
+        {/* Rodapé do rail flutuante: círculo rebaixado com iniciais do usuário */}
         <div className="flex shrink-0 flex-row items-center gap-1.5 md:w-full md:flex-col">
           <div className="relative" ref={menuRef}>
-            <GlassView
-              glassEffectStyle="dark"
+            <button
+              type="button"
               onClick={() => setUserMenuOpen((v) => !v)}
               aria-label={user.nome}
               aria-expanded={userMenuOpen}
               title={`${user.nome} · ${PERFIS[user.perfil].nome}`}
-              className="grid h-9 w-9 place-items-center rounded-full text-xs font-bold text-[var(--lime)]"
+              className="tactile-circle-btn grid h-9 w-9 place-items-center rounded-full text-[11px] font-bold tracking-tight"
             >
               {initials(user.nome)}
-            </GlassView>
+            </button>
             {userPopover}
           </div>
         </div>

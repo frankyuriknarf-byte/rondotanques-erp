@@ -241,8 +241,102 @@
   .liquid-glass-legend,
   .cal-well,
   .search-pill-well,
-  .tactile-fill-bar {
+  .tactile-fill-bar,
+  .studio-rail,
+  .studio-panel,
+  .studio-pill-row {
     background: var(--surface);
     border-color: var(--ink);
   }
+}
+
+/* =====================================================================
+   WORKSPACE STUDIO (SaveInta...AQPc1L9 — Frost Branco Cromático / Graphite)
+   Superfícies esculpidas com realce especular superior e borda fina AA.
+   ===================================================================== */
+.studio-canvas {
+  background: linear-gradient(155deg, #eceeef 0%, #e5e7ea 100%);
+}
+
+:root[data-theme='graphite'] .studio-canvas {
+  background: linear-gradient(155deg, #101216 0%, #0b0d10 100%);
+}
+
+.studio-rail {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(240, 242, 245, 0.92));
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    0 14px 32px -18px rgba(17, 24, 39, 0.24),
+    0 0 0 1px rgba(17, 24, 39, 0.06);
+}
+
+:root[data-theme='graphite'] .studio-rail {
+  background: linear-gradient(180deg, #1f2329, #16191e);
+  border-color: rgba(255, 255, 255, 0.1);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    0 18px 36px -18px rgba(0, 0, 0, 0.72);
+}
+
+.studio-panel {
+  background: linear-gradient(180deg, rgba(252, 252, 253, 0.96), rgba(243, 244, 246, 0.95));
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 1),
+    0 18px 38px -22px rgba(17, 24, 39, 0.22),
+    0 0 0 1px rgba(17, 24, 39, 0.07);
+}
+
+:root[data-theme='graphite'] .studio-panel {
+  background: linear-gradient(180deg, #1f2329, #181b20);
+  border-color: rgba(255, 255, 255, 0.09);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 20px 42px -20px rgba(0, 0, 0, 0.72);
+}
+
+.studio-pill-row {
+  background: linear-gradient(180deg, #ffffff, #f2f4f7);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    0 6px 14px -8px rgba(17, 24, 39, 0.18),
+    0 0 0 1px rgba(17, 24, 39, 0.06);
+  transition: transform 140ms var(--ease-out), box-shadow 150ms var(--ease-out);
+}
+
+:root[data-theme='graphite'] .studio-pill-row {
+  background: linear-gradient(180deg, #272c34, #1e2228);
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 8px 18px -10px rgba(0, 0, 0, 0.65);
+}
+
+.studio-pill-row:active {
+  transform: scale(0.99);
+}
+
+.studio-progress-track {
+  background: rgba(17, 24, 39, 0.1);
+  box-shadow: inset 0 1px 2px rgba(17, 24, 39, 0.14);
+}
+
+:root[data-theme='graphite'] .studio-progress-track {
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.55);
+}
+
+.studio-progress-bar {
+  background: var(--ink);
+  transition: transform 280ms var(--ease-out);
+  transform-origin: left center;
+}
+
+.studio-display-num {
+  font-weight: 700;
+  letter-spacing: -0.045em;
+  line-height: 0.98;
+  font-variant-numeric: tabular-nums lining-nums;
 }

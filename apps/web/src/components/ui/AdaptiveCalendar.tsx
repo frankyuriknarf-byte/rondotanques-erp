@@ -155,7 +155,7 @@ export const AdaptiveCalendar: React.FC<AdaptiveCalendarProps> = ({
     <section
       data-testid="adaptive-calendar"
       aria-label="Calendário de prazos e entregas"
-      className="rounded-[22px] border border-[var(--line-strong)] bg-[var(--surface)] p-4 shadow-[0_8px_24px_-16px_rgba(17,24,39,0.18)]"
+      className="studio-panel rounded-[26px] p-4"
     >
       {/* Topo: Toggle Semana <-> Mês e navegação de mês */}
       <div className="flex items-center justify-between gap-2">
@@ -214,7 +214,7 @@ export const AdaptiveCalendar: React.FC<AdaptiveCalendarProps> = ({
 
       {/* Leitura editorial da data selecionada (Video 2 & 4) */}
       <div className="mt-3 flex items-end justify-between gap-2 px-1">
-        <div className="num text-[44px] leading-none font-light tracking-[-0.04em] text-[var(--ink)]">
+        <div className="studio-display-num text-[44px] text-[var(--ink)]">
           {String(selectedDateObj.getDate()).padStart(2, '0')}
         </div>
         <div className="text-right">

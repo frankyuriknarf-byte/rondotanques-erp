@@ -452,8 +452,8 @@ export const KanbanView: React.FC<KanbanViewProps> = ({ onNewQuote, onOpenOrder 
                   }
                 }
               }}
-              className={`flex min-h-[380px] flex-col rounded-[22px] border bg-[var(--surface)] p-4 transition-colors md:max-h-[calc(100dvh-270px)] ${
-                isDropHot ? 'border-[var(--lime-strong)] ring-2 ring-[var(--lime-soft)]' : 'border-[var(--line)]'
+              className={`studio-panel flex min-h-[380px] flex-col rounded-[26px] p-4 transition-colors md:max-h-[calc(100dvh-270px)] ${
+                isDropHot ? 'ring-2 ring-[var(--ink)]' : ''
               }`}
             >
               <div className="mb-3 shrink-0 border-b border-[var(--line)] pb-3">

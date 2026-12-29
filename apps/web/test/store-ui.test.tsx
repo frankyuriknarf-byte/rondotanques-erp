@@ -549,7 +549,7 @@ describe('ErpProvider store & UI integration', () => {
 
     const collapsedSidebar = screen.getByLabelText('Barra lateral retraída');
     expect(collapsedSidebar.getAttribute('data-sidebar-state')).toBe('collapsed');
-    expect(collapsedSidebar.className).toContain('bg-[#111214]');
+    expect(collapsedSidebar.className).toContain('studio-rail');
     expect(within(collapsedSidebar).getByText('RONDOTANQUES ADESIVOS')).toBeInTheDocument();
     expect(within(collapsedSidebar).queryByText('24H')).not.toBeInTheDocument();
     expect(within(collapsedSidebar).queryByText('OPS CONSOLE')).not.toBeInTheDocument();

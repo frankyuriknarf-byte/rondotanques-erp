@@ -313,7 +313,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
       {/* Hero Bento Card: Pedidos & Fluxo (idêntico ao Runs today do vídeo Mullion) */}
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_310px]">
-      <section className="min-w-0 rounded-[22px] border border-[var(--line)] bg-[var(--surface)] p-5 shadow-[0_1px_2px_rgba(17,18,20,0.04)]">
+      <section className="studio-panel min-w-0 rounded-[26px] p-5">
         <div className="grid gap-6 lg:grid-cols-[270px_minmax(0,1fr)]">
           {/* Coluna de KPIs e StatBlock delta */}
           <div className="flex min-w-0 flex-col justify-between border-b border-[var(--line)] pb-4 lg:border-r lg:border-b-0 lg:pr-6 lg:pb-0">
@@ -327,7 +327,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               </div>
 
               <div className="mt-2">
-                <div className="num text-[44px] leading-none font-light tracking-[-0.03em] text-[var(--ink)]">
+                <div className="studio-display-num text-[44px] text-[var(--ink)]">
                   {metrics.approvedOrders.length}
                 </div>
                 <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -485,7 +485,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       <section
         data-testid="needs-you-strip"
         aria-label="Precisa de você"
-        className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-2.5 shadow-[0_1px_2px_rgba(17,18,20,0.04)]"
+        className="studio-panel rounded-[22px] px-4 py-2.5"
       >
         <div className="flex flex-wrap items-center gap-2.5">
           <div className="flex shrink-0 items-center gap-2 pr-1">
@@ -570,7 +570,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       {/* Lista de Pedidos Ativos em largura integral */}
       <div className="grid gap-4">
         {/* Workflows / Pedidos Ativos com Sparkbars */}
-        <section className="rounded-[22px] border border-[var(--line)] bg-[var(--surface)] p-5 shadow-[0_1px_2px_rgba(17,18,20,0.04)]">
+        <section className="studio-panel rounded-[26px] p-5">
           <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
             <div className="flex flex-wrap items-center gap-2 sm:gap-3">
               <h2 className="text-[15px] font-semibold text-[var(--ink)]">Pedidos ativos</h2>
@@ -613,7 +613,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             </div>
           ) : null}
 
-          <div className="divide-y divide-[var(--line)]">
+          <div className="space-y-2">
             {listItems.length === 0 ? (
               <div className="py-10 text-center text-xs text-[var(--ink-3)]">Nenhum pedido nesta lista.</div>
             ) : (
@@ -635,10 +635,10 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     key={p.id}
                     type="button"
                     onClick={() => onOpenOrder(p.id)}
-                    className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-3 text-left transition-colors hover:bg-[var(--surface-muted)]/70 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:gap-4"
+                    className="studio-pill-row grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-2xl px-3 py-2.5 text-left sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:gap-4 sm:rounded-full"
                   >
                     <div className="flex min-w-0 items-center gap-2.5">
-                      <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[var(--surface-subtle)] text-[var(--ink-2)]">
+                      <span className="tactile-circle-btn grid h-7 w-7 shrink-0 place-items-center rounded-full text-[var(--ink-2)]">
                         <Layers className="h-3.5 w-3.5" />
                       </span>
                       <div className="min-w-0">
@@ -693,6 +693,28 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 );
               })
             )}
+          </div>
+
+          {/* Barra de progresso semanal (Workspace Studio) */}
+          <div className="mt-4 border-t border-[var(--line)] pt-3">
+            <div className="mb-1.5 flex items-center justify-between text-[11px] font-medium text-[var(--ink-3)]">
+              <span>Progresso operacional</span>
+              <span className="num font-semibold text-[var(--ink)]">
+                {metrics.approvedOrders.length - metrics.activeOrders.length} / {Math.max(1, metrics.approvedOrders.length)}
+              </span>
+            </div>
+            <div className="studio-progress-track h-1.5 w-full overflow-hidden rounded-full">
+              <div
+                className="studio-progress-bar h-full w-full rounded-full"
+                style={{
+                  transform: `scaleX(${
+                    metrics.approvedOrders.length > 0
+                      ? Math.min(1, Math.max(0.04, (metrics.approvedOrders.length - metrics.activeOrders.length) / metrics.approvedOrders.length))
+                      : 0.04
+                  })`,
+                }}
+              />
+            </div>
           </div>
         </section>
       </div>

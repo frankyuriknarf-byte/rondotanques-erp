@@ -152,10 +152,10 @@ export const AppShell: React.FC<AppShellProps> = ({
     : 'Clique para sincronizar com a nuvem';
 
   return (
-    <div className="safe-area-shell min-h-[100dvh] w-full bg-[var(--bg-outer)] sm:p-2.5">
+    <div className="safe-area-shell studio-canvas min-h-[100dvh] w-full sm:p-2">
       <div
         data-testid="erp-adaptive-shell"
-        className="flex min-h-[calc(100dvh-0.75rem)] w-full flex-col rounded-[20px] border border-[var(--line)] bg-[var(--bg-canvas)] shadow-[0_24px_64px_-28px_rgba(17,24,39,0.22)] sm:min-h-[calc(100dvh-1.25rem)] sm:rounded-[24px] md:h-[calc(100dvh-1.25rem)] md:flex-row md:overflow-hidden"
+        className="flex min-h-[calc(100dvh-0.75rem)] w-full flex-col gap-0 rounded-[20px] sm:min-h-[calc(100dvh-1rem)] sm:rounded-[26px] md:h-[calc(100dvh-1rem)] md:flex-row md:overflow-hidden"
       >
         {/* Barra lateral Mullion Neo-Industrial: Rail invertido + Sidebar colapsável */}
         <SidebarNav
@@ -175,12 +175,12 @@ export const AppShell: React.FC<AppShellProps> = ({
           menuRef={menuRef}
         />
 
-        {/* Área principal com faixa superior compacta em Expo Glass */}
+        {/* Área principal Workspace Studio com cabeçalho limpo */}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] px-3.5 py-2.5 sm:px-6">
-            <div className="flex items-center gap-2 text-xs">
-              <span className="text-xs font-semibold tracking-[0.1em] text-[var(--ink-3)] uppercase">
-                {activeNavMeta?.label ?? (activeTab === 'alertas' ? 'Alertas' : 'Painel')}
+          <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 sm:px-5">
+            <div className="flex items-center gap-2.5 text-xs">
+              <span className="text-[15px] tracking-[-0.02em] text-[var(--ink-2)]">
+                Rondotanques <strong className="font-bold text-[var(--ink)]">{activeNavMeta?.label ?? (activeTab === 'alertas' ? 'Alertas' : 'Gestão')}</strong>
               </span>
               <button
                 type="button"
@@ -262,16 +262,16 @@ export const AppShell: React.FC<AppShellProps> = ({
                 ))}
               </div>
 
-              <GlassView
-                glassEffectStyle="dark"
+              <button
+                type="button"
                 onClick={onNewQuote}
                 aria-label="Novo orçamento"
-                className="inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-semibold whitespace-nowrap sm:px-3.5"
+                className="pressable inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--ink)] px-3.5 text-xs font-semibold whitespace-nowrap text-[var(--bg-canvas)] shadow-[0_8px_18px_-6px_rgba(0,0,0,0.38)] sm:px-4"
               >
-                <Plus className="h-3.5 w-3.5 shrink-0 text-[var(--lime)]" />
+                <Plus className="h-3.5 w-3.5 shrink-0" />
                 <span className="sm:hidden">Novo</span>
                 <span className="hidden sm:inline">Novo orçamento</span>
-              </GlassView>
+              </button>
             </div>
           </header>
 
