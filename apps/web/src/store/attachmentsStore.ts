@@ -60,11 +60,11 @@ export interface VaultDocumentRecord {
   user: string;
 }
 
-const VAULT_META_KEY = 'rondotanques_docs_vault_v1';
+const VAULT_STORAGE_NAME = 'rtq_docs_vault_v1';
 
 export function loadVaultDocuments(): VaultDocumentRecord[] {
   try {
-    const raw = localStorage.getItem(VAULT_META_KEY);
+    const raw = localStorage.getItem(VAULT_STORAGE_NAME);
     if (!raw) return [];
     const parsed = JSON.parse(raw) as unknown;
     return Array.isArray(parsed) ? (parsed as VaultDocumentRecord[]) : [];
@@ -75,7 +75,7 @@ export function loadVaultDocuments(): VaultDocumentRecord[] {
 
 export function saveVaultDocuments(docs: readonly VaultDocumentRecord[]): void {
   try {
-    localStorage.setItem(VAULT_META_KEY, JSON.stringify(docs));
+    localStorage.setItem(VAULT_STORAGE_NAME, JSON.stringify(docs));
   } catch {
     // Armazenamento de metadados indisponível
   }
