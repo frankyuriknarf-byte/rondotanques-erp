@@ -318,7 +318,10 @@ export const PresetServicesShelf: React.FC<PresetServicesShelfProps> = ({
             Nenhum serviço pré-estabelecido encontrado para &ldquo;{serviceSearch}&rdquo;.
           </div>
         ) : (
-          <div className="mt-3 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+          <div
+            data-testid="preset-services-scroll"
+            className="ios-scroll mt-3 grid max-h-[300px] gap-2.5 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-4"
+          >
             {presetServices.map((prod) => {
               const specs = getProductMaterialsSpec(prod);
               const specsCostCents = specs.reduce((acc, s) => {

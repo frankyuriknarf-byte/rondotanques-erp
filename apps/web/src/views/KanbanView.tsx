@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import {
   AlertTriangle,
+  Calculator,
   Calendar,
   Check,
   ChevronDown,
@@ -33,6 +34,8 @@ import { useContextMenu } from '../components/common/ContextMenu.js';
 import { VehiclePlatesBadge } from '../components/common/VehiclePlatesBadge.js';
 import { useApprovalAuthorizer } from '../components/orders/ApprovalAuthorizerModal.js';
 import { PresetServicesShelf, type PresetLaunchRequest } from '../components/kanban/PresetServicesShelf.js';
+import { Modal } from '../components/ui/Overlays.js';
+import { CalculadoraDinamicaPanel } from '../modules/calculadora-dinamica/ui/CalculadoraDinamicaPanel.js';
 
 const MANCHESTER_DOT_STYLES: Record<
   ManchesterColor,
@@ -117,6 +120,7 @@ export const KanbanView: React.FC<KanbanViewProps> = ({ onNewQuote, onOpenOrder 
   const [executedOpen, setExecutedOpen] = useState(true);
   const [dragCol, setDragCol] = useState<'orc' | 'exec' | 'ent' | null>(null);
   const [launchReq, setLaunchReq] = useState<PresetLaunchRequest | null>(null);
+  const [calcOpen, setCalcOpen] = useState(false);
   const [nfseOrderId, setNfseOrderId] = useState<string | null>(null);
   const nfseOrder = useMemo(
     () => (nfseOrderId ? db.pedidos.find((o) => o.id === nfseOrderId) ?? null : null),
@@ -247,13 +251,24 @@ export const KanbanView: React.FC<KanbanViewProps> = ({ onNewQuote, onOpenOrder 
             Orçamentos, execução e entrega
           </h1>
         </div>
-        <button
-          type="button"
-          onClick={onNewQuote}
-          className="pressable inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--ink)] px-4 text-xs font-semibold text-white"
-        >
-          <Plus className="h-3.5 w-3.5" /> Novo orçamento
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setCalcOpen(true)}
+            data-testid="open-calculadora-dinamica"
+            className="pressable inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-3.5 text-xs font-semibold text-[var(--ink)]"
+          >
+            <Calculator className="h-3.5 w-3.5" />
+            Calculadora Dinâmica
+          </button>
+          <button
+            type="button"
+            onClick={onNewQuote}
+            className="pressable inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--ink)] px-4 text-xs font-semibold text-white"
+          >
+            <Plus className="h-3.5 w-3.5" /> Novo orçamento
+          </button>
+        </div>
       </div>
 
       {/* Filtros horizontais com alerta visual de atrasos */}
@@ -759,7 +774,10 @@ export const KanbanView: React.FC<KanbanViewProps> = ({ onNewQuote, onOpenOrder 
         </button>
 
         {executedOpen && executedOrders.length > 0 ? (
-          <div className="mt-3 grid gap-2.5 @[560px]/main:grid-cols-2 @[960px]/main:grid-cols-4">
+          <div
+            data-testid="executed-orders-scroll"
+            className="ios-scroll mt-3 grid max-h-[340px] gap-2.5 overflow-y-auto pr-1 @[560px]/main:grid-cols-2 @[960px]/main:grid-cols-4"
+          >
             {executedOrders.map((p) => {
               const cli = db.clientes.find((c) => c.id === p.clienteId)?.nome ?? '—';
               const total = p.totalCents ?? calcOrderTotals(p, db).totalCents;
@@ -805,7 +823,10 @@ export const KanbanView: React.FC<KanbanViewProps> = ({ onNewQuote, onOpenOrder 
         </button>
 
         {laneOpen && parkedOrders.length > 0 ? (
-          <div className="mt-3 grid gap-2.5 @[560px]/main:grid-cols-2 @[960px]/main:grid-cols-4">
+          <div
+            data-testid="parked-orders-scroll"
+            className="ios-scroll mt-3 grid max-h-[280px] gap-2.5 overflow-y-auto pr-1 @[560px]/main:grid-cols-2 @[960px]/main:grid-cols-4"
+          >
             {parkedOrders.map((p) => {
               const cli = db.clientes.find((c) => c.id === p.clienteId)?.nome ?? '—';
               const total = p.totalCents ?? calcOrderTotals(p, db).totalCents;
@@ -866,6 +887,17 @@ export const KanbanView: React.FC<KanbanViewProps> = ({ onNewQuote, onOpenOrder 
         order={nfseOrder}
         onClose={() => setNfseOrderId(null)}
       />
+      <Modal
+        open={calcOpen}
+        onClose={() => setCalcOpen(false)}
+        size="wide"
+        title="Calculadora Dinâmica & Ficha Técnica"
+        subtitle="Módulo independente · Bobina/Chapa · Perda 15% · Modo Interno vs. Cliente"
+      >
+        <CalculadoraDinamicaPanel
+          onNotify={(msg, tone) => notify(msg, tone === 'success' ? 'ok' : tone)}
+        />
+      </Modal>
     </div>
   );
 };
