@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Contrast, Moon, Sun } from 'lucide-react';
 import { ACCENT_PRESETS, type AccentPreset, useTheme } from '../../store/useTheme.js';
 
-const PRESET_KEYS: readonly AccentPreset[] = ['obsidian', 'graphite', 'steel', 'silver'];
+const PRESET_KEYS: readonly AccentPreset[] = ['dynamic', 'obsidian', 'steel', 'silver'];
 
 export const ThemeSwitcher: React.FC = () => {
   const { prefs, toggleMode, setAccentPreset } = useTheme();
@@ -46,15 +46,15 @@ export const ThemeSwitcher: React.FC = () => {
         type="button"
         data-testid="accent-picker-toggle"
         onClick={() => setOpen((v) => !v)}
-        aria-label="Selecionar tom monocromático"
+        aria-label="Selecionar paleta dinâmica"
         aria-expanded={open}
-        title="Contraste monocromático"
+        title="Paleta dinâmica (Laranja no Claro / Limão no Preto)"
         className="pressable inline-flex h-8 min-w-[32px] items-center justify-center gap-1 rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-2 text-[11px] font-semibold text-[var(--ink-2)] hover:text-[var(--ink)]"
       >
         <span
           aria-hidden="true"
-          className="h-3 w-3 rounded-full border border-black/25 dark:border-white/25"
-          style={{ backgroundColor: 'var(--accent)' }}
+          className="h-3 w-3 rounded-full border border-black/20 dark:border-white/25"
+          style={{ backgroundImage: 'var(--accent-grad)' }}
         />
         <Contrast className="h-3 w-3" strokeWidth={1.65} />
       </button>
@@ -62,15 +62,15 @@ export const ThemeSwitcher: React.FC = () => {
       {open ? (
         <div
           data-testid="accent-picker-popover"
-          className="ui-glass-popover absolute top-full right-0 z-50 mt-2 w-[min(14rem,calc(100vw-1.5rem))] rounded-2xl border border-[var(--line-strong)] bg-[var(--surface)] p-3 shadow-xl [transform-origin:top_right]"
+          className="ui-glass-popover absolute top-full right-0 z-50 mt-2 w-[min(15.5rem,calc(100vw-1.5rem))] rounded-2xl border border-[var(--line-strong)] bg-[var(--surface)] p-3 shadow-xl [transform-origin:top_right]"
         >
           <div className="text-[11px] font-semibold tracking-[0.06em] text-[var(--ink-3)] uppercase">
-            Tom monocromático
+            Paleta dinâmica
           </div>
           <div className="mt-2 grid grid-cols-2 gap-1.5">
             {PRESET_KEYS.map((key) => {
               const p = ACCENT_PRESETS[key];
-              const swatchHex = isDark ? p.dark.hex : p.light.hex;
+              const swatchBg = isDark ? p.dark.gradient : p.light.gradient;
               const active = prefs.accentPreset === key;
               return (
                 <button
@@ -83,15 +83,15 @@ export const ThemeSwitcher: React.FC = () => {
                   }}
                   className={`pressable flex items-center gap-2 rounded-xl border px-2.5 py-2 text-left text-xs font-medium ${
                     active
-                      ? 'border-[var(--ink)] bg-[var(--accent-soft)] text-[var(--ink)]'
+                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--ink)]'
                       : 'border-[var(--line)] bg-[var(--surface-muted)] text-[var(--ink-2)] hover:text-[var(--ink)]'
                   }`}
                 >
                   <span
-                    className="h-3 w-3 shrink-0 rounded-full border border-black/25"
-                    style={{ backgroundColor: swatchHex }}
+                    className="h-3 w-3 shrink-0 rounded-full border border-black/20"
+                    style={{ backgroundImage: swatchBg }}
                   />
-                  <span>{p.label}</span>
+                  <span className="truncate">{p.label}</span>
                 </button>
               );
             })}

@@ -227,7 +227,7 @@
 }
 
 .auth-otp-slot[data-active='true'] {
-  border-color: var(--ink);
+  border-color: var(--accent);
   box-shadow:
     var(--auth-input-shadow),
     0 0 0 2.5px var(--accent-soft);
@@ -342,7 +342,9 @@
   .auth-otp-slot,
   .auth-caret-blink,
   .auth-keypad-btn,
-  .auth-theme-thumb {
+  .auth-theme-thumb,
+  .accent-dynamic-bar,
+  .studio-progress-bar {
     animation: none !important;
     transition-duration: 0ms !important;
   }
@@ -449,7 +451,10 @@
 }
 
 .studio-progress-bar {
-  background: var(--ink);
+  background: var(--accent-grad-animated);
+  background-size: 200% 100%;
+  animation: accent-shimmer-flow 3.8s linear infinite;
+  box-shadow: 0 0 12px -2px var(--accent-glow);
   transition: transform 280ms var(--ease-out);
   transform-origin: left center;
 }

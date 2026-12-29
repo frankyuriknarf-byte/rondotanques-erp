@@ -54,14 +54,19 @@
   --line: rgba(17, 24, 39, 0.11);
   --line-strong: rgba(17, 24, 39, 0.22);
 
-  /* Accent monocromático padrão (--accent dinâmico adaptado ao tema) */
-  --accent: #141619;
-  --accent-strong: #0c0d0f;
+  /* Accent dinâmico Frost (Claro): Laranja degradê e dinâmico (ref. AQNmJR_or) */
+  --accent: #ff6210;
+  --accent-strong: #e04800;
+  --accent-end: #ffb347;
   --accent-ink: #ffffff;
-  --accent-soft: rgba(20, 22, 25, 0.1);
-  --accent-ring: rgba(20, 22, 25, 0.34);
+  --accent-text: #c2410c;
+  --accent-soft: rgba(255, 98, 16, 0.13);
+  --accent-ring: rgba(255, 98, 16, 0.4);
+  --accent-glow: rgba(255, 98, 16, 0.34);
+  --accent-grad: linear-gradient(135deg, #ff4d00 0%, #ff7a18 52%, #ffb347 100%);
+  --accent-grad-animated: linear-gradient(90deg, #ff4d00 0%, #ff7a18 35%, #ffb347 55%, #ff4d00 100%);
 
-  /* Aliases compatíveis com todo o ERP (estritamente monocromáticos — zero verde) */
+  /* Aliases compatíveis com todo o ERP (sincronizados com --accent dinâmico) */
   --lime: var(--accent);
   --lime-strong: var(--accent-strong);
   --lime-ink: var(--accent-ink);
@@ -116,23 +121,28 @@
   --line: rgba(255, 255, 255, 0.11);
   --line-strong: rgba(255, 255, 255, 0.22);
 
-  /* Accent monocromático invertido no modo escuro */
-  --accent: #f3f4f6;
-  --accent-strong: #ffffff;
-  --accent-ink: #0d0f12;
-  --accent-soft: rgba(243, 244, 246, 0.16);
-  --accent-ring: rgba(243, 244, 246, 0.46);
+  /* Accent dinâmico Graphite (Preto): Verde limão degradê e dinâmico */
+  --accent: #b8f514;
+  --accent-strong: #8ee000;
+  --accent-end: #d9ff5b;
+  --accent-ink: #090b0e;
+  --accent-text: #c4f82a;
+  --accent-soft: rgba(184, 245, 20, 0.16);
+  --accent-ring: rgba(184, 245, 20, 0.46);
+  --accent-glow: rgba(184, 245, 20, 0.3);
+  --accent-grad: linear-gradient(135deg, #d9ff5b 0%, #a3f000 50%, #5fd100 100%);
+  --accent-grad-animated: linear-gradient(90deg, #5fd100 0%, #a3f000 35%, #d9ff5b 55%, #5fd100 100%);
 
-  /* Semântica adaptada para contraste Dark (zero verde) */
+  /* Semântica adaptada para contraste Dark */
   --red: #f87171;
   --red-ink: #fca5a5;
   --red-soft: rgba(239, 68, 68, 0.18);
   --amber: #9ca3af;
   --amber-ink: #e5e7eb;
   --amber-soft: rgba(156, 163, 175, 0.18);
-  --green: #e5e7eb;
-  --green-ink: #f9fafb;
-  --green-soft: rgba(255, 255, 255, 0.12);
+  --green: #b8f514;
+  --green-ink: #d9ff5b;
+  --green-soft: rgba(184, 245, 20, 0.15);
   --blue: #d1d5db;
   --blue-ink: #f3f4f6;
   --blue-soft: rgba(209, 213, 219, 0.14);
@@ -318,12 +328,44 @@ body {
   }
 
   .expo-glass-lime {
-    background: linear-gradient(180deg, var(--accent-strong), var(--accent));
-    border: 1px solid rgba(255, 255, 255, 0.24);
+    background: var(--accent-grad);
+    border: 1px solid rgba(255, 255, 255, 0.28);
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.28),
-      0 6px 18px -6px rgba(0, 0, 0, 0.34);
+      inset 0 1px 0 rgba(255, 255, 255, 0.36),
+      0 8px 20px -6px var(--accent-glow);
     color: var(--accent-ink);
+  }
+
+  /* Barra degradê dinâmica (Laranja no Claro / Verde limão no Preto) */
+  @keyframes accent-shimmer-flow {
+    0% { background-position: 0% 50%; }
+    100% { background-position: 200% 50%; }
+  }
+
+  .accent-dynamic-bar {
+    background: var(--accent-grad-animated);
+    background-size: 200% 100%;
+    animation: accent-shimmer-flow 3.8s linear infinite;
+    box-shadow: 0 2px 10px -2px var(--accent-glow);
+  }
+
+  /* LED circular de hardware (ref. AQNmJR_or) */
+  .cadillac-led {
+    width: 7px;
+    height: 7px;
+    border-radius: 9999px;
+    border: 1.5px solid var(--ink-3);
+    background: transparent;
+    flex-shrink: 0;
+    transition: background 180ms var(--ease-out), border-color 180ms ease, box-shadow 180ms ease;
+  }
+
+  [aria-pressed='true'] .cadillac-led,
+  [aria-selected='true'] .cadillac-led,
+  .cadillac-led[data-active='true'] {
+    border-color: transparent;
+    background: var(--accent-grad);
+    box-shadow: 0 0 8px 1px var(--accent-glow);
   }
 
   .expo-glass-container {

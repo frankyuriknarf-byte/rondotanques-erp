@@ -8,7 +8,6 @@ import {
 } from '../../domain/chartData.js';
 import { formatBrl } from '../../domain/money.js';
 import type { ErpDatabase } from '../../domain/types.js';
-import { GlassContainer, GlassView } from '../ui/ExpoGlass.js';
 
 export type ChartMode = 'dots' | 'breakdown' | 'bars';
 
@@ -72,39 +71,37 @@ export const OverviewChart: React.FC<OverviewChartProps> = ({
           <span className="text-[var(--ink-3)]">· {series.totalOrders} aprovado(s)</span>
         </div>
 
-        <GlassContainer
-          spacing="tight"
+        <div
           role="group"
           aria-label="Modo de visualização do gráfico"
+          className="inline-flex items-center gap-1.5"
         >
           {(
             [
-              ['dots', Grip, 'Matriz de valores por dia', 'Halftone · Matriz de valores por dia'],
-              ['breakdown', Waves, 'Detalhamento por tipo de serviço', 'Ridgelines · Detalhamento por tipo de serviço'],
-              ['bars', BarChart3, 'Barras com datas e valores R$', 'Skyline 3D · Barras com datas e valores R$'],
+              ['dots', Grip, 'Matriz', 'Matriz de valores por dia', 'Halftone · Matriz de valores por dia'],
+              ['breakdown', Waves, 'Fluxo', 'Detalhamento por tipo de serviço', 'Ridgelines · Detalhamento por tipo de serviço'],
+              ['bars', BarChart3, 'Barras', 'Barras com datas e valores R$', 'Skyline 3D · Barras com datas e valores R$'],
             ] as const
-          ).map(([id, Icon, ariaLabel, titleText]) => {
+          ).map(([id, Icon, shortLabel, ariaLabel, titleText]) => {
             const active = mode === id;
             return (
-              <GlassView
+              <button
                 key={id}
-                glassEffectStyle={active ? 'dark' : 'none'}
+                type="button"
                 onClick={() => onModeChange(id)}
                 title={titleText}
                 aria-label={ariaLabel}
                 aria-pressed={active}
                 data-testid={`chart-mode-${id}`}
-                className={`grid h-7 w-8 place-items-center rounded-full ${
-                  active
-                    ? 'shadow-sm'
-                    : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
-                }`}
+                className="cadillac-rocker inline-flex h-8 items-center gap-1.5 rounded-xl px-2.5 text-[11px] font-semibold"
               >
-                <Icon className="h-3.5 w-3.5" />
-              </GlassView>
+                <Icon className="h-3.5 w-3.5 shrink-0" />
+                <span className="hidden sm:inline">{shortLabel}</span>
+                <span className="cadillac-led" aria-hidden="true" />
+              </button>
             );
           })}
-        </GlassContainer>
+        </div>
       </div>
 
       {/* Área do gráfico polimórfico (halftone / ridgelines / skyline) */}
@@ -155,7 +152,7 @@ export const OverviewChart: React.FC<OverviewChartProps> = ({
                         style={{ transform: `scaleY(${revRatio})` }}
                         className={`block h-full w-full origin-bottom rounded-sm transition-transform duration-150 ease-[var(--ease-out)] motion-reduce:transition-none ${
                           isPeak
-                            ? 'bg-[var(--lime-strong)]'
+                            ? 'accent-dynamic-bar'
                             : bucket.revenueCents > 0
                               ? 'bg-[var(--ink)]'
                               : 'bg-[var(--ink)]/18'
@@ -213,7 +210,7 @@ export const OverviewChart: React.FC<OverviewChartProps> = ({
                       <div
                         className={`expo-glass-dark absolute -top-8 z-20 rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap ${pillAlign}`}
                       >
-                        {bucket.dateLabel} · <span className="num text-white">{formatBrl(bucket.revenueCents)}</span>
+                        {bucket.dateLabel} · <span className="num text-[var(--accent)]">{formatBrl(bucket.revenueCents)}</span>
                       </div>
                     </>
                   )}
@@ -343,7 +340,7 @@ export const OverviewChart: React.FC<OverviewChartProps> = ({
                         aria-hidden="true"
                         className="pointer-events-none absolute -top-[4px] right-[1px] left-[1px] h-[5px] skew-x-[-28deg] rounded-t-[3px]"
                         style={{
-                          backgroundColor: isPeak ? 'var(--accent)' : 'var(--surface-subtle)',
+                          background: isPeak ? 'var(--accent-grad)' : 'var(--surface-subtle)',
                           opacity: bucket.revenueCents > 0 ? 0.92 : 0.4,
                         }}
                       />

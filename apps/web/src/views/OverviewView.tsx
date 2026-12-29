@@ -321,13 +321,20 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               <div className="flex items-center justify-between">
                 <span className="text-[13px] font-medium text-[var(--ink-2)]">Pedidos no fluxo</span>
                 <span className="expo-glass-clear inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold text-[var(--ink-2)]">
-                  <Sparkles className="h-3.5 w-3.5 text-[var(--lime-strong)]" />
+                  <Sparkles className="h-3.5 w-3.5 text-[var(--accent-text)]" />
                   Tempo real
                 </span>
               </div>
 
               <div className="lunar-dot-display mt-2 rounded-2xl p-3.5">
-                <div className="studio-display-num text-[44px] text-[var(--ink)]">
+                <div className="flex items-center justify-between text-[9.5px] font-semibold tracking-[0.14em] text-[var(--ink-3)] uppercase">
+                  <span className="mono">TELEMETRIA · FLUXO</span>
+                  <span className="inline-flex items-center gap-1 text-[var(--accent-text)]">
+                    <span className="cadillac-led" data-active="true" aria-hidden="true" />
+                    LIVE
+                  </span>
+                </div>
+                <div className="studio-display-num mt-1 text-[44px] font-light tracking-[-0.04em] text-[var(--ink)]">
                   {metrics.approvedOrders.length}
                 </div>
                 <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -336,6 +343,39 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     {formatBrl(metrics.totalRevenueCents)}
                   </span>
                   <span className="text-xs text-[var(--ink-3)]">receita aprovada</span>
+                </div>
+                {/* Micro barras de hardware dinâmicas (ref. AQNmJR_or) */}
+                <div className="mt-3 grid grid-cols-3 gap-2 border-t border-[var(--line)] pt-2.5">
+                  <div>
+                    <div className="mono text-[8.5px] tracking-[0.1em] text-[var(--ink-3)] uppercase">Aprov.</div>
+                    <div className="num text-xs font-semibold text-[var(--ink)]">{formatNum(metrics.approvalRate, 0)}%</div>
+                    <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[var(--ink)]/10">
+                      <div
+                        className="accent-dynamic-bar h-full rounded-full"
+                        style={{ width: `${Math.min(100, Math.max(8, Math.round(metrics.approvalRate)))}%` }}
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <div className="mono text-[8.5px] tracking-[0.1em] text-[var(--ink-3)] uppercase">Margem</div>
+                    <div className="num text-xs font-semibold text-[var(--ink)]">{formatNum(metrics.avgMargin, 0)}%</div>
+                    <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[var(--ink)]/10">
+                      <div
+                        className="h-full rounded-full bg-[var(--ink)]"
+                        style={{ width: `${Math.min(100, Math.max(8, Math.round(metrics.avgMargin)))}%` }}
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <div className="mono text-[8.5px] tracking-[0.1em] text-[var(--ink-3)] uppercase">NF Pend.</div>
+                    <div className="num text-xs font-semibold text-[var(--ink)]">{metrics.nfPendCount}</div>
+                    <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[var(--ink)]/10">
+                      <div
+                        className="h-full rounded-full bg-[var(--ink)]/65"
+                        style={{ width: `${Math.min(100, Math.max(10, metrics.nfPendCount * 14))}%` }}
+                      />
+                    </div>
+                  </div>
                 </div>
               </div>
               <p className="mt-2 text-xs text-[var(--ink-3)]">

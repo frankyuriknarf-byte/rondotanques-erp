@@ -166,6 +166,7 @@ export const RadialCommandHub: React.FC<RadialCommandHubProps> = ({
           }}
           className="cadillac-capsule fixed bottom-[max(4.75rem,calc(env(safe-area-inset-bottom)+4.35rem))] left-1/2 z-40 inline-flex h-10 -translate-x-1/2 items-center gap-2.5 rounded-full px-4 text-xs font-semibold md:bottom-4"
         >
+          <span className="cadillac-led" data-active="true" aria-hidden="true" />
           <Compass className="h-3.5 w-3.5 opacity-90" strokeWidth={1.9} />
           <span>Atalho</span>
           <kbd className="rounded-full border border-white/20 bg-white/10 px-2 py-0.5 font-sans text-[10px] font-semibold tracking-wide text-white/85">
@@ -198,6 +199,13 @@ export const RadialCommandHub: React.FC<RadialCommandHubProps> = ({
                 role="menu"
                 aria-label="Módulos do ERP"
               >
+                <defs>
+                  <linearGradient id="rtq-radial-accent-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stopColor="var(--accent-strong)" />
+                    <stop offset="55%" stopColor="var(--accent)" />
+                    <stop offset="100%" stopColor="var(--accent-end)" />
+                  </linearGradient>
+                </defs>
                 {/* Anel de marcações radiais de precisão (60 traços) */}
                 {Array.from({ length: 60 }).map((_, i) => {
                   const angle = i * 6;
@@ -251,7 +259,7 @@ export const RadialCommandHub: React.FC<RadialCommandHubProps> = ({
                         <div className="flex h-full w-full items-center justify-center">
                           <Icon
                             className={`h-4 w-4 ${
-                              isActive ? 'text-[var(--bg-canvas)]' : 'text-[var(--ink)]'
+                              isActive ? 'text-[var(--accent-ink)]' : 'text-[var(--ink)]'
                             }`}
                           />
                         </div>

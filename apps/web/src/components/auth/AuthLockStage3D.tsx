@@ -85,6 +85,13 @@ export const AuthLockStage3D: React.FC<AuthLockStage3DProps> = ({
             aria-hidden="true"
             className={`pointer-events-none absolute inset-0 h-full w-full ${busy ? 'auth-ring-busy' : ''}`}
           >
+            <defs>
+              <linearGradient id="rtq-ring-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="var(--accent-strong)" />
+                <stop offset="55%" stopColor="var(--accent)" />
+                <stop offset="100%" stopColor="var(--accent-end)" />
+              </linearGradient>
+            </defs>
             <circle
               cx="60"
               cy="60"
@@ -98,7 +105,7 @@ export const AuthLockStage3D: React.FC<AuthLockStage3DProps> = ({
               cy="60"
               r={RING_RADIUS}
               fill="none"
-              stroke={hasError ? 'var(--red)' : 'var(--ink)'}
+              stroke={hasError ? 'var(--red)' : 'url(#rtq-ring-grad)'}
               strokeWidth="2.75"
               strokeLinecap="round"
               strokeDasharray={RING_CIRCUMFERENCE}
@@ -201,7 +208,8 @@ export const AuthLockStage3D: React.FC<AuthLockStage3DProps> = ({
             }}
           >
             <div
-              className="grid h-[86px] w-[86px] place-items-center rounded-full bg-[var(--ink)] text-[var(--bg-canvas)] shadow-[0_20px_44px_-10px_rgba(0,0,0,0.42),inset_0_1.5px_0_rgba(255,255,255,0.28)] md:h-[116px] md:w-[116px]"
+              className="grid h-[86px] w-[86px] place-items-center rounded-full shadow-[0_20px_44px_-10px_var(--accent-glow),inset_0_1.5px_0_rgba(255,255,255,0.34)] md:h-[116px] md:w-[116px]"
+              style={{ backgroundImage: 'var(--accent-grad)', color: 'var(--accent-ink)' }}
             >
               <Check className="h-10 w-10 md:h-12 md:w-12" strokeWidth={2.5} />
             </div>

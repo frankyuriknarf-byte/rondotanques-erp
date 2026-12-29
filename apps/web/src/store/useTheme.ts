@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 export type ThemeMode = 'frost' | 'graphite';
-export type AccentPreset = 'obsidian' | 'graphite' | 'steel' | 'silver';
+export type AccentPreset = 'dynamic' | 'obsidian' | 'steel' | 'silver';
 
 export interface ThemePreferences {
   mode: ThemeMode;
@@ -9,88 +9,163 @@ export interface ThemePreferences {
   customHex: string;
 }
 
-export const THEME_STORAGE_KEY = 'rondotanques_theme_v1';
+export const THEME_STORAGE_KEY = 'rondotanques_theme_v2';
+
+interface AccentPalette {
+  hex: string;
+  strong: string;
+  end: string;
+  ink: string;
+  text: string;
+  soft: string;
+  ring: string;
+  glow: string;
+  gradient: string;
+  gradientAnimated: string;
+}
 
 export const ACCENT_PRESETS: Record<
   AccentPreset,
   {
     label: string;
-    light: { hex: string; strong: string; ink: string };
-    dark: { hex: string; strong: string; ink: string };
+    light: AccentPalette;
+    dark: AccentPalette;
   }
 > = {
-  obsidian: {
-    label: 'Preto',
-    light: { hex: '#141619', strong: '#0C0D0F', ink: '#FFFFFF' },
-    dark: { hex: '#F3F4F6', strong: '#FFFFFF', ink: '#0D0F12' },
+  dynamic: {
+    label: 'Laranja / Limão',
+    light: {
+      hex: '#FF6210',
+      strong: '#E04800',
+      end: '#FFB347',
+      ink: '#FFFFFF',
+      text: '#C2410C',
+      soft: 'rgba(255, 98, 16, 0.13)',
+      ring: 'rgba(255, 98, 16, 0.4)',
+      glow: 'rgba(255, 98, 16, 0.34)',
+      gradient: 'linear-gradient(135deg, #FF4D00 0%, #FF7A18 52%, #FFB347 100%)',
+      gradientAnimated: 'linear-gradient(90deg, #FF4D00 0%, #FF7A18 35%, #FFB347 55%, #FF4D00 100%)',
+    },
+    dark: {
+      hex: '#B8F514',
+      strong: '#8EE000',
+      end: '#D9FF5B',
+      ink: '#090B0E',
+      text: '#C4F82A',
+      soft: 'rgba(184, 245, 20, 0.16)',
+      ring: 'rgba(184, 245, 20, 0.46)',
+      glow: 'rgba(184, 245, 20, 0.3)',
+      gradient: 'linear-gradient(135deg, #D9FF5B 0%, #A3F000 50%, #5FD100 100%)',
+      gradientAnimated: 'linear-gradient(90deg, #5FD100 0%, #A3F000 35%, #D9FF5B 55%, #5FD100 100%)',
+    },
   },
-  graphite: {
-    label: 'Grafite',
-    light: { hex: '#2A2F37', strong: '#1E2228', ink: '#FFFFFF' },
-    dark: { hex: '#D1D5DB', strong: '#E5E7EB', ink: '#111315' },
+  obsidian: {
+    label: 'Preto / Branco',
+    light: {
+      hex: '#141619',
+      strong: '#0C0D0F',
+      end: '#374151',
+      ink: '#FFFFFF',
+      text: '#0F1114',
+      soft: 'rgba(20, 22, 25, 0.1)',
+      ring: 'rgba(20, 22, 25, 0.32)',
+      glow: 'rgba(20, 22, 25, 0.22)',
+      gradient: 'linear-gradient(135deg, #0C0D0F 0%, #1F2329 55%, #374151 100%)',
+      gradientAnimated: 'linear-gradient(90deg, #0C0D0F 0%, #2A2F37 50%, #0C0D0F 100%)',
+    },
+    dark: {
+      hex: '#F3F4F6',
+      strong: '#FFFFFF',
+      end: '#D1D5DB',
+      ink: '#0D0F12',
+      text: '#F9FAFB',
+      soft: 'rgba(243, 244, 246, 0.16)',
+      ring: 'rgba(243, 244, 246, 0.45)',
+      glow: 'rgba(243, 244, 246, 0.22)',
+      gradient: 'linear-gradient(135deg, #FFFFFF 0%, #E5E7EB 55%, #CBD5E1 100%)',
+      gradientAnimated: 'linear-gradient(90deg, #D1D5DB 0%, #FFFFFF 50%, #D1D5DB 100%)',
+    },
   },
   steel: {
     label: 'Aço',
-    light: { hex: '#4B5563', strong: '#374151', ink: '#FFFFFF' },
-    dark: { hex: '#9CA3AF', strong: '#D1D5DB', ink: '#0D0F12' },
+    light: {
+      hex: '#4B5563',
+      strong: '#374151',
+      end: '#6B7280',
+      ink: '#FFFFFF',
+      text: '#374151',
+      soft: 'rgba(75, 85, 99, 0.12)',
+      ring: 'rgba(75, 85, 99, 0.34)',
+      glow: 'rgba(75, 85, 99, 0.24)',
+      gradient: 'linear-gradient(135deg, #374151 0%, #4B5563 55%, #6B7280 100%)',
+      gradientAnimated: 'linear-gradient(90deg, #374151 0%, #6B7280 50%, #374151 100%)',
+    },
+    dark: {
+      hex: '#9CA3AF',
+      strong: '#D1D5DB',
+      end: '#6B7280',
+      ink: '#0D0F12',
+      text: '#D1D5DB',
+      soft: 'rgba(156, 163, 175, 0.16)',
+      ring: 'rgba(156, 163, 175, 0.45)',
+      glow: 'rgba(156, 163, 175, 0.22)',
+      gradient: 'linear-gradient(135deg, #D1D5DB 0%, #9CA3AF 55%, #6B7280 100%)',
+      gradientAnimated: 'linear-gradient(90deg, #6B7280 0%, #D1D5DB 50%, #6B7280 100%)',
+    },
   },
   silver: {
-    label: 'Branco',
-    light: { hex: '#E5E7EB', strong: '#D1D5DB', ink: '#111315' },
-    dark: { hex: '#FFFFFF', strong: '#E5E7EB', ink: '#0D0F12' },
+    label: 'Prata',
+    light: {
+      hex: '#64748B',
+      strong: '#475569',
+      end: '#94A3B8',
+      ink: '#FFFFFF',
+      text: '#334155',
+      soft: 'rgba(100, 116, 139, 0.12)',
+      ring: 'rgba(100, 116, 139, 0.34)',
+      glow: 'rgba(100, 116, 139, 0.22)',
+      gradient: 'linear-gradient(135deg, #475569 0%, #64748B 55%, #94A3B8 100%)',
+      gradientAnimated: 'linear-gradient(90deg, #475569 0%, #94A3B8 50%, #475569 100%)',
+    },
+    dark: {
+      hex: '#E2E8F0',
+      strong: '#FFFFFF',
+      end: '#94A3B8',
+      ink: '#0D0F12',
+      text: '#F1F5F9',
+      soft: 'rgba(226, 232, 240, 0.16)',
+      ring: 'rgba(226, 232, 240, 0.45)',
+      glow: 'rgba(226, 232, 240, 0.24)',
+      gradient: 'linear-gradient(135deg, #FFFFFF 0%, #E2E8F0 55%, #94A3B8 100%)',
+      gradientAnimated: 'linear-gradient(90deg, #94A3B8 0%, #FFFFFF 50%, #94A3B8 100%)',
+    },
   },
 };
 
 const DEFAULT_PREFS: ThemePreferences = {
   mode: 'frost',
-  accentPreset: 'obsidian',
-  customHex: '#141619',
+  accentPreset: 'dynamic',
+  customHex: '#FF6210',
 };
 
 export function isValidHexColor(hex: string): boolean {
   return /^#[0-9a-fA-F]{6}$/.test(hex.trim());
 }
 
-function hexToRgb(hex: string): { r: number; g: number; b: number } {
-  const clean = hex.replace('#', '');
-  return {
-    r: parseInt(clean.slice(0, 2), 16),
-    g: parseInt(clean.slice(2, 4), 16),
-    b: parseInt(clean.slice(4, 6), 16),
-  };
-}
-
 /**
- * Resolve cores de destaque estritamente monocromáticas adaptadas ao modo Frost (claro)
- * e Graphite (escuro), garantindo contraste >= 4.5:1 em botões, ícones e selos.
+ * Resolve cores dinâmicas adaptadas ao modo:
+ * - Claro (frost): Laranja degradê e dinâmico (#FF4D00 -> #FF7A18 -> #FFB347)
+ * - Preto (graphite): Verde limão degradê e dinâmico (#D9FF5B -> #A3F000 -> #5FD100)
  */
-export function resolveAccentColors(prefs: ThemePreferences): {
-  hex: string;
-  strong: string;
-  ink: string;
-  soft: string;
-  ring: string;
-} {
+export function resolveAccentColors(prefs: ThemePreferences): AccentPalette {
   const validPreset: AccentPreset =
-    prefs.accentPreset in ACCENT_PRESETS ? prefs.accentPreset : 'obsidian';
+    prefs.accentPreset in ACCENT_PRESETS ? prefs.accentPreset : 'dynamic';
   const entry = ACCENT_PRESETS[validPreset];
-  const palette = prefs.mode === 'graphite' ? entry.dark : entry.light;
-  const { r, g, b } = hexToRgb(palette.hex);
-  const softAlpha = prefs.mode === 'graphite' ? 0.16 : 0.1;
-  const ringAlpha = prefs.mode === 'graphite' ? 0.45 : 0.32;
-
-  return {
-    hex: palette.hex,
-    strong: palette.strong,
-    ink: palette.ink,
-    soft: `rgba(${r}, ${g}, ${b}, ${softAlpha})`,
-    ring: `rgba(${r}, ${g}, ${b}, ${ringAlpha})`,
-  };
+  return prefs.mode === 'graphite' ? entry.dark : entry.light;
 }
 
 /**
- * Lê preferências salvas migrando automaticamente presets legados com verde/lima
- * (`lime`, `mint`, `amber`, `periwinkle`, `custom`) para o padrão monocromático.
+ * Lê preferências salvas mantendo `dynamic` (Laranja no Claro / Limão no Preto) como padrão.
  */
 export function loadThemePreferences(): ThemePreferences {
   try {
@@ -98,11 +173,11 @@ export function loadThemePreferences(): ThemePreferences {
     if (!raw) return DEFAULT_PREFS;
     const parsed = JSON.parse(raw) as { mode?: string; accentPreset?: string };
     const mode: ThemeMode = parsed.mode === 'graphite' ? 'graphite' : 'frost';
-    const validPresets: readonly AccentPreset[] = ['obsidian', 'graphite', 'steel', 'silver'];
+    const validPresets: readonly AccentPreset[] = ['dynamic', 'obsidian', 'steel', 'silver'];
     const accentPreset: AccentPreset =
       parsed.accentPreset && validPresets.includes(parsed.accentPreset as AccentPreset)
         ? (parsed.accentPreset as AccentPreset)
-        : 'obsidian';
+        : 'dynamic';
     const resolved = ACCENT_PRESETS[accentPreset];
     const customHex = mode === 'graphite' ? resolved.dark.hex : resolved.light.hex;
     return { mode, accentPreset, customHex };
@@ -120,11 +195,16 @@ export function applyThemeToDocument(prefs: ThemePreferences): void {
   const accent = resolveAccentColors(prefs);
   root.style.setProperty('--accent', accent.hex);
   root.style.setProperty('--accent-strong', accent.strong);
+  root.style.setProperty('--accent-end', accent.end);
   root.style.setProperty('--accent-ink', accent.ink);
+  root.style.setProperty('--accent-text', accent.text);
   root.style.setProperty('--accent-soft', accent.soft);
   root.style.setProperty('--accent-ring', accent.ring);
+  root.style.setProperty('--accent-glow', accent.glow);
+  root.style.setProperty('--accent-grad', accent.gradient);
+  root.style.setProperty('--accent-grad-animated', accent.gradientAnimated);
 
-  // Mantém aliases --lime sincronizados com o token monocromático (zero verde legado)
+  // Sincroniza aliases --lime com o accent dinâmico ativo
   root.style.setProperty('--lime', accent.hex);
   root.style.setProperty('--lime-strong', accent.strong);
   root.style.setProperty('--lime-ink', accent.ink);
@@ -193,7 +273,7 @@ export function useTheme(): {
     (hex: string) =>
       commit((p) => ({
         ...p,
-        accentPreset: 'obsidian',
+        accentPreset: 'dynamic',
         customHex: isValidHexColor(hex) ? hex.toUpperCase() : p.customHex,
       })),
     [commit],

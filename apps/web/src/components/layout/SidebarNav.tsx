@@ -245,10 +245,11 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
                         layoutId="rail-nav-active-bg"
                         transition={springNav}
                         aria-hidden="true"
-                        className="absolute inset-0 rounded-[14px] bg-[var(--ink)] shadow-[0_8px_18px_-6px_rgba(0,0,0,0.42)]"
+                        className="absolute inset-0 rounded-[14px] shadow-[0_8px_18px_-6px_var(--accent-glow)]"
+                        style={{ backgroundImage: 'var(--accent-grad)' }}
                       />
                     ) : null}
-                    <Icon className="relative z-10 h-4 w-4" />
+                    <Icon className={`relative z-10 h-4 w-4 ${active ? 'text-[var(--accent-ink)]' : ''}`} />
                     {showPipe ? (
                       <span className="num absolute -top-1 -right-1 z-20 grid h-4 min-w-4 place-items-center rounded-full bg-[var(--red)] px-1 text-[9px] font-bold text-white">
                         {counts.quotes}
@@ -350,7 +351,10 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
                   }`}
                 >
                   {active ? (
-                    <span className="absolute -left-[10px] h-4 w-[3px] rounded-full bg-[var(--rail-ink)]" />
+                    <span
+                      className="absolute -left-[10px] h-4 w-[3px] rounded-full"
+                      style={{ backgroundImage: 'var(--accent-grad)' }}
+                    />
                   ) : null}
                   <Icon className="h-4 w-4" />
                 </button>

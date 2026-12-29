@@ -289,7 +289,7 @@ export const AdaptiveCalendar: React.FC<AdaptiveCalendarProps> = ({
                     : cell.inMonth
                       ? 'text-[var(--ink)] hover:bg-[var(--surface)]/55'
                       : 'text-[var(--ink-3)]/55 hover:bg-[var(--surface)]/40'
-                } ${isToday && !isSelected ? 'ring-1 ring-[var(--ink)]/45' : ''}`}
+                } ${isToday && !isSelected ? 'ring-1.5 ring-[var(--accent)]' : ''}`}
               >
                 {isSelected ? (
                   <motion.span
@@ -306,8 +306,8 @@ export const AdaptiveCalendar: React.FC<AdaptiveCalendarProps> = ({
                     {Array.from({ length: Math.min(3, count) }).map((_, dotIdx) => (
                       <span
                         key={dotIdx}
-                        className={`h-1 w-1 rounded-full ${
-                          isSelected ? 'bg-[var(--ink)]' : 'bg-[var(--ink)]/70'
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          isSelected ? 'accent-dynamic-bar' : 'bg-[var(--accent)]'
                         }`}
                       />
                     ))}
@@ -328,7 +328,7 @@ export const AdaptiveCalendar: React.FC<AdaptiveCalendarProps> = ({
           }}
           className="cal-well flex min-h-[38px] min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-full px-3.5 text-left text-xs transition-colors hover:border-[var(--ink)]/40"
         >
-          <span className="h-3.5 w-0.5 shrink-0 rounded-full bg-[var(--ink)]" aria-hidden="true" />
+          <span className="accent-dynamic-bar h-3.5 w-1 shrink-0 rounded-full" aria-hidden="true" />
           <AnimatePresence mode="wait" initial={false}>
             <motion.span
               key={`${selectedIso}-${primaryEvent?.id ?? 'empty'}`}
