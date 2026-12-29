@@ -19,7 +19,9 @@ export const AdhesiveCostCalculator: React.FC = () => {
 
   const [serviceName, setServiceName] = useState('');
   const [categoria, setCategoria] = useState<string>(CATEGORIAS[0]);
+  const [dimUnit, setDimUnit] = useState<'mm' | 'cm' | 'm'>('cm');
   const [precoVendaReais, setPrecoVendaReais] = useState('450,00');
+  const unitToMeters = dimUnit === 'mm' ? 0.001 : dimUnit === 'cm' ? 0.01 : 1;
   const [laborMinutes, setLaborMinutes] = useState(90);
   const [laborHourlyReais, setLaborHourlyReais] = useState('45,00');
   const [boxHourlyReais, setBoxHourlyReais] = useState('25,00');
@@ -137,7 +139,7 @@ export const AdhesiveCostCalculator: React.FC = () => {
   };
 
   return (
-    <div data-testid="adhesive-cost-calculator" className="space-y-4 rounded-[22px] border border-[var(--line)] bg-[var(--surface)] p-5">
+    <div data-testid="adhesive-cost-calculator" className="studio-panel space-y-4 rounded-[22px] p-5 pb-16">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] pb-3">
         <div>
           <h2 className="flex items-center gap-2 text-base font-semibold text-[var(--ink)]">
@@ -145,16 +147,48 @@ export const AdhesiveCostCalculator: React.FC = () => {
             Calculadora de Metragem, Cores & Margem
           </h2>
           <p className="text-xs text-[var(--ink-3)]">
-            Calcule o gasto de cada cor/material (ex.: 1,00 m × 1,00 m de Laranja Refletivo + demais cores) até chegar ao custo real e margem líquida do serviço.
+            Escolha mm, cm ou m — o custo salvo no cadastro do material já calcula a margem líquida prevista.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={addLine}
-          className="pressable inline-flex items-center gap-1.5 rounded-full bg-[var(--ink)] px-3.5 py-1.5 text-xs font-semibold text-white"
-        >
-          <Plus className="h-3.5 w-3.5 text-[var(--accent-ink)]" /> Adicionar cor/material
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <div
+            role="group"
+            aria-label="Unidade de medida"
+            className="inline-flex rounded-full border border-[var(--line)] bg-[var(--surface-recessed)] p-0.5 text-[11px] font-bold"
+          >
+            {(['mm', 'cm', 'm'] as const).map((u) => (
+              <button
+                key={u}
+                type="button"
+                aria-pressed={dimUnit === u}
+                onClick={() => {
+                  const factor = u === 'mm' ? 1000 : u === 'cm' ? 100 : 1;
+                  setDimUnit(u);
+                  setLines((prev) =>
+                    prev.map((l) => ({
+                      ...l,
+                      larguraStr: String(Math.round(l.larguraM * factor * 100) / 100),
+                      comprimentoStr: String(Math.round(l.comprimentoM * factor * 100) / 100),
+                      metrosStr: String(Math.round(l.metrosLineares * factor * 100) / 100),
+                    })),
+                  );
+                }}
+                className={`rounded-full px-2.5 py-0.5 transition-colors ${
+                  dimUnit === u ? 'bg-[var(--ink)] text-[var(--accent-ink)]' : 'text-[var(--ink-3)] hover:text-[var(--ink)]'
+                }`}
+              >
+                {u}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={addLine}
+            className="pressable inline-flex items-center gap-1.5 rounded-full bg-[var(--ink)] px-3.5 py-1.5 text-xs font-semibold text-[var(--accent-ink)]"
+          >
+            <Plus className="h-3.5 w-3.5" /> Adicionar cor/material
+          </button>
+        </div>
       </div>
 
       {activeMaterials.length === 0 ? (
@@ -200,7 +234,7 @@ export const AdhesiveCostCalculator: React.FC = () => {
               {line.modoMedida === 'dimensoes' ? (
                 <>
                   <label className="block">
-                    <span className="mb-1 block text-[11px] font-medium text-[var(--ink-2)]">Largura (m)</span>
+                    <span className="mb-1 block text-[11px] font-medium text-[var(--ink-2)]">Largura ({dimUnit})</span>
                     <input
                       type="text"
                       inputMode="decimal"
@@ -208,14 +242,14 @@ export const AdhesiveCostCalculator: React.FC = () => {
                       onChange={(e) =>
                         updateLine(line.id, {
                           larguraStr: e.target.value,
-                          larguraM: parseDecimal(e.target.value),
+                          larguraM: parseDecimal(e.target.value) * unitToMeters,
                         })
                       }
-                      className="num h-9 w-full rounded-xl border border-[var(--line-strong)] bg-white px-2.5"
+                      className="num h-9 w-full rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-2.5"
                     />
                   </label>
                   <label className="block">
-                    <span className="mb-1 block text-[11px] font-medium text-[var(--ink-2)]">Comp. (m)</span>
+                    <span className="mb-1 block text-[11px] font-medium text-[var(--ink-2)]">Comp. ({dimUnit})</span>
                     <input
                       type="text"
                       inputMode="decimal"
@@ -223,10 +257,10 @@ export const AdhesiveCostCalculator: React.FC = () => {
                       onChange={(e) =>
                         updateLine(line.id, {
                           comprimentoStr: e.target.value,
-                          comprimentoM: parseDecimal(e.target.value),
+                          comprimentoM: parseDecimal(e.target.value) * unitToMeters,
                         })
                       }
-                      className="num h-9 w-full rounded-xl border border-[var(--line-strong)] bg-white px-2.5"
+                      className="num h-9 w-full rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-2.5"
                     />
                   </label>
                 </>

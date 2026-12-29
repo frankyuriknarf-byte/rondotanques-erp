@@ -71,7 +71,7 @@ export const MaskedPasswordField: React.FC<MaskedPasswordFieldProps> = ({
   hasError = false,
   verified = false,
   required = true,
-  maxSlots = 6,
+  maxSlots = 8,
   allowLengthToggle = true,
   autoFocus = false,
   inputRef,
@@ -79,7 +79,7 @@ export const MaskedPasswordField: React.FC<MaskedPasswordFieldProps> = ({
   const [focused, setFocused] = useState(false);
   const [preferredSlots, setPreferredSlots] = useState<6 | 8>(maxSlots);
 
-  // Expande automaticamente para 8 slots ao digitar 7–8 caracteres (ex.: chave de 7 dígitos)
+  // Sempre 8 slots por padrão; permite reduzir para 6 se o usuário preferir
   const effectiveSlots: 6 | 8 = value.length > 6 ? 8 : preferredSlots;
   const order = getCenterOutSlotOrder(effectiveSlots);
   const filledCount = Math.min(value.length, effectiveSlots);

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BarChart3,
   Bell,
+  Calendar,
   Compass,
   KanbanSquare,
   LayoutGrid,
@@ -28,6 +29,7 @@ interface RadialCommandHubProps {
   onNavigate: (tab: string) => void;
   onOpenSearch: () => void;
   onNewQuote: () => void;
+  onOpenCalendar?: () => void;
 }
 
 const DIAL_SIZE = 420;
@@ -71,6 +73,7 @@ export const RadialCommandHub: React.FC<RadialCommandHubProps> = ({
   onNavigate,
   onOpenSearch,
   onNewQuote,
+  onOpenCalendar,
 }) => {
   const [open, setOpen] = useState(false);
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
@@ -89,9 +92,10 @@ export const RadialCommandHub: React.FC<RadialCommandHubProps> = ({
       setHoveredIdx(null);
       if (sub.action === 'search') onOpenSearch();
       else if (sub.action === 'new-quote') onNewQuote();
+      else if (sub.action === 'calendar') onOpenCalendar?.();
       else if (sub.tab) onNavigate(sub.tab);
     },
-    [onNavigate, onNewQuote, onOpenSearch],
+    [onNavigate, onNewQuote, onOpenCalendar, onOpenSearch],
   );
 
   const executeModule = useCallback(
@@ -318,7 +322,22 @@ export const RadialCommandHub: React.FC<RadialCommandHubProps> = ({
               </div>
             </div>
 
-            <div className="mt-4 flex items-center gap-3">
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
+              {onOpenCalendar ? (
+                <button
+                  type="button"
+                  data-testid="radial-hub-open-calendar"
+                  onClick={() => {
+                    setOpen(false);
+                    setHoveredIdx(null);
+                    onOpenCalendar();
+                  }}
+                  className="cadillac-rocker inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[11px] font-semibold"
+                >
+                  <Calendar className="h-3.5 w-3.5" />
+                  Calendário
+                </button>
+              ) : null}
               <p className="text-[11px] text-[var(--ink-3)]">
                 Passe ou use as setas · <kbd className="font-semibold text-[var(--ink)]">Enter</kbd> abre ·{' '}
                 <kbd className="font-semibold text-[var(--ink)]">Esc</kbd> fecha

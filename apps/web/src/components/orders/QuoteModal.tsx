@@ -502,17 +502,17 @@ export const QuoteModal: React.FC<QuoteModalProps> = ({ open, orderId, onClose, 
           {/* Coluna principal sem overflow horizontal */}
           <div className="min-w-0 space-y-4">
             {/* Cliente & Veículos */}
-            <div className="grid gap-3 sm:grid-cols-2">
-            {/* Busca indexada de clientes e serviços do catálogo */}
+            <div className="grid items-end gap-3 sm:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+            {/* Busca indexada arredondada de clientes e serviços do catálogo */}
             <div className="relative">
               <div className="relative">
-                <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ink-3)]" />
+                <Search className="pointer-events-none absolute top-1/2 left-3.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ink-3)]" />
                 <input
                   aria-label="Busca indexada de clientes e serviços"
                   value={quoteSearch}
                   onChange={(e) => setQuoteSearch(e.target.value)}
-                  placeholder="Busca indexada: cliente, CPF/CNPJ, código ou serviço do catálogo..."
-                  className="h-9 w-full rounded-full border border-[var(--line-strong)] bg-[var(--surface)] pr-3 pl-9 text-xs outline-none focus:border-[var(--ink)]"
+                  placeholder="Buscar cliente, CPF/CNPJ, código ou serviço…"
+                  className="search-pill-well h-9 w-full rounded-full pr-3.5 pl-9 text-xs outline-none focus:border-[var(--accent)]"
                 />
               </div>
               {quoteSearch.trim() && (indexedMatches.clients.length > 0 || indexedMatches.services.length > 0) ? (

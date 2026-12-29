@@ -73,13 +73,21 @@ export const QuoteSummarySidebar: React.FC<QuoteSummarySidebarProps> = ({
   });
 
   return (
-  <aside className="min-w-0 space-y-3 rounded-2xl border border-[var(--line)] bg-[var(--surface-muted)] p-4">
-    <div>
-      <div className="text-[11px] font-medium text-[var(--ink-3)]">Total da proposta</div>
-      <div className="num mt-1 text-[28px] leading-tight font-light tracking-[-0.02em] text-[var(--ink)]">
+  <aside className="studio-panel min-w-0 space-y-3 rounded-[22px] p-4 pb-8">
+    <div className="lunar-dot-display rounded-2xl p-3">
+      <div className="flex items-center justify-between text-[9.5px] font-semibold tracking-[0.14em] text-[var(--ink-3)] uppercase">
+        <span className="mono">TELEMETRIA · PROPOSTA</span>
+        <span className="inline-flex items-center gap-1 text-[var(--accent-text)]">
+          <span className="cadillac-led" data-active="true" aria-hidden="true" />
+          LIVE
+        </span>
+      </div>
+      <div className="studio-display-num mt-1 text-[30px] font-light tracking-[-0.03em] text-[var(--ink)]">
         {formatBrl(totals.totalCents)}
       </div>
-      <div className="mt-2 space-y-1 border-t border-[var(--line)] pt-2 text-xs">
+    </div>
+    <div>
+      <div className="space-y-1 border-t border-[var(--line)] pt-2 text-xs">
         <div className="flex justify-between">
           <span className="text-[var(--ink-3)]">Subtotal</span>
           <span className="num font-medium">{formatBrl(totals.subCents)}</span>

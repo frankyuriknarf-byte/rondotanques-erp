@@ -106,6 +106,7 @@ export const CalculadoraDinamicaPanel: React.FC<CalculadoraDinamicaPanelProps> =
 }) => {
   const [clientMode, setClientMode] = useState(false);
   const [selectedClientId, setSelectedClientId] = useState(clients[0]?.id ?? '');
+  const [dimUnit, setDimUnit] = useState<'mm' | 'cm' | 'm'>('cm');
   const [scene, setScene] = useState<LightingScene>('studio');
   const [lines, setLines] = useState<CalcMaterialLineInput[]>(() => [createEmptyLine(1)]);
   const [activeLineId, setActiveLineId] = useState<string>(() => lines[0]?.id ?? '');
@@ -395,10 +396,31 @@ export const CalculadoraDinamicaPanel: React.FC<CalculadoraDinamicaPanelProps> =
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.95fr)]">
         {/* Coluna Esquerda: até 15 materiais */}
         <div className="space-y-2.5">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold tracking-wider text-[var(--ink-3)] uppercase">
-              Materiais e Medidas ({lines.length}/{MAX_CALC_MATERIALS})
-            </span>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-semibold tracking-wider text-[var(--ink-3)] uppercase">
+                Materiais e Medidas ({lines.length}/{MAX_CALC_MATERIALS})
+              </span>
+              <div
+                role="group"
+                aria-label="Unidade de entrada"
+                className="inline-flex rounded-full border border-[var(--line)] bg-[var(--surface-recessed)] p-0.5 text-[10px] font-bold"
+              >
+                {(['mm', 'cm', 'm'] as const).map((u) => (
+                  <button
+                    key={u}
+                    type="button"
+                    aria-pressed={dimUnit === u}
+                    onClick={() => setDimUnit(u)}
+                    className={`rounded-full px-2 py-0.5 transition-colors ${
+                      dimUnit === u ? 'bg-[var(--ink)] text-[var(--accent-ink)]' : 'text-[var(--ink-3)] hover:text-[var(--ink)]'
+                    }`}
+                  >
+                    {u}
+                  </button>
+                ))}
+              </div>
+            </div>
             <button
               type="button"
               data-testid="calc-add-material"
@@ -485,18 +507,38 @@ export const CalculadoraDinamicaPanel: React.FC<CalculadoraDinamicaPanelProps> =
 
                   <div className="mt-2 grid grid-cols-3 gap-1.5 sm:grid-cols-6">
                     <label className="block">
-                      <span className="block text-[9.5px] text-[var(--ink-3)]">Larg (cm)</span>
+                      <span className="block text-[9.5px] text-[var(--ink-3)]">Larg ({dimUnit})</span>
                       <input
-                        value={String(line.widthCm)}
-                        onChange={(e) => updateLine(line.id, { widthCm: Math.max(0, Number(e.target.value.replace(',', '.')) || 0) })}
+                        value={String(
+                          dimUnit === 'mm'
+                            ? Math.round(line.widthCm * 10)
+                            : dimUnit === 'm'
+                              ? Number((line.widthCm / 100).toFixed(3))
+                              : line.widthCm,
+                        )}
+                        onChange={(e) => {
+                          const raw = Math.max(0, Number(e.target.value.replace(',', '.')) || 0);
+                          const widthCm = dimUnit === 'mm' ? raw / 10 : dimUnit === 'm' ? raw * 100 : raw;
+                          updateLine(line.id, { widthCm });
+                        }}
                         className="num h-7 w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-1.5 text-[11px] outline-none"
                       />
                     </label>
                     <label className="block">
-                      <span className="block text-[9.5px] text-[var(--ink-3)]">Alt (cm)</span>
+                      <span className="block text-[9.5px] text-[var(--ink-3)]">Alt ({dimUnit})</span>
                       <input
-                        value={String(line.heightCm)}
-                        onChange={(e) => updateLine(line.id, { heightCm: Math.max(0, Number(e.target.value.replace(',', '.')) || 0) })}
+                        value={String(
+                          dimUnit === 'mm'
+                            ? Math.round(line.heightCm * 10)
+                            : dimUnit === 'm'
+                              ? Number((line.heightCm / 100).toFixed(3))
+                              : line.heightCm,
+                        )}
+                        onChange={(e) => {
+                          const raw = Math.max(0, Number(e.target.value.replace(',', '.')) || 0);
+                          const heightCm = dimUnit === 'mm' ? raw / 10 : dimUnit === 'm' ? raw * 100 : raw;
+                          updateLine(line.id, { heightCm });
+                        }}
                         className="num h-7 w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-1.5 text-[11px] outline-none"
                       />
                     </label>
@@ -640,16 +682,32 @@ export const CalculadoraDinamicaPanel: React.FC<CalculadoraDinamicaPanelProps> =
                 </div>
               ))}
             </div>
-            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-2">
-              <span className="num text-[11px] font-semibold text-[var(--ink-2)]">
-                Área total: {summary.totalNetM2.toFixed(2)} m²
-                {!clientMode && summary.totalGrossM2 > summary.totalNetM2
-                  ? ` (Bruta: ${summary.totalGrossM2.toFixed(2)} m²)`
-                  : ''}
-              </span>
-              <span className="studio-display-num text-base text-[var(--ink)]">
-                {summary.hasAnyPricing ? formatBrl(summary.totalSuggestedCents) : 'A definir no caixa'}
-              </span>
+            <div className="mt-2 space-y-1.5 border-t border-[var(--line)] pt-2">
+              {!clientMode && summary.totalCostCents > 0 ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <span className="text-[var(--ink-3)]">
+                    Custo pago: <b className="num text-[var(--ink)]">{formatBrl(summary.totalCostCents)}</b>
+                  </span>
+                  <span className="num font-semibold text-[var(--accent-text)]">
+                    Lucro prev.: {formatBrl(Math.max(0, summary.totalSuggestedCents - summary.totalCostCents))} (
+                    {summary.totalSuggestedCents > 0
+                      ? (((summary.totalSuggestedCents - summary.totalCostCents) / summary.totalSuggestedCents) * 100).toFixed(1)
+                      : '0.0'}
+                    %)
+                  </span>
+                </div>
+              ) : null}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="num text-[11px] font-semibold text-[var(--ink-2)]">
+                  Área total: {summary.totalNetM2.toFixed(2)} m²
+                  {!clientMode && summary.totalGrossM2 > summary.totalNetM2
+                    ? ` (Bruta: ${summary.totalGrossM2.toFixed(2)} m²)`
+                    : ''}
+                </span>
+                <span className="studio-display-num text-base text-[var(--ink)]">
+                  {summary.hasAnyPricing ? formatBrl(summary.totalSuggestedCents) : 'A definir no caixa'}
+                </span>
+              </div>
             </div>
           </div>
         </div>

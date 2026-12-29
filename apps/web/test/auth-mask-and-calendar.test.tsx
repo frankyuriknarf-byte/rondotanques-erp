@@ -55,6 +55,7 @@ describe('Login mascarado (AQORgvq), anel de segurança e Calendário tátil (AQ
     const { container } = render(<Harness />);
     const input = screen.getByLabelText<HTMLInputElement>('Senha secreta');
     expect(input.type).toBe('password');
+    expect(screen.getByTestId('masked-password-field')).toHaveAttribute('data-slots', '8');
     expect(screen.queryByRole('button', { name: /mostrar senha|exibir senha|ocultar senha/i })).toBeNull();
 
     // Digita senha secreta de 9 chars -> auto-expande para 8 slots, exibe +1 overflow e nunca mostra texto claro

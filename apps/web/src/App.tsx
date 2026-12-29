@@ -11,6 +11,8 @@ import { IdleLockOverlay } from './components/auth/IdleLockOverlay.js';
 import { AppShell } from './components/layout/AppShell.js';
 import { CommandPalette } from './components/ui/CommandPalette.js';
 import { RadialCommandHub } from './components/navigation/RadialCommandHub.js';
+import { AdaptiveCalendar } from './components/ui/AdaptiveCalendar.js';
+import { Modal } from './components/ui/Overlays.js';
 import { Toaster } from './components/ui/Toaster.js';
 import { AuthGate } from './components/auth/AuthGate.js';
 import { JobDrawer } from './components/orders/JobDrawer.js';
@@ -62,6 +64,7 @@ export const ErpWorkspace: React.FC = () => {
     orderId: null,
   });
   const [searchOpen, setSearchOpen] = useState(false);
+  const [calendarOpen, setCalendarOpen] = useState(false);
 
   // Garante acesso permitido já na primeira renderização ao trocar de perfil
   const allowedMods = PERFIS[user.perfil].mods;
@@ -184,7 +187,28 @@ export const ErpWorkspace: React.FC = () => {
           onNavigate={setActiveTab}
           onOpenSearch={() => setSearchOpen(true)}
           onNewQuote={() => setQuoteModalState({ open: true, orderId: null })}
+          onOpenCalendar={() => setCalendarOpen(true)}
         />
+
+        <Modal
+          open={calendarOpen}
+          onClose={() => setCalendarOpen(false)}
+          size="sm"
+          title="Calendário de prazos e entregas"
+          subtitle="Acesso rápido pela roda de atalhos (Shift+Tab)"
+        >
+          <AdaptiveCalendar
+            db={db}
+            onOpenOrder={(orderId) => {
+              setCalendarOpen(false);
+              setSelectedOrderId(orderId);
+            }}
+            onQuickAdd={() => {
+              setCalendarOpen(false);
+              setActiveTab('kanban');
+            }}
+          />
+        </Modal>
       </div>
 
       {idleLocked ? <IdleLockOverlay onUnlocked={unlockFromIdle} /> : null}

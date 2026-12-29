@@ -4,7 +4,7 @@ import type { ErpDatabase } from './types.js';
 export interface RadialSubAction {
   id: string;
   label: string;
-  action: 'navigate' | 'search' | 'new-quote';
+  action: 'navigate' | 'search' | 'new-quote' | 'calendar';
   tab?: string;
 }
 
@@ -77,9 +77,9 @@ export function buildRadialHubItems(
       metricValue: String(activeOrders),
       metricUnit: activeOrders === 1 ? 'pedido ativo' : 'pedidos ativos',
       subActions: [
+        { id: 'overview-cal', label: 'Calendário', action: 'calendar' },
         { id: 'overview-search', label: 'Buscar', action: 'search' },
         { id: 'overview-new', label: 'Novo', action: 'new-quote' },
-        { id: 'overview-go', label: 'Painel', action: 'navigate', tab: 'overview' },
       ],
     },
     {
