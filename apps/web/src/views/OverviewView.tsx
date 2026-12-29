@@ -19,6 +19,7 @@ import { addDaysIso, daysSinceTs, formatDateBr, todayIso } from '../domain/dates
 import { formatBrl, formatNum } from '../domain/money.js';
 import { useErp } from '../store/erpStore.js';
 import { useApprovalAuthorizer } from '../components/orders/ApprovalAuthorizerModal.js';
+import { ClayRadialGauge } from '../components/charts/ClayRadialGauge.js';
 import { OverviewChart, type ChartMode } from '../components/charts/OverviewChart.js';
 import { GlassContainer, GlassView } from '../components/ui/ExpoGlass.js';
 
@@ -50,7 +51,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   const [customFrom, setCustomFrom] = useState(() => addDaysIso(todayIso(), -14));
   const [customTo, setCustomTo] = useState(() => todayIso());
   const [accountingOpen, setAccountingOpen] = useState(true);
-  const [chartMode, setChartMode] = useState<ChartMode>('dots');
+  const [chartMode, setChartMode] = useState<ChartMode>('spline');
   const [listTab, setListTab] = useState<'ativos' | 'pausados' | 'orcamentos'>('ativos');
   const [approvingIds, setApprovingIds] = useState<ReadonlySet<string>>(() => new Set());
   const [spinning, setSpinning] = useState(false);
@@ -95,6 +96,18 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       0,
     );
 
+    const pipelineStages = [
+      { key: 'orc', label: 'Orçam.', count: quotes.length, highlight: false },
+      { key: 'prod', label: 'Execução', count: db.pedidos.filter((p) => p.fase === 'producao').length, highlight: false },
+      { key: 'qual', label: 'Qualidade', count: db.pedidos.filter((p) => p.fase === 'qualidade').length, highlight: false },
+      {
+        key: 'done',
+        label: 'Entrega',
+        count: db.pedidos.filter((p) => p.fase === 'expedicao' || p.fase === 'concluido').length,
+        highlight: true,
+      },
+    ];
+
     return {
       validOrders,
       approvedOrders,
@@ -106,6 +119,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       approvalRate,
       avgMargin,
       totalRevenueCents,
+      pipelineStages,
     };
   }, [db]);
 
@@ -507,8 +521,17 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-[11px] font-semibold text-[var(--ink)]"
             >
               <Search className="h-3 w-3" />
-              Rastrear →
+              Rastrear
             </GlassView>
+            <button
+              type="button"
+              onClick={() => onNavigate('kanban')}
+              aria-label="Abrir quadro de fluxo"
+              title="Abrir quadro de fluxo"
+              className="clay-cta-circle grid h-8 w-8 shrink-0 place-items-center rounded-full"
+            >
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
           </div>
         </div>
       </section>
@@ -599,6 +622,80 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           </GlassView>
         </div>
       </section>
+
+      {/* Strip One Clay: Dial Radial de Aprovação + Pipeline em Cápsulas Rebaixadas (ref. AQP0YTFXZP) */}
+      <div className="grid gap-4 md:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
+        <section
+          aria-label="Taxa de aprovação do fluxo"
+          className="studio-panel flex flex-col items-center justify-between gap-4 rounded-[26px] p-5 sm:flex-row sm:items-center md:flex-col lg:flex-row"
+        >
+          <div className="min-w-0 text-center sm:text-left md:text-center lg:text-left">
+            <h2 className="text-[13px] font-medium text-[var(--ink-2)]">Taxa de aprovação</h2>
+            <p className="mt-1 text-xs leading-relaxed text-[var(--ink-3)]">
+              Pedidos aprovados sobre o total lançado no sistema.
+            </p>
+            <div className="mt-3 flex flex-wrap justify-center gap-2 sm:justify-start md:justify-center lg:justify-start">
+              <span className="clay-nav-active-pill num inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold text-[var(--ink)]">
+                <span className="h-2 w-2 rounded-full bg-[var(--accent)]" />
+                Margem {formatNum(metrics.avgMargin, 0)}%
+              </span>
+            </div>
+          </div>
+          <ClayRadialGauge
+            percent={metrics.approvalRate}
+            valueLabel={`${formatNum(metrics.approvalRate, 0)}%`}
+            caption="aprovados"
+            ariaLabel={`Taxa de aprovação ${formatNum(metrics.approvalRate, 1)}%`}
+          />
+        </section>
+
+        <section
+          data-testid="clay-pipeline-card"
+          aria-label="Pipeline do fluxo operacional"
+          className="studio-panel flex flex-col justify-between rounded-[26px] p-5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-[13px] font-medium text-[var(--ink-2)]">Pipeline</h2>
+              <p className="text-[11px] text-[var(--ink-3)]">Distribuição instantânea das ordens por etapa</p>
+            </div>
+            <span className="clay-nav-active-pill num rounded-full px-2.5 py-1 text-[11px] font-semibold text-[var(--ink)]">
+              {metrics.validOrders.length} no ciclo
+            </span>
+          </div>
+
+          {(() => {
+            const maxStage = Math.max(1, ...metrics.pipelineStages.map((s) => s.count));
+            return (
+              <div className="mt-4 grid grid-cols-4 items-end gap-3 sm:gap-5">
+                {metrics.pipelineStages.map((stage) => {
+                  const pct = stage.count <= 0 ? 0.08 : Math.max(0.18, stage.count / maxStage);
+                  return (
+                    <button
+                      key={stage.key}
+                      type="button"
+                      onClick={() => onNavigate('kanban')}
+                      className="pressable group flex flex-col items-center gap-2 text-center outline-none"
+                    >
+                      <span className="num text-base font-medium text-[var(--ink)]">{stage.count}</span>
+                      <span className="clay-pipeline-track relative flex h-[92px] w-7 items-end overflow-hidden rounded-full p-1 sm:w-8">
+                        <span
+                          data-highlight={stage.highlight ? 'true' : 'false'}
+                          className="clay-pipeline-fill block h-full w-full origin-bottom rounded-full"
+                          style={{ transform: `scaleY(${pct})` }}
+                        />
+                      </span>
+                      <span className="text-[11px] font-medium text-[var(--ink-3)] transition-colors group-hover:text-[var(--ink)]">
+                        {stage.label}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            );
+          })()}
+        </section>
+      </div>
 
       {/* Lista de Pedidos Ativos em largura integral */}
       <div className="grid gap-4">

@@ -15,6 +15,7 @@ import {
 import {
   buildRadialHubItems,
   computeAnnularWedgePath,
+  computeDynamicWedgeAngles,
   polarToCartesian,
   type RadialSubAction,
 } from '../../domain/radialHub.js';
@@ -32,12 +33,13 @@ interface RadialCommandHubProps {
   onOpenCalendar?: () => void;
 }
 
-const DIAL_SIZE = 420;
+const DIAL_SIZE = 440;
 const CENTER = DIAL_SIZE / 2;
-const INNER_R = 92;
-const OUTER_R = 148;
-const TICK_INNER_R = 158;
-const SUB_PILL_R = 190;
+const INNER_R = 90;
+const OUTER_R = 144;
+const ACTIVE_OUTER_R = 152;
+const TICK_INNER_R = 160;
+const SUB_PILL_R = 186;
 
 const ICON_BY_ID: Record<string, React.ComponentType<{ className?: string }>> = {
   overview: LayoutGrid,
@@ -60,9 +62,12 @@ function isEditableOrDialogActive(target: EventTarget | null): boolean {
 }
 
 /**
- * Atalho Central Radial (Shift+Tab + cápsula flutuante Preto Cadillac Premium).
- * Fiel ao vídeo SaveInta...AQNUsyN..., adaptado ao padrão Branco Premium Lunar / Preto Cadillac.
- * Sem animação lenta em abertura por teclado (review-animations: Regra #2).
+ * Atalho Central Radial (Shift+Tab + cápsula flutuante com anel de aura multicolor).
+ * Fiel ao vídeo SaveInta...AQNUsyN...:
+ * - Cápsula escura `Atalho | Shift+Tab` com anel cônico azul/âmbar/laranja ao redor do ícone
+ * - Expansão angular dinâmica da pétala ativa/focada (Calendar / Search style)
+ * - Sub-ações externas curvas com aura multicolor no hover/foco
+ * - Abertura instantânea por teclado (review-animations: Regra #2)
  */
 export const RadialCommandHub: React.FC<RadialCommandHubProps> = ({
   db,
@@ -77,6 +82,7 @@ export const RadialCommandHub: React.FC<RadialCommandHubProps> = ({
 }) => {
   const [open, setOpen] = useState(false);
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const [hoveredSubId, setHoveredSubId] = useState<string | null>(null);
 
   const items = useMemo(
     () => buildRadialHubItems(db, allowedMods, alertCount),
@@ -86,30 +92,40 @@ export const RadialCommandHub: React.FC<RadialCommandHubProps> = ({
   const activeIdx = hoveredIdx !== null && hoveredIdx < items.length ? hoveredIdx : null;
   const focusedItem = activeIdx !== null ? items[activeIdx] : undefined;
 
+  const wedgeArcs = useMemo(
+    () => computeDynamicWedgeAngles(items.length, activeIdx),
+    [activeIdx, items.length],
+  );
+  const activeArc = activeIdx !== null ? wedgeArcs[activeIdx] : undefined;
+
+  const closeHub = useCallback(() => {
+    setOpen(false);
+    setHoveredIdx(null);
+    setHoveredSubId(null);
+  }, []);
+
   const executeSubAction = useCallback(
     (sub: RadialSubAction) => {
-      setOpen(false);
-      setHoveredIdx(null);
+      closeHub();
       if (sub.action === 'search') onOpenSearch();
       else if (sub.action === 'new-quote') onNewQuote();
       else if (sub.action === 'calendar') onOpenCalendar?.();
       else if (sub.tab) onNavigate(sub.tab);
     },
-    [onNavigate, onNewQuote, onOpenCalendar, onOpenSearch],
+    [closeHub, onNavigate, onNewQuote, onOpenCalendar, onOpenSearch],
   );
 
   const executeModule = useCallback(
     (tabId: string) => {
-      setOpen(false);
-      setHoveredIdx(null);
+      closeHub();
       onNavigate(tabId);
     },
-    [onNavigate],
+    [closeHub, onNavigate],
   );
 
   useEffect(() => {
     if (disabled) {
-      setOpen(false);
+      closeHub();
       return;
     }
     const onKeyDown = (e: KeyboardEvent) => {
@@ -121,8 +137,10 @@ export const RadialCommandHub: React.FC<RadialCommandHubProps> = ({
           if (next) {
             const idx = items.findIndex((i) => i.id === activeTab);
             setHoveredIdx(idx >= 0 ? idx : 0);
+            setHoveredSubId(null);
           } else {
             setHoveredIdx(null);
+            setHoveredSubId(null);
           }
           return next;
         });
@@ -133,13 +151,14 @@ export const RadialCommandHub: React.FC<RadialCommandHubProps> = ({
 
       if (e.key === 'Escape') {
         e.preventDefault();
-        setOpen(false);
-        setHoveredIdx(null);
+        closeHub();
       } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
         e.preventDefault();
+        setHoveredSubId(null);
         setHoveredIdx((prev) => ((prev ?? -1) + 1) % Math.max(1, items.length));
       } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
         e.preventDefault();
+        setHoveredSubId(null);
         setHoveredIdx((prev) => ((prev ?? 0) - 1 + items.length) % Math.max(1, items.length));
       } else if (e.key === 'Enter' && activeIdx !== null && items[activeIdx]) {
         e.preventDefault();
@@ -149,14 +168,11 @@ export const RadialCommandHub: React.FC<RadialCommandHubProps> = ({
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeIdx, activeTab, disabled, executeModule, items, open]);
-
-  const gapDeg = items.length > 1 ? 4.5 : 0;
-  const sectorDeg = 360 / Math.max(1, items.length);
+  }, [activeIdx, activeTab, closeHub, disabled, executeModule, items, open]);
 
   return (
     <>
-      {/* Cápsula flutuante Preto Cadillac Premium (acessível por toque no iOS/Android ou clique no desktop) */}
+      {/* Cápsula flutuante escura com anel de aura cônico azul/âmbar/laranja (ref. Focus | Space) */}
       {!disabled && !open ? (
         <button
           type="button"
@@ -166,14 +182,18 @@ export const RadialCommandHub: React.FC<RadialCommandHubProps> = ({
           onClick={() => {
             const idx = items.findIndex((i) => i.id === activeTab);
             setHoveredIdx(idx >= 0 ? idx : null);
+            setHoveredSubId(null);
             setOpen(true);
           }}
-          className="cadillac-capsule fixed bottom-[max(4.75rem,calc(env(safe-area-inset-bottom)+4.35rem))] left-1/2 z-40 inline-flex h-10 -translate-x-1/2 items-center gap-2.5 rounded-full px-4 text-xs font-semibold md:bottom-4"
+          className="cadillac-capsule fixed bottom-[max(4.75rem,calc(env(safe-area-inset-bottom)+4.35rem))] left-1/2 z-40 inline-flex h-11 -translate-x-1/2 items-center gap-2.5 rounded-full py-1 pr-2.5 pl-1.5 text-xs font-semibold md:bottom-4"
         >
-          <span className="cadillac-led" data-active="true" aria-hidden="true" />
-          <Compass className="h-3.5 w-3.5 opacity-90" strokeWidth={1.9} />
-          <span>Atalho</span>
-          <kbd className="rounded-full border border-white/20 bg-white/10 px-2 py-0.5 font-sans text-[10px] font-semibold tracking-wide text-white/85">
+          <span className="aura-glow-ring grid h-8 w-8 shrink-0 place-items-center" aria-hidden="true">
+            <span className="aura-glow-ring-inner h-full w-full">
+              <Compass className="h-3.5 w-3.5" strokeWidth={1.9} />
+            </span>
+          </span>
+          <span className="tracking-[-0.01em] text-white">Atalho</span>
+          <kbd className="rounded-full border border-white/14 bg-white/8 px-2 py-0.5 font-sans text-[10px] font-semibold tracking-wide text-white/82">
             Shift+Tab
           </kbd>
         </button>
@@ -186,17 +206,14 @@ export const RadialCommandHub: React.FC<RadialCommandHubProps> = ({
           aria-modal="true"
           aria-label="Atalho central de navegação"
           data-testid="radial-hub-dialog"
-          onClick={() => {
-            setOpen(false);
-            setHoveredIdx(null);
-          }}
+          onClick={closeHub}
           className="radial-hub-backdrop fixed inset-0 z-50 flex flex-col items-center justify-center overflow-x-clip overflow-y-auto p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative flex w-full max-w-[330px] flex-col items-center sm:max-w-[440px]"
+            className="relative flex w-full max-w-[340px] flex-col items-center sm:max-w-[460px]"
           >
-            <div className="relative aspect-square w-full max-w-[310px] sm:max-w-[420px]">
+            <div className="relative aspect-square w-full max-w-[320px] sm:max-w-[440px]">
               <svg
                 viewBox={`0 0 ${DIAL_SIZE} ${DIAL_SIZE}`}
                 className="h-full w-full overflow-visible"
@@ -204,13 +221,14 @@ export const RadialCommandHub: React.FC<RadialCommandHubProps> = ({
                 aria-label="Módulos do ERP"
               >
                 <defs>
-                  <linearGradient id="rtq-radial-accent-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stopColor="var(--accent-strong)" />
-                    <stop offset="55%" stopColor="var(--accent)" />
-                    <stop offset="100%" stopColor="var(--accent-end)" />
-                  </linearGradient>
+                  {/* Aura multicolor azul-ciano + âmbar-laranja fiel às referências AQNUsyN */}
+                  <filter id="rtq-radial-aura-filter" x="-30%" y="-30%" width="160%" height="160%">
+                    <feDropShadow dx="-4" dy="-3" stdDeviation="6" floodColor="#38bdf8" floodOpacity="0.62" />
+                    <feDropShadow dx="4" dy="3" stdDeviation="7" floodColor="#ff7a18" floodOpacity="0.68" />
+                  </filter>
                 </defs>
-                {/* Anel de marcações radiais de precisão (60 traços) */}
+
+                {/* Anel de 60 marcações radiais de precisão */}
                 {Array.from({ length: 60 }).map((_, i) => {
                   const angle = i * 6;
                   const major = i % 5 === 0;
@@ -224,75 +242,123 @@ export const RadialCommandHub: React.FC<RadialCommandHubProps> = ({
                       x2={p2.x}
                       y2={p2.y}
                       stroke="var(--radial-tick-color)"
-                      strokeWidth={major ? 1.5 : 1}
+                      strokeWidth={major ? 1.4 : 1}
                       strokeLinecap="round"
                     />
                   );
                 })}
 
-                {/* Pétalas anulares dos módulos */}
+                {/* Pétalas anulares dinâmicas (ativa expande em arco + ícone e rótulo) */}
                 {items.map((item, idx) => {
-                  const start = idx * sectorDeg + gapDeg / 2;
-                  const end = (idx + 1) * sectorDeg - gapDeg / 2;
-                  const mid = (start + end) / 2;
+                  const arc = wedgeArcs[idx];
+                  if (!arc) return null;
                   const isActive = activeIdx === idx;
-                  const pathD = computeAnnularWedgePath(CENTER, CENTER, INNER_R, OUTER_R, start, end);
-                  const iconPos = polarToCartesian(CENTER, CENTER, (INNER_R + OUTER_R) / 2, mid);
+                  const outerR = isActive ? ACTIVE_OUTER_R : OUTER_R;
+                  const pathD = computeAnnularWedgePath(CENTER, CENTER, INNER_R, outerR, arc.start, arc.end);
+                  const midR = (INNER_R + outerR) / 2;
+                  const iconPos = polarToCartesian(CENTER, CENTER, midR, arc.mid);
                   const Icon = ICON_BY_ID[item.id] ?? LayoutGrid;
+                  const showAura = isActive && hoveredSubId === null;
+
+                  // Rotaciona suavemente o conjunto ícone+rótulo na pétala ativa mantendo leitura legível
+                  const normAngle = ((arc.mid % 360) + 360) % 360;
+                  const flipText = normAngle > 95 && normAngle < 265;
+                  const textRotation = flipText ? normAngle + 180 : normAngle;
 
                   return (
                     <g
                       key={item.id}
                       data-testid={`radial-wedge-${item.id}`}
+                      data-expanded={isActive ? 'true' : 'false'}
                       role="menuitem"
                       tabIndex={0}
                       aria-label={`${item.label} (${item.metricValue} ${item.metricUnit})`}
-                      onMouseEnter={() => setHoveredIdx(idx)}
-                      onFocus={() => setHoveredIdx(idx)}
+                      onMouseEnter={() => {
+                        setHoveredIdx(idx);
+                        setHoveredSubId(null);
+                      }}
+                      onFocus={() => {
+                        setHoveredIdx(idx);
+                        setHoveredSubId(null);
+                      }}
                       onClick={() => executeModule(item.id)}
                       className="outline-none"
                     >
-                      <path d={pathD} data-active={isActive ? 'true' : 'false'} className="radial-wedge-path" />
-                      <foreignObject
-                        x={iconPos.x - 16}
-                        y={iconPos.y - 16}
-                        width={32}
-                        height={32}
-                        className="pointer-events-none"
-                      >
-                        <div className="flex h-full w-full items-center justify-center">
-                          <Icon
-                            className={`h-4 w-4 ${
-                              isActive ? 'text-[var(--accent-ink)]' : 'text-[var(--ink)]'
-                            }`}
-                          />
-                        </div>
-                      </foreignObject>
+                      <path
+                        d={pathD}
+                        data-active={isActive ? 'true' : 'false'}
+                        data-aura={showAura ? 'true' : 'false'}
+                        className="radial-wedge-path"
+                      />
+                      {isActive ? (
+                        <foreignObject
+                          x={iconPos.x - 46}
+                          y={iconPos.y - 16}
+                          width={92}
+                          height={32}
+                          className="pointer-events-none overflow-visible"
+                        >
+                          <div
+                            style={{ transform: `rotate(${textRotation}deg)` }}
+                            className="radial-active-label flex h-full w-full items-center justify-center gap-1.5 text-[11px] font-semibold tracking-tight whitespace-nowrap"
+                          >
+                            <Icon className="h-3.5 w-3.5 shrink-0" />
+                            <span>{item.label.split(' ')[0]}</span>
+                          </div>
+                        </foreignObject>
+                      ) : (
+                        <foreignObject
+                          x={iconPos.x - 14}
+                          y={iconPos.y - 14}
+                          width={28}
+                          height={28}
+                          className="pointer-events-none"
+                        >
+                          <div className="flex h-full w-full items-center justify-center">
+                            <Icon className="h-4 w-4 text-[var(--ink)]" />
+                          </div>
+                        </foreignObject>
+                      )}
                     </g>
                   );
                 })}
               </svg>
 
-              {/* Sub-ações externas expandidas em arco ao focar/passar em uma pétala */}
-              {focusedItem && activeIdx !== null
+              {/* Sub-ações externas tangenciais ao arco expandido com aura multicolor no hover/foco */}
+              {focusedItem && activeArc
                 ? focusedItem.subActions.map((sub, sIdx) => {
-                    const midAngle = activeIdx * sectorDeg + sectorDeg / 2;
-                    const spread = focusedItem.subActions.length > 1 ? 22 : 0;
-                    const offset = (sIdx - (focusedItem.subActions.length - 1) / 2) * spread;
-                    const pos = polarToCartesian(CENTER, CENTER, SUB_PILL_R, midAngle + offset);
-                    const clampedLeftPct = Math.min(88, Math.max(12, (pos.x / DIAL_SIZE) * 100));
-                    const clampedTopPct = Math.min(92, Math.max(8, (pos.y / DIAL_SIZE) * 100));
+                    const midAngle = activeArc.mid;
+                    const countSub = focusedItem.subActions.length;
+                    const spread = countSub > 1 ? 23 : 0;
+                    const offset = (sIdx - (countSub - 1) / 2) * spread;
+                    const angle = midAngle + offset;
+                    const pos = polarToCartesian(CENTER, CENTER, SUB_PILL_R, angle);
+                    const clampedLeftPct = Math.min(91, Math.max(9, (pos.x / DIAL_SIZE) * 100));
+                    const clampedTopPct = Math.min(93, Math.max(7, (pos.y / DIAL_SIZE) * 100));
+                    const norm = ((angle % 360) + 360) % 360;
+                    const subRot = norm > 95 && norm < 265 ? norm + 180 : norm;
+                    const isSubActive = hoveredSubId === sub.id;
+
                     return (
                       <button
                         key={sub.id}
                         type="button"
                         data-testid={`radial-subaction-${sub.id}`}
+                        data-sub-active={isSubActive ? 'true' : 'false'}
+                        onMouseEnter={() => setHoveredSubId(sub.id)}
+                        onMouseLeave={() => setHoveredSubId(null)}
+                        onFocus={() => setHoveredSubId(sub.id)}
+                        onBlur={() => setHoveredSubId(null)}
                         onClick={() => executeSubAction(sub)}
-                        style={{
-                          left: `${clampedLeftPct}%`,
-                          top: `${clampedTopPct}%`,
-                        }}
-                        className="radial-sub-pill absolute z-20 -translate-x-1/2 -translate-y-1/2 rounded-full px-3 py-1 text-[11px] font-semibold whitespace-nowrap"
+                        style={
+                          {
+                            left: `${clampedLeftPct}%`,
+                            top: `${clampedTopPct}%`,
+                            '--sub-rot': `${subRot}deg`,
+                            transform: `translate(-50%, -50%) rotate(${subRot}deg)`,
+                          } as React.CSSProperties
+                        }
+                        className="radial-sub-pill absolute z-20 rounded-full px-3.5 py-1.5 text-[11px] font-semibold whitespace-nowrap"
                       >
                         {sub.label}
                       </button>
@@ -300,41 +366,37 @@ export const RadialCommandHub: React.FC<RadialCommandHubProps> = ({
                   })
                 : null}
 
-              {/* Disco central Lunar/Cadillac com métrica ao vivo */}
-              <div className="radial-hub-center-disc pointer-events-none absolute top-1/2 left-1/2 flex h-[38%] w-[38%] -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-full p-3 text-center">
+              {/* Disco central One Clay com leitura numérica ao vivo */}
+              <div className="radial-hub-center-disc pointer-events-none absolute top-1/2 left-1/2 flex h-[36%] w-[36%] -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-full p-3 text-center">
                 {focusedItem ? (
                   <>
-                    <div className="mono text-[9.5px] font-semibold tracking-[0.12em] text-[var(--ink-3)] uppercase">
-                      {focusedItem.label}
-                    </div>
-                    <div className="studio-display-num mt-0.5 text-[34px] text-[var(--ink)] sm:text-[40px]">
+                    <div className="studio-display-num text-[34px] font-semibold text-[var(--ink)] sm:text-[42px]">
                       {focusedItem.metricValue}
                     </div>
-                    <div className="text-[10.5px] leading-tight text-[var(--ink-2)]">
+                    <div className="mt-0.5 text-[10.5px] leading-tight text-[var(--ink-2)]">
                       {focusedItem.metricUnit}
                     </div>
                   </>
                 ) : (
-                  <div className="text-base font-bold tracking-[-0.02em] text-[var(--ink)]">
+                  <div className="text-base font-medium tracking-[-0.02em] text-[var(--ink)]">
                     Para onde?
                   </div>
                 )}
               </div>
             </div>
 
-            <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
               {onOpenCalendar ? (
                 <button
                   type="button"
                   data-testid="radial-hub-open-calendar"
                   onClick={() => {
-                    setOpen(false);
-                    setHoveredIdx(null);
+                    closeHub();
                     onOpenCalendar();
                   }}
-                  className="cadillac-rocker inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[11px] font-semibold"
+                  className="clay-nav-active-pill pressable inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[11px] font-semibold text-[var(--ink)]"
                 >
-                  <Calendar className="h-3.5 w-3.5" />
+                  <Calendar className="h-3.5 w-3.5 text-[var(--accent-text)]" />
                   Calendário
                 </button>
               ) : null}
@@ -345,10 +407,7 @@ export const RadialCommandHub: React.FC<RadialCommandHubProps> = ({
               <button
                 type="button"
                 aria-label="Fechar atalho central"
-                onClick={() => {
-                  setOpen(false);
-                  setHoveredIdx(null);
-                }}
+                onClick={closeHub}
                 className="tactile-circle-btn grid h-8 w-8 place-items-center rounded-full"
               >
                 <X className="h-3.5 w-3.5" />

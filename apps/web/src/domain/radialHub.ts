@@ -29,6 +29,63 @@ export function polarToCartesian(
   };
 }
 
+export interface RadialWedgeArc {
+  start: number;
+  end: number;
+  mid: number;
+  span: number;
+}
+
+/**
+ * Calcula arcos angulares dinâmicos onde a pétala ativa/focada se expande
+ * (ref. vídeo SaveInta...AQNUsyN — Calendar/Search expandidos) e as demais
+ * pétalas encolhem suavemente para completar 360° sem sobreposição.
+ */
+export function computeDynamicWedgeAngles(
+  count: number,
+  activeIdx: number | null,
+  gapDeg = 4.2,
+): RadialWedgeArc[] {
+  if (count <= 0) return [];
+  if (count === 1) {
+    return [{ start: 0, end: 360, mid: 180, span: 360 }];
+  }
+
+  const baseSpan = 360 / count;
+  if (activeIdx === null || activeIdx < 0 || activeIdx >= count) {
+    return Array.from({ length: count }, (_, idx) => {
+      const start = idx * baseSpan + gapDeg / 2;
+      const end = (idx + 1) * baseSpan - gapDeg / 2;
+      return { start, end, mid: (start + end) / 2, span: end - start };
+    });
+  }
+
+  const activeSpan = Math.min(108, Math.max(baseSpan + 28, 72));
+  const restSpan = (360 - activeSpan) / (count - 1);
+  const nominalCenter = activeIdx * baseSpan + baseSpan / 2;
+  const activeStartFull = nominalCenter - activeSpan / 2;
+
+  const result: RadialWedgeArc[] = new Array<RadialWedgeArc>(count);
+  let cursor = activeStartFull + activeSpan;
+
+  result[activeIdx] = {
+    start: activeStartFull + gapDeg / 2,
+    end: activeStartFull + activeSpan - gapDeg / 2,
+    mid: nominalCenter,
+    span: activeSpan - gapDeg,
+  };
+
+  for (let offset = 1; offset < count; offset += 1) {
+    const idx = (activeIdx + offset) % count;
+    const start = cursor + gapDeg / 2;
+    const end = cursor + restSpan - gapDeg / 2;
+    result[idx] = { start, end, mid: (start + end) / 2, span: end - start };
+    cursor += restSpan;
+  }
+
+  return result;
+}
+
 /**
  * Gera o path SVG de uma pétala anular (wedge arredondado) idêntico ao dial do vídeo
  * SaveInta...AQNUsyN..., usado tanto no anel interno (módulos) quanto no anel externo (sub-ações).

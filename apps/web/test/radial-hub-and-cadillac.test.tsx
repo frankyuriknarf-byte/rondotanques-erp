@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   buildRadialHubItems,
   computeAnnularWedgePath,
+  computeDynamicWedgeAngles,
   polarToCartesian,
 } from '../src/domain/radialHub.js';
 import { createBlankDb, seedDemoDb } from '../src/domain/seed.js';
@@ -62,12 +63,20 @@ describe('Radial Command Hub (Shift+Tab) & Cadillac/Lunar Design System (TDD)', 
     fireEvent.click(trigger);
     expect(screen.getByTestId('radial-hub-dialog')).toBeInTheDocument();
 
-    // 2. Seleciona uma pétala e verifica exibição das sub-ações externas
+    // 2. Seleciona uma pétala e verifica expansão angular dinâmica + aura nas sub-ações externas
     const kanbanWedge = screen.getByTestId('radial-wedge-kanban');
     fireEvent.mouseEnter(kanbanWedge);
-    expect(screen.getByTestId('radial-subaction-kanban-new')).toBeInTheDocument();
+    expect(kanbanWedge).toHaveAttribute('data-expanded', 'true');
+    const kanbanPath = kanbanWedge.querySelector('path');
+    expect(kanbanPath).toHaveAttribute('data-aura', 'true');
 
-    fireEvent.click(screen.getByTestId('radial-subaction-kanban-new'));
+    const newSub = screen.getByTestId('radial-subaction-kanban-new');
+    expect(newSub).toBeInTheDocument();
+    fireEvent.mouseEnter(newSub);
+    expect(newSub).toHaveAttribute('data-sub-active', 'true');
+    expect(kanbanPath).toHaveAttribute('data-aura', 'false');
+
+    fireEvent.click(newSub);
     expect(onNewQuote).toHaveBeenCalledTimes(1);
     expect(screen.queryByTestId('radial-hub-dialog')).toBeNull();
 
@@ -92,5 +101,22 @@ describe('Radial Command Hub (Shift+Tab) & Cadillac/Lunar Design System (TDD)', 
     fireEvent.keyDown(window, { key: 'Tab', shiftKey: true });
     fireEvent.click(screen.getByTestId('radial-wedge-overview'));
     expect(onNavigate).toHaveBeenCalledWith('overview');
+  });
+
+  it('computeDynamicWedgeAngles expande a pétala ativa e fecha os 360 graus sem sobreposição', () => {
+    expect(computeDynamicWedgeAngles(0, null)).toEqual([]);
+    expect(computeDynamicWedgeAngles(1, 0)).toHaveLength(1);
+
+    const equalArcs = computeDynamicWedgeAngles(8, null, 4);
+    expect(equalArcs).toHaveLength(8);
+    expect(equalArcs[0]?.span).toBeCloseTo(41, 2);
+
+    const dynArcs = computeDynamicWedgeAngles(8, 2, 4);
+    expect(dynArcs).toHaveLength(8);
+    const active = dynArcs[2];
+    const sibling = dynArcs[3];
+    expect(active && sibling && active.span > sibling.span).toBe(true);
+    const totalWithGaps = dynArcs.reduce((sum, a) => sum + a.span + 4, 0);
+    expect(totalWithGaps).toBeCloseTo(360, 2);
   });
 });

@@ -266,9 +266,11 @@ export const AppShell: React.FC<AppShellProps> = ({
                 type="button"
                 onClick={onNewQuote}
                 aria-label="Novo orçamento"
-                className="pressable inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--ink)] px-3.5 text-xs font-semibold whitespace-nowrap text-[var(--bg-canvas)] shadow-[0_8px_18px_-6px_rgba(0,0,0,0.38)] sm:px-4"
+                className="clay-nav-active-pill pressable inline-flex h-9 items-center gap-2 rounded-full pr-3.5 pl-1.5 text-xs font-semibold whitespace-nowrap text-[var(--ink)] sm:pr-4"
               >
-                <Plus className="h-3.5 w-3.5 shrink-0" />
+                <span className="clay-cta-circle grid h-6.5 w-6.5 shrink-0 place-items-center rounded-full">
+                  <Plus className="h-3.5 w-3.5 shrink-0" />
+                </span>
                 <span className="sm:hidden">Novo</span>
                 <span className="hidden sm:inline">Novo orçamento</span>
               </button>

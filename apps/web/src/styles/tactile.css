@@ -54,72 +54,234 @@
   color: var(--bg-canvas);
 }
 
-/* Video 1 & 4: Botão circular extrudado (sem blur pesado em listas) */
+/* Ref. One Clay (AQP0YTFXZP): Botão circular fosco elevado (Moon/Sun/Refresh/Expand) */
 .tactile-circle-btn {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(236, 239, 244, 0.9));
-  border: 1px solid rgba(17, 24, 39, 0.12);
+  background: linear-gradient(145deg, #f8f9fb, #e7eaee);
+  border: 1px solid rgba(255, 255, 255, 0.85);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 1),
-    0 4px 12px -4px rgba(17, 24, 39, 0.16);
-  color: var(--ink);
-  transition: transform 140ms var(--ease-out), border-color 150ms ease, box-shadow 150ms ease;
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    4px 5px 12px -4px var(--clay-sh-deep),
+    -3px -3px 8px -2px var(--clay-hi);
+  color: var(--ink-2);
+  transition:
+    transform 180ms var(--ease-clay),
+    color 180ms var(--ease-clay),
+    box-shadow 200ms var(--ease-clay);
 }
 
 :root[data-theme='graphite'] .tactile-circle-btn {
-  background: linear-gradient(180deg, #2b3038, #1c2026);
-  border-color: rgba(255, 255, 255, 0.16);
+  background: linear-gradient(145deg, #21252c, #15181d);
+  border-color: rgba(255, 255, 255, 0.08);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.12),
-    0 6px 14px -4px rgba(0, 0, 0, 0.56);
-  color: #f3f4f6;
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    5px 6px 14px -4px rgba(0, 0, 0, 0.68),
+    -2px -2px 8px -2px rgba(255, 255, 255, 0.035);
+  color: var(--ink-2);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tactile-circle-btn:hover:not(:disabled) {
+    color: var(--ink);
+    transform: translateY(-1px);
+  }
 }
 
 .tactile-circle-btn:active {
   transform: scale(0.94);
 }
 
-/* Video 1: Interruptor (toggle) tátil monocromático */
+/* Botão circular de ação principal (ref. AQP0YTFXZP seta laranja/limão fosca) */
+.clay-cta-circle {
+  background: var(--accent-grad);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  color: var(--accent-ink);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    0 8px 18px -6px var(--accent-glow),
+    -2px -2px 6px -2px var(--clay-hi);
+  transition:
+    transform 180ms var(--ease-clay),
+    box-shadow 220ms var(--ease-clay);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .clay-cta-circle:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.38),
+      0 12px 24px -6px var(--accent-glow),
+      -2px -2px 8px -2px var(--clay-hi);
+  }
+}
+
+.clay-cta-circle:active:not(:disabled) {
+  transform: scale(0.93);
+}
+
+/* Ref. One Clay (AQP0YTFXZP): Interruptor fosco com halo de sinal e polegar elevado */
 .tactile-switch {
   position: relative;
   display: inline-flex;
   align-items: center;
-  width: 44px;
-  height: 24px;
-  padding: 2px;
+  width: 46px;
+  height: 26px;
+  padding: 3px;
   border-radius: 9999px;
   background: var(--surface-recessed);
-  border: 1px solid var(--line-strong);
-  box-shadow: inset 1.5px 1.5px 3px rgba(17, 24, 39, 0.14);
-  transition: background-color 160ms var(--ease-out), border-color 160ms ease;
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  box-shadow:
+    inset 2px 2px 5px var(--clay-sh-deep),
+    inset -2px -2px 4px var(--clay-hi);
+  transition:
+    background 240ms var(--ease-clay),
+    border-color 220ms var(--ease-clay),
+    box-shadow 260ms var(--ease-clay);
 }
 
 :root[data-theme='graphite'] .tactile-switch {
-  background: #14171c;
-  border-color: rgba(255, 255, 255, 0.16);
-  box-shadow: inset 2px 2px 4px rgba(0, 0, 0, 0.58);
+  background: #101216;
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow:
+    inset 2px 2px 5px rgba(0, 0, 0, 0.65),
+    inset -1px -1px 3px rgba(255, 255, 255, 0.04);
 }
 
 .tactile-switch[data-checked='true'] {
-  background: var(--ink);
-  border-color: var(--ink);
+  background: var(--accent-grad);
+  border-color: transparent;
+  box-shadow:
+    inset 1px 1px 3px rgba(0, 0, 0, 0.16),
+    0 0 0 3px var(--accent-soft),
+    0 6px 16px -4px var(--accent-glow);
 }
 
 .tactile-switch-thumb {
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   border-radius: 9999px;
-  background: var(--surface);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
+  background: linear-gradient(145deg, #ffffff, #e8ebef);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    0 3px 8px -1px rgba(14, 14, 16, 0.24);
   transform: translateX(0);
-  transition: transform 180ms var(--ease-out);
+  transition: transform 280ms var(--ease-clay);
+}
+
+:root[data-theme='graphite'] .tactile-switch-thumb {
+  background: linear-gradient(145deg, #2c313a, #191c22);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 3px 8px -1px rgba(0, 0, 0, 0.72);
 }
 
 :root[data-theme='graphite'] .tactile-switch[data-checked='true'] .tactile-switch-thumb {
-  background: #0d0f12;
+  background: linear-gradient(145deg, #1b1f25, #0c0e11);
 }
 
 .tactile-switch[data-checked='true'] .tactile-switch-thumb {
   transform: translateX(20px);
+}
+
+/* Barras de Pipeline em cápsula rebaixada (ref. AQP0YTFXZP) */
+.clay-pipeline-track {
+  background: var(--surface-recessed);
+  box-shadow:
+    inset 2.5px 3px 6px var(--clay-sh-deep),
+    inset -2.5px -2.5px 6px var(--clay-hi);
+}
+
+:root[data-theme='graphite'] .clay-pipeline-track {
+  background: #101216;
+  box-shadow:
+    inset 2.5px 3px 7px rgba(0, 0, 0, 0.68),
+    inset -1.5px -1.5px 4px rgba(255, 255, 255, 0.035);
+}
+
+.clay-pipeline-fill {
+  background: linear-gradient(180deg, rgba(130, 136, 146, 0.62), rgba(102, 108, 118, 0.78));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 2px 6px -2px rgba(14, 14, 16, 0.18);
+  transition: transform 340ms var(--ease-clay);
+}
+
+:root[data-theme='graphite'] .clay-pipeline-fill {
+  background: linear-gradient(180deg, rgba(156, 163, 175, 0.42), rgba(100, 107, 118, 0.56));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.clay-pipeline-fill[data-highlight='true'] {
+  background: var(--accent-grad);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    0 4px 12px -2px var(--accent-glow);
+}
+
+/* Tile ativo suave no rail recolhido (sem bloco laranja gritante — ref. AQP0YTFXZP) */
+.clay-rail-active-tile {
+  background: linear-gradient(145deg, #f8f9fb, #e8ebef);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    3px 4px 10px -3px var(--clay-sh-deep),
+    -3px -3px 8px -2px var(--clay-hi),
+    0 0 14px -4px var(--accent-glow);
+}
+
+:root[data-theme='graphite'] .clay-rail-active-tile {
+  background: linear-gradient(145deg, #22262e, #15181d);
+  border-color: rgba(168, 232, 24, 0.24);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    4px 5px 12px -3px rgba(0, 0, 0, 0.7),
+    0 0 14px -4px var(--accent-glow);
+}
+
+/* Pílula ativa elevada no sidebar expandido e segmented toggles */
+.clay-nav-active-pill {
+  background: linear-gradient(145deg, #f9fafb, #ebedf0);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    4px 5px 12px -5px var(--clay-sh-deep),
+    -2px -2px 8px -3px var(--clay-hi);
+}
+
+:root[data-theme='graphite'] .clay-nav-active-pill {
+  background: linear-gradient(145deg, #232830, #181b21);
+  border-color: rgba(255, 255, 255, 0.09);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    5px 6px 14px -6px rgba(0, 0, 0, 0.72);
+}
+
+/* Cavidade circular do dial KPI (ref. AQP0YTFXZP Revenue per person) */
+.clay-gauge-outer {
+  background: linear-gradient(145deg, #f6f7f9, #e8eaee);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.94),
+    9px 11px 22px -8px var(--clay-sh-deep),
+    -7px -7px 18px -6px var(--clay-hi);
+}
+
+:root[data-theme='graphite'] .clay-gauge-outer {
+  background: linear-gradient(145deg, #1b1f25, #121418);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    10px 12px 26px -8px rgba(0, 0, 0, 0.74),
+    -5px -5px 14px -6px rgba(255, 255, 255, 0.03);
+}
+
+.clay-gauge-inner {
+  background: var(--clay-surface);
+  box-shadow:
+    inset 4px 5px 10px -2px var(--clay-sh-deep),
+    inset -4px -4px 10px -2px var(--clay-hi);
+}
+
+:root[data-theme='graphite'] .clay-gauge-inner {
+  background: #12151a;
+  box-shadow:
+    inset 5px 6px 12px -2px rgba(0, 0, 0, 0.76),
+    inset -3px -3px 8px -2px rgba(255, 255, 255, 0.03);
 }
 
 /* Video 2: Cavidade e célula flutuante do AdaptiveCalendar (Semana <-> Mês) */
@@ -434,67 +596,69 @@
 }
 
 /* =====================================================================
-   WORKSPACE STUDIO (SaveInta...AQPc1L9 — Frost Branco Cromático / Graphite)
-   Superfícies esculpidas com realce especular superior e borda fina AA.
+   ONE CLAY, ONE SIGNAL (SaveInta...AQP0YTFXZP — Frost Matte / Graphite Matte)
+   Superfícies foscas contínuas com realce superior suave e sombra difusa.
    ===================================================================== */
 .studio-canvas {
-  background: linear-gradient(155deg, #eceeef 0%, #e5e7ea 100%);
+  background: linear-gradient(155deg, #ecedef 0%, #e4e6e9 100%);
 }
 
 :root[data-theme='graphite'] .studio-canvas {
-  background: linear-gradient(155deg, #101216 0%, #0b0d10 100%);
+  background: linear-gradient(155deg, #101216 0%, #0a0c0f 100%);
 }
 
 .studio-rail {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(240, 242, 245, 0.92));
-  border: 1px solid rgba(255, 255, 255, 0.95);
+  background: linear-gradient(165deg, #f3f4f6 0%, #eaeced 100%);
+  border: 1px solid rgba(255, 255, 255, 0.88);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 1),
-    0 14px 32px -18px rgba(17, 24, 39, 0.24),
-    0 0 0 1px rgba(17, 24, 39, 0.06);
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    7px 10px 24px -10px var(--clay-sh-deep),
+    -4px -4px 16px -6px var(--clay-hi);
 }
 
 :root[data-theme='graphite'] .studio-rail {
-  background: linear-gradient(180deg, #1f2329, #16191e);
-  border-color: rgba(255, 255, 255, 0.1);
+  background: linear-gradient(165deg, #181b20 0%, #121519 100%);
+  border-color: rgba(255, 255, 255, 0.075);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.09),
-    0 18px 36px -18px rgba(0, 0, 0, 0.72);
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    8px 12px 28px -10px rgba(0, 0, 0, 0.74),
+    -3px -3px 12px -6px rgba(255, 255, 255, 0.03);
 }
 
 .studio-panel {
-  background: linear-gradient(180deg, rgba(252, 252, 253, 0.96), rgba(243, 244, 246, 0.95));
-  border: 1px solid rgba(255, 255, 255, 0.92);
+  background: linear-gradient(165deg, #f4f5f7 0%, #ebedf0 100%);
+  border: 1px solid rgba(255, 255, 255, 0.84);
   box-shadow:
-    inset 0 1.5px 0 rgba(255, 255, 255, 1),
-    0 18px 38px -22px rgba(17, 24, 39, 0.22),
-    0 0 0 1px rgba(17, 24, 39, 0.07);
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.94),
+    8px 12px 26px -12px var(--clay-sh-deep),
+    -5px -5px 16px -8px var(--clay-hi);
 }
 
 :root[data-theme='graphite'] .studio-panel {
-  background: linear-gradient(180deg, #1f2329, #181b20);
-  border-color: rgba(255, 255, 255, 0.09);
+  background: linear-gradient(165deg, #171a1f 0%, #121519 100%);
+  border-color: rgba(255, 255, 255, 0.07);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    0 20px 42px -20px rgba(0, 0, 0, 0.72);
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    10px 14px 30px -12px rgba(0, 0, 0, 0.74),
+    -3px -3px 12px -6px rgba(255, 255, 255, 0.025);
 }
 
 .studio-pill-row {
-  background: linear-gradient(180deg, #ffffff, #f2f4f7);
-  border: 1px solid rgba(255, 255, 255, 0.95);
+  background: linear-gradient(145deg, #f7f8fa, #eceef1);
+  border: 1px solid rgba(255, 255, 255, 0.88);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 1),
-    0 6px 14px -8px rgba(17, 24, 39, 0.18),
-    0 0 0 1px rgba(17, 24, 39, 0.06);
-  transition: transform 140ms var(--ease-out), box-shadow 150ms var(--ease-out);
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    4px 6px 14px -8px var(--clay-sh-deep),
+    -3px -3px 10px -6px var(--clay-hi);
+  transition: transform 200ms var(--ease-clay), box-shadow 220ms var(--ease-clay);
 }
 
 :root[data-theme='graphite'] .studio-pill-row {
-  background: linear-gradient(180deg, #272c34, #1e2228);
-  border-color: rgba(255, 255, 255, 0.08);
+  background: linear-gradient(145deg, #1d2127, #15181d);
+  border-color: rgba(255, 255, 255, 0.065);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.07),
-    0 8px 18px -10px rgba(0, 0, 0, 0.65);
+    inset 0 1px 0 rgba(255, 255, 255, 0.055),
+    5px 7px 16px -8px rgba(0, 0, 0, 0.68);
 }
 
 .studio-pill-row:active {
@@ -502,27 +666,31 @@
 }
 
 .studio-progress-track {
-  background: rgba(17, 24, 39, 0.1);
-  box-shadow: inset 0 1px 2px rgba(17, 24, 39, 0.14);
+  background: var(--surface-recessed);
+  box-shadow:
+    inset 1.5px 2px 4px var(--clay-sh-deep),
+    inset -1.5px -1.5px 3px var(--clay-hi);
 }
 
 :root[data-theme='graphite'] .studio-progress-track {
-  background: rgba(255, 255, 255, 0.1);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.55);
+  background: #101216;
+  box-shadow:
+    inset 1.5px 2px 5px rgba(0, 0, 0, 0.65),
+    inset -1px -1px 2px rgba(255, 255, 255, 0.03);
 }
 
 .studio-progress-bar {
   background: var(--accent-grad-animated);
   background-size: 200% 100%;
-  animation: accent-shimmer-flow 3.8s linear infinite;
-  box-shadow: 0 0 12px -2px var(--accent-glow);
-  transition: transform 280ms var(--ease-out);
+  animation: accent-shimmer-flow 4.4s linear infinite;
+  box-shadow: 0 0 10px -2px var(--accent-glow);
+  transition: transform 340ms var(--ease-clay);
   transform-origin: left center;
 }
 
 .studio-display-num {
-  font-weight: 700;
-  letter-spacing: -0.045em;
+  font-weight: 500;
+  letter-spacing: -0.04em;
   line-height: 0.98;
   font-variant-numeric: tabular-nums lining-nums;
 }

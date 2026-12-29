@@ -48,19 +48,53 @@
     inset 0 -2px 6px rgba(0, 0, 0, 0.45);
 }
 
-/* Cápsula flutuante Preto Cadillac Premium (gatilho central Shift+Tab) */
+/* Cápsula flutuante Preto Cadillac Premium + anel de aura multicolor (ref. AQNUsyN Focus | Space) */
 .cadillac-capsule {
-  background: var(--cadillac-surface);
+  background: linear-gradient(160deg, #171a20 0%, #0e1014 55%, #07080b 100%);
   color: var(--cadillac-ink);
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  border: 2px solid rgba(255, 255, 255, 0.9);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.24),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.6),
-    0 18px 36px -12px rgba(0, 0, 0, 0.52);
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.65),
+    0 14px 30px -10px rgba(14, 14, 16, 0.42),
+    0 2px 6px rgba(14, 14, 16, 0.18);
   user-select: none;
   -webkit-user-select: none;
   touch-action: manipulation;
-  transition: transform 140ms var(--ease-out), box-shadow 160ms var(--ease-out);
+  transition: transform 220ms var(--ease-clay), box-shadow 240ms var(--ease-clay);
+}
+
+:root[data-theme='graphite'] .cadillac-capsule {
+  border-color: rgba(255, 255, 255, 0.22);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 18px 36px -10px rgba(0, 0, 0, 0.78);
+}
+
+.aura-glow-ring {
+  position: relative;
+  border-radius: 9999px;
+  padding: 2px;
+  background: conic-gradient(
+    from 210deg,
+    #2563eb 0deg,
+    #38bdf8 65deg,
+    #ff7a18 175deg,
+    #f59e0b 235deg,
+    #0ea5e9 305deg,
+    #2563eb 360deg
+  );
+  box-shadow:
+    -3px 0 12px -2px rgba(56, 189, 248, 0.65),
+    3px 2px 12px -2px rgba(255, 122, 24, 0.65);
+}
+
+.aura-glow-ring-inner {
+  display: grid;
+  place-items: center;
+  border-radius: 9999px;
+  background: #0c0e12;
+  color: #f8f9fb;
 }
 
 .cadillac-capsule:active {
@@ -69,10 +103,12 @@
 
 @media (hover: hover) and (pointer: fine) {
   .cadillac-capsule:hover {
-    transform: translateY(-1px);
+    transform: translateY(-2px);
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.34),
-      0 22px 42px -12px rgba(0, 0, 0, 0.62);
+      inset 0 1px 0 rgba(255, 255, 255, 0.28),
+      0 20px 38px -10px rgba(14, 14, 16, 0.52),
+      -6px 0 18px -8px rgba(56, 189, 248, 0.4),
+      6px 0 18px -8px rgba(255, 122, 24, 0.4);
   }
 }
 
@@ -138,63 +174,120 @@
 .radial-wedge-path {
   fill: var(--radial-wedge-fill);
   stroke: var(--radial-wedge-stroke);
-  stroke-width: 1.5;
-  transition: fill 130ms var(--ease-out);
+  stroke-width: 1.25;
+  transition:
+    d 260ms var(--ease-clay),
+    fill 200ms var(--ease-clay),
+    stroke 180ms var(--ease-clay),
+    filter 220ms var(--ease-clay);
   cursor: pointer;
 }
 
 .radial-wedge-path[data-active='true'] {
-  fill: url(#rtq-radial-accent-grad);
-  stroke: var(--accent-strong);
+  fill: #111318;
+  stroke: rgba(255, 255, 255, 0.14);
+}
+
+:root[data-theme='graphite'] .radial-wedge-path[data-active='true'] {
+  fill: #f0f2f5;
+  stroke: rgba(255, 255, 255, 0.5);
+}
+
+.radial-wedge-path[data-aura='true'] {
+  filter: url(#rtq-radial-aura-filter);
+}
+
+.radial-active-label {
+  color: #ffffff;
+}
+
+:root[data-theme='graphite'] .radial-active-label {
+  color: #0e0e10;
 }
 
 .radial-sub-pill {
-  background: var(--lunar-surface);
-  color: var(--ink);
-  border: 1px solid var(--line-strong);
-  box-shadow: 0 8px 20px -8px rgba(0, 0, 0, 0.28);
+  background: rgba(235, 238, 244, 0.96);
+  color: #0e0e10;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    0 8px 18px -8px rgba(14, 14, 16, 0.22);
   user-select: none;
   touch-action: manipulation;
-  transition: transform 130ms var(--ease-out), background-color 130ms ease, color 130ms ease;
+  transition:
+    transform 220ms var(--ease-clay),
+    background 200ms var(--ease-clay),
+    color 180ms var(--ease-clay),
+    box-shadow 220ms var(--ease-clay),
+    border-color 180ms var(--ease-clay);
+}
+
+:root[data-theme='graphite'] .radial-sub-pill {
+  background: rgba(28, 32, 40, 0.96);
+  color: #f3f4f6;
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: 0 10px 22px -8px rgba(0, 0, 0, 0.72);
 }
 
 .radial-sub-pill:active {
-  transform: scale(0.95);
+  transform: translate(-50%, -50%) rotate(var(--sub-rot, 0deg)) scale(0.95);
+}
+
+.radial-sub-pill[data-sub-active='true'],
+.radial-sub-pill:focus-visible {
+  background: #0d0f13;
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.22);
+  box-shadow:
+    0 0 0 1.5px rgba(56, 189, 248, 0.72),
+    -4px -2px 14px -1px rgba(56, 189, 248, 0.58),
+    4px 2px 16px -1px rgba(255, 122, 24, 0.65),
+    0 12px 26px -8px rgba(0, 0, 0, 0.45);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .radial-sub-pill:hover {
-    background: var(--accent-grad);
-    border-color: transparent;
-    color: var(--accent-ink);
-    box-shadow: 0 8px 22px -6px var(--accent-glow);
+    background: #0d0f13;
+    color: #ffffff;
+    border-color: rgba(255, 255, 255, 0.22);
+    box-shadow:
+      0 0 0 1.5px rgba(56, 189, 248, 0.72),
+      -4px -2px 14px -1px rgba(56, 189, 248, 0.58),
+      4px 2px 16px -1px rgba(255, 122, 24, 0.65),
+      0 12px 26px -8px rgba(0, 0, 0, 0.45);
   }
 }
 
-/* Logo superior sincronizada com o tema: Branco + Laranja (Claro) / Preto + Verde Limão (Preto) */
+/* Logo superior sincronizada com o tema: Branco + Laranja fosco (Claro) / Preto + Verde Limão fosco (Preto) */
 .brand-logo-tile {
-  background: #ffffff;
-  color: #ff6210;
-  border: 1px solid rgba(17, 24, 39, 0.14);
+  background: linear-gradient(145deg, #ffffff, #eef0f3);
+  color: #f26419;
+  border: 1px solid rgba(255, 255, 255, 0.96);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 1),
-    0 8px 18px -6px rgba(255, 98, 16, 0.34);
+    3px 4px 10px -4px rgba(14, 14, 16, 0.14),
+    -2px -2px 6px -2px rgba(255, 255, 255, 0.9),
+    0 0 12px -4px rgba(242, 100, 25, 0.28);
 }
 
 :root[data-theme='graphite'] .brand-logo-tile {
-  background: #0b0d10;
-  color: #b8f514;
-  border: 1px solid rgba(184, 245, 20, 0.32);
+  background: linear-gradient(145deg, #16191e, #0a0c0f);
+  color: #a8e818;
+  border: 1px solid rgba(168, 232, 24, 0.26);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    0 8px 20px -6px rgba(184, 245, 20, 0.28);
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    4px 5px 12px -4px rgba(0, 0, 0, 0.72),
+    0 0 12px -4px rgba(168, 232, 24, 0.22);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .cadillac-capsule,
   .cadillac-rocker,
   .radial-wedge-path,
-  .radial-sub-pill {
+  .radial-sub-pill,
+  .sidebar-shell,
+  .clay-pipeline-fill,
+  .clay-cta-circle {
     transition-duration: 0ms !important;
   }
 }

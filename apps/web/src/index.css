@@ -39,32 +39,39 @@
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 
-  /* Superfícies Light (Frost — Spec Mullion Neo-Industrial) */
-  --bg-outer: #eef0f3;
-  --bg-canvas: #eef0f3;
-  --surface-recessed: #e5e8ec;
-  --surface: #ffffff;
-  --surface-muted: #f4f6f9;
-  --surface-subtle: #e9ecf1;
+  /* Superfícies Light (Frost — One Clay, One Signal · #ECEDEF) */
+  --bg-outer: #ecedef;
+  --bg-canvas: #ecedef;
+  --surface-recessed: #e3e5e8;
+  --surface: #f4f5f7;
+  --surface-muted: #eceef0;
+  --surface-subtle: #e6e8eb;
+  --clay-surface: #f1f2f4;
+  --clay-hi: rgba(255, 255, 255, 0.92);
+  --clay-sh: rgba(14, 14, 16, 0.085);
+  --clay-sh-deep: rgba(14, 14, 16, 0.14);
+  --ease-clay: cubic-bezier(0.22, 1, 0.36, 1);
 
-  /* Texto & Bordas (WCAG AA >= 4.5:1 em Frost claro e sob luz forte) */
-  --ink: #0f1114;
-  --ink-2: #434a57;
-  --ink-3: #565e6b;
-  --line: rgba(17, 24, 39, 0.11);
-  --line-strong: rgba(17, 24, 39, 0.22);
+  /* Texto & Bordas (spec One Clay + WCAG AA >= 4.5:1) */
+  --ink: #0e0e10;
+  --ink-2: #52565e;
+  --ink-3: #646971;
+  --ink-mark: #8f939a;
+  --line: rgba(14, 14, 16, 0.11);
+  --line-strong: rgba(14, 14, 16, 0.18);
+  --leader: rgba(14, 14, 16, 0.32);
 
-  /* Accent dinâmico Frost (Claro): Laranja degradê e dinâmico (ref. AQNmJR_or) */
-  --accent: #ff6210;
-  --accent-strong: #e04800;
-  --accent-end: #ffb347;
+  /* Accent dinâmico Frost (Claro): Laranja fosco suave (One Clay Signal) */
+  --accent: #f26419;
+  --accent-strong: #d9510c;
+  --accent-end: #ff9a52;
   --accent-ink: #ffffff;
   --accent-text: #c2410c;
-  --accent-soft: rgba(255, 98, 16, 0.13);
-  --accent-ring: rgba(255, 98, 16, 0.4);
-  --accent-glow: rgba(255, 98, 16, 0.34);
-  --accent-grad: linear-gradient(135deg, #ff4d00 0%, #ff7a18 52%, #ffb347 100%);
-  --accent-grad-animated: linear-gradient(90deg, #ff4d00 0%, #ff7a18 35%, #ffb347 55%, #ff4d00 100%);
+  --accent-soft: rgba(242, 100, 25, 0.12);
+  --accent-ring: rgba(242, 100, 25, 0.34);
+  --accent-glow: rgba(242, 100, 25, 0.28);
+  --accent-grad: linear-gradient(135deg, #ea580c 0%, #f97316 54%, #fb923c 100%);
+  --accent-grad-animated: linear-gradient(90deg, #ea580c 0%, #f97316 38%, #fb923c 58%, #ea580c 100%);
 
   /* Aliases compatíveis com todo o ERP (sincronizados com --accent dinâmico) */
   --lime: var(--accent);
@@ -87,11 +94,11 @@
   --blue-ink: #1f2937;
   --blue-soft: rgba(55, 65, 81, 0.1);
 
-  /* Rail invertido (contraste Neo-Industrial) */
-  --rail-bg: #141619;
-  --rail-border: rgba(255, 255, 255, 0.08);
-  --rail-ink: #f5f7fa;
-  --rail-muted: rgba(245, 247, 250, 0.58);
+  /* Contraste escuro discreto (badges / botões dark sem faixa abrupta no sidebar) */
+  --rail-bg: #181a1e;
+  --rail-border: rgba(14, 14, 16, 0.08);
+  --rail-ink: #f4f5f7;
+  --rail-muted: rgba(244, 245, 247, 0.62);
 
   /* Sombras Neumórficas (exclusivas para o setor de Login / Senha / 2FA) */
   --auth-input-bg: #f1f3f6;
@@ -106,32 +113,38 @@
 }
 
 :root[data-theme='graphite'] {
-  /* Superfícies Dark (Graphite — Spec Mullion Neo-Industrial) */
+  /* Superfícies Dark (Graphite — One Clay Black Matte) */
   --bg-outer: #0d0f12;
   --bg-canvas: #0d0f12;
-  --surface-recessed: #14171c;
-  --surface: #1a1d23;
-  --surface-muted: #14171c;
-  --surface-subtle: #22262e;
+  --surface-recessed: #101216;
+  --surface: #16191e;
+  --surface-muted: #13161b;
+  --surface-subtle: #1e2229;
+  --clay-surface: #16191e;
+  --clay-hi: rgba(255, 255, 255, 0.055);
+  --clay-sh: rgba(0, 0, 0, 0.58);
+  --clay-sh-deep: rgba(0, 0, 0, 0.74);
 
   /* Texto & Bordas (WCAG AA >= 4.5:1 em Graphite escuro) */
-  --ink: #f5f7fa;
-  --ink-2: #c5cbd5;
-  --ink-3: #9ca5b4;
-  --line: rgba(255, 255, 255, 0.11);
-  --line-strong: rgba(255, 255, 255, 0.22);
+  --ink: #f3f4f6;
+  --ink-2: #c2c8d2;
+  --ink-3: #969fae;
+  --ink-mark: #676f7d;
+  --line: rgba(255, 255, 255, 0.09);
+  --line-strong: rgba(255, 255, 255, 0.17);
+  --leader: rgba(255, 255, 255, 0.28);
 
-  /* Accent dinâmico Graphite (Preto): Verde limão degradê e dinâmico */
-  --accent: #b8f514;
-  --accent-strong: #8ee000;
-  --accent-end: #d9ff5b;
+  /* Accent dinâmico Graphite (Preto): Verde limão fosco suave (One Clay Signal) */
+  --accent: #a8e818;
+  --accent-strong: #84c900;
+  --accent-end: #cdf565;
   --accent-ink: #090b0e;
-  --accent-text: #c4f82a;
-  --accent-soft: rgba(184, 245, 20, 0.16);
-  --accent-ring: rgba(184, 245, 20, 0.46);
-  --accent-glow: rgba(184, 245, 20, 0.3);
-  --accent-grad: linear-gradient(135deg, #d9ff5b 0%, #a3f000 50%, #5fd100 100%);
-  --accent-grad-animated: linear-gradient(90deg, #5fd100 0%, #a3f000 35%, #d9ff5b 55%, #5fd100 100%);
+  --accent-text: #bef264;
+  --accent-soft: rgba(168, 232, 24, 0.14);
+  --accent-ring: rgba(168, 232, 24, 0.36);
+  --accent-glow: rgba(168, 232, 24, 0.24);
+  --accent-grad: linear-gradient(135deg, #c6f64f 0%, #9fe212 52%, #6ec100 100%);
+  --accent-grad-animated: linear-gradient(90deg, #6ec100 0%, #9fe212 36%, #c6f64f 58%, #6ec100 100%);
 
   /* Semântica adaptada para contraste Dark */
   --red: #f87171;
@@ -557,9 +570,11 @@ body {
 
   .sidebar-shell {
     transition:
-      background-color 200ms var(--ease-out),
-      color 160ms ease,
-      border-color 180ms ease;
+      width 340ms var(--ease-clay),
+      background-color 280ms var(--ease-clay),
+      box-shadow 280ms var(--ease-clay),
+      color 200ms var(--ease-clay),
+      border-color 220ms var(--ease-clay);
   }
 
   .rail-tooltip {

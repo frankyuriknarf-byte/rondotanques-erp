@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { BarChart3, Calendar, Grip, Waves } from 'lucide-react';
+import { Activity, BarChart3, Calendar, Grip, Waves } from 'lucide-react';
 import {
   buildOverviewTimeline,
   type CustomDateRange,
@@ -9,7 +9,26 @@ import {
 import { formatBrl } from '../../domain/money.js';
 import type { ErpDatabase } from '../../domain/types.js';
 
-export type ChartMode = 'dots' | 'breakdown' | 'bars';
+export type ChartMode = 'spline' | 'dots' | 'breakdown' | 'bars';
+
+function buildSmoothSplinePath(pts: ReadonlyArray<{ x: number; y: number }>): string {
+  if (pts.length === 0) return '';
+  if (pts.length === 1) return `M ${pts[0]?.x.toFixed(2) ?? 0} ${pts[0]?.y.toFixed(2) ?? 0}`;
+  const parts: string[] = [`M ${pts[0]?.x.toFixed(2) ?? 0} ${pts[0]?.y.toFixed(2) ?? 0}`];
+  for (let i = 0; i < pts.length - 1; i += 1) {
+    const p0 = pts[Math.max(0, i - 1)] ?? pts[i];
+    const p1 = pts[i];
+    const p2 = pts[i + 1];
+    const p3 = pts[Math.min(pts.length - 1, i + 2)] ?? p2;
+    if (!p0 || !p1 || !p2 || !p3) continue;
+    const cp1x = p1.x + (p2.x - p0.x) / 6;
+    const cp1y = p1.y + (p2.y - p0.y) / 6;
+    const cp2x = p2.x - (p3.x - p1.x) / 6;
+    const cp2y = p2.y - (p3.y - p1.y) / 6;
+    parts.push(`C ${cp1x.toFixed(2)} ${cp1y.toFixed(2)}, ${cp2x.toFixed(2)} ${cp2y.toFixed(2)}, ${p2.x.toFixed(2)} ${p2.y.toFixed(2)}`);
+  }
+  return parts.join(' ');
+}
 
 interface OverviewChartProps {
   db: ErpDatabase;
@@ -78,6 +97,7 @@ export const OverviewChart: React.FC<OverviewChartProps> = ({
         >
           {(
             [
+              ['spline', Activity, 'Curva', 'Curva contínua de receita', 'One Clay · Curva contínua com área suave'],
               ['dots', Grip, 'Matriz', 'Matriz de valores por dia', 'Halftone · Matriz de valores por dia'],
               ['breakdown', Waves, 'Fluxo', 'Detalhamento por tipo de serviço', 'Ridgelines · Detalhamento por tipo de serviço'],
               ['bars', BarChart3, 'Barras', 'Barras com datas e valores R$', 'Skyline 3D · Barras com datas e valores R$'],
@@ -174,6 +194,125 @@ export const OverviewChart: React.FC<OverviewChartProps> = ({
           </div>
         ) : (
           <>
+            {mode === 'spline' && (() => {
+              const svgW = 640;
+              const svgH = 148;
+              const padX = 24;
+              const padTop = 18;
+              const padBottom = 18;
+              const usableW = svgW - padX * 2;
+              const usableH = svgH - padTop - padBottom;
+              const count = Math.max(1, series.buckets.length);
+              const pts = series.buckets.map((bucket, idx) => ({
+                x: count === 1 ? svgW / 2 : padX + (idx / (count - 1)) * usableW,
+                y: padTop + (1 - Math.max(0, bucket.revenueCents) / maxRevenueCents) * usableH,
+                bucket,
+                idx,
+              }));
+              const linePath = buildSmoothSplinePath(pts);
+              const firstPt = pts[0];
+              const lastPt = pts[pts.length - 1];
+              const areaPath =
+                firstPt && lastPt
+                  ? `${linePath} L ${lastPt.x.toFixed(2)} ${svgH - padBottom} L ${firstPt.x.toFixed(2)} ${svgH - padBottom} Z`
+                  : '';
+              const avgRatio =
+                series.buckets.length > 0
+                  ? series.buckets.reduce((s, b) => s + b.revenueCents, 0) / series.buckets.length / maxRevenueCents
+                  : 0;
+              const baselineY = padTop + (1 - avgRatio) * usableH;
+              const focusIdx = hoveredIdx !== null ? hoveredIdx : series.peakIndex;
+              const focusPt = pts[focusIdx] ?? lastPt;
+
+              return (
+                <div data-testid="chart-spline" className="relative h-[176px] w-full pt-2">
+                  {focusPt ? (
+                    <div
+                      style={{
+                        left: `${Math.min(82, Math.max(18, (focusPt.x / svgW) * 100))}%`,
+                      }}
+                      className="clay-nav-active-pill pointer-events-none absolute -top-1 z-20 -translate-x-1/2 rounded-full px-3 py-1 text-[11px] font-semibold whitespace-nowrap text-[var(--ink)]"
+                    >
+                      {focusPt.bucket.dateLabel} ·{' '}
+                      <span className="num text-[var(--accent-text)]">{formatBrl(focusPt.bucket.revenueCents)}</span>
+                    </div>
+                  ) : null}
+
+                  <svg
+                    viewBox={`0 0 ${svgW} ${svgH}`}
+                    preserveAspectRatio="none"
+                    className="h-[144px] w-full overflow-visible"
+                    aria-label="Gráfico de curva de receita"
+                  >
+                    <defs>
+                      <linearGradient id="rtq-clay-spline-area" x1="0%" y1="0%" x2="0%" y2="100%">
+                        <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.28" />
+                        <stop offset="100%" stopColor="var(--accent)" stopOpacity="0.01" />
+                      </linearGradient>
+                    </defs>
+
+                    <line
+                      x1={padX}
+                      y1={baselineY}
+                      x2={svgW - padX}
+                      y2={baselineY}
+                      stroke="var(--leader)"
+                      strokeDasharray="3 5"
+                      strokeWidth="1.2"
+                    />
+                    {areaPath ? <path d={areaPath} fill="url(#rtq-clay-spline-area)" /> : null}
+                    {linePath ? (
+                      <path
+                        d={linePath}
+                        fill="none"
+                        stroke="var(--accent)"
+                        strokeWidth="2.8"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    ) : null}
+                    {pts.map((pt) => {
+                      const isFocus = pt.idx === focusIdx;
+                      return (
+                        <g
+                          key={pt.bucket.key}
+                          tabIndex={0}
+                          role="group"
+                          aria-label={`${pt.bucket.fullRangeLabel}: ${pt.bucket.count} pedido(s), ${formatBrl(pt.bucket.revenueCents)}`}
+                          onMouseEnter={() => setHoveredIdx(pt.idx)}
+                          onMouseLeave={() => setHoveredIdx(null)}
+                          onFocus={() => setHoveredIdx(pt.idx)}
+                          onBlur={() => setHoveredIdx(null)}
+                          className="cursor-pointer outline-none"
+                        >
+                          <circle cx={pt.x} cy={pt.y} r={14} fill="transparent" />
+                          {isFocus ? (
+                            <circle cx={pt.x} cy={pt.y} r={9} fill="var(--accent)" fillOpacity="0.2" />
+                          ) : null}
+                          <circle
+                            cx={pt.x}
+                            cy={pt.y}
+                            r={isFocus ? 5.2 : 3.8}
+                            fill={isFocus ? 'var(--accent)' : 'var(--surface)'}
+                            stroke="var(--accent)"
+                            strokeWidth="2.2"
+                          />
+                        </g>
+                      );
+                    })}
+                  </svg>
+
+                  <div className="mt-1 flex items-center justify-between px-4">
+                    {series.buckets.map((b) => (
+                      <span key={b.key} className="num text-[10.5px] font-medium text-[var(--ink-3)]">
+                        {b.dateLabel}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
+
             {mode === 'dots' && (
           <div className="flex h-[168px] items-end justify-between gap-2 px-2">
             {series.buckets.map((bucket, colIdx) => {

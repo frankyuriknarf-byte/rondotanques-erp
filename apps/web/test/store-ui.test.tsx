@@ -537,10 +537,10 @@ describe('ErpProvider store & UI integration', () => {
     expect(screen.getByText('Rondotanques Adesivos')).toBeInTheDocument();
     expect(screen.getByText('Pedidos ativos')).toBeInTheDocument();
 
-    // Testa alternância Barra Branca Expandida <-> Barra Preta Retraída (sem 24H) e Fluxo de trabalhos
+    // Testa alternância Barra Expandida <-> Rail Retraído (superfície unificada One Clay studio-rail)
     const expandedSidebar = screen.getByLabelText('Barra lateral expandida');
     expect(expandedSidebar.getAttribute('data-sidebar-state')).toBe('expanded');
-    expect(expandedSidebar.className).toContain('bg-white');
+    expect(expandedSidebar.className).toContain('studio-rail');
     expect(within(expandedSidebar).getByText('Fluxo de trabalhos')).toBeInTheDocument();
     expect(within(expandedSidebar).queryByText('Ao vivo')).not.toBeInTheDocument();
     expect(within(expandedSidebar).queryByText('Em produção')).not.toBeInTheDocument();
