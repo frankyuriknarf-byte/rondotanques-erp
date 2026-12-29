@@ -233,11 +233,69 @@
     0 0 0 2.5px var(--accent-soft);
 }
 
-.auth-otp-slot[data-error='true'] {
+.auth-otp-slot[data-error='true'],
+.auth-otp-slot[data-status='denied'] {
   border-color: var(--red);
   box-shadow:
     var(--auth-input-shadow),
     0 0 0 2.5px var(--red-soft);
+}
+
+.auth-otp-slot[data-status='verified'] {
+  border-color: var(--accent);
+  box-shadow:
+    var(--auth-input-shadow),
+    0 0 0 2.5px var(--accent-soft),
+    0 0 12px -2px var(--accent-glow);
+}
+
+@keyframes auth-dot-pop {
+  0% {
+    transform: scale(0.35);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(1.16);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.auth-dot-pop {
+  animation: auth-dot-pop 190ms var(--ease-out) both;
+}
+
+@keyframes auth-ring-pulse-ok {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.72;
+  }
+  100% {
+    transform: scale(1.24);
+    opacity: 0;
+  }
+}
+
+.auth-ring-pulse-ok {
+  animation: auth-ring-pulse-ok 520ms var(--ease-out) both;
+}
+
+@keyframes auth-ring-pulse-err {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(1.18);
+    opacity: 0;
+  }
+}
+
+.auth-ring-pulse-err {
+  animation: auth-ring-pulse-err 420ms var(--ease-out) both;
 }
 
 @keyframes auth-caret-blink {
@@ -340,6 +398,9 @@
   .auth-neu-input,
   .auth-neu-cta,
   .auth-otp-slot,
+  .auth-dot-pop,
+  .auth-ring-pulse-ok,
+  .auth-ring-pulse-err,
   .auth-caret-blink,
   .auth-keypad-btn,
   .auth-theme-thumb,

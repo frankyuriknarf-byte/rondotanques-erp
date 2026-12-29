@@ -79,6 +79,19 @@ export const AuthLockStage3D: React.FC<AuthLockStage3DProps> = ({
             hasError ? 'auth-shake' : ''
           }`}
         >
+          {/* Halo expansivo de reconhecimento ou negação */}
+          {verified ? (
+            <span
+              aria-hidden="true"
+              className="auth-ring-pulse-ok pointer-events-none absolute inset-0 rounded-full border-2 border-[var(--accent)]"
+            />
+          ) : hasError ? (
+            <span
+              aria-hidden="true"
+              className="auth-ring-pulse-err pointer-events-none absolute inset-0 rounded-full border-2 border-[var(--red)]"
+            />
+          ) : null}
+
           {/* Anel circular de progresso/verificação (Video 3 — transform rotate GPU) */}
           <svg
             viewBox="0 0 120 120"
@@ -220,9 +233,23 @@ export const AuthLockStage3D: React.FC<AuthLockStage3DProps> = ({
       {/* Rodapé micro-eyebrow (Spec §3) */}
       <div className="relative z-10 flex items-center justify-between gap-2 text-[10.5px] font-semibold tracking-[0.08em] text-[var(--ink-3)] uppercase">
         <span>ACESSO SEGURO</span>
-        <span className="inline-flex items-center gap-1.5 text-[var(--ink-2)]">
-          <span className="h-1.5 w-1.5 rounded-full bg-[var(--ink)]" />
-          Protegido por Token
+        <span
+          className={`inline-flex items-center gap-1.5 ${
+            verified ? 'text-[var(--accent-text)]' : hasError ? 'text-[var(--red)]' : 'text-[var(--ink-2)]'
+          }`}
+        >
+          <span
+            className={`h-1.5 w-1.5 rounded-full ${
+              verified ? 'bg-[var(--accent)]' : hasError ? 'bg-[var(--red)]' : 'bg-[var(--ink)]'
+            }`}
+          />
+          {verified
+            ? 'Identidade reconhecida'
+            : hasError
+              ? 'Acesso negado'
+              : busy
+                ? 'Validando…'
+                : 'Protegido por Token'}
         </span>
       </div>
     </div>

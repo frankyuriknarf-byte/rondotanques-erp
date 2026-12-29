@@ -409,6 +409,7 @@ export const AuthGate: React.FC = () => {
                       setSenha(next);
                       if (error) setError('');
                     }}
+                    verified={verified}
                     hasError={Boolean(error)}
                   />
 

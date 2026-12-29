@@ -218,6 +218,12 @@ describe('ERP v3 UI & Security — Fluxos Visuais, Idle Lock, ContextMenu, OCR e
     fireEvent.change(unlockPass, { target: { value: '*159753' } });
     fireEvent.click(screen.getByRole('button', { name: /desbloquear/i }));
     await waitFor(() => {
+      expect(screen.getByTestId('auth-3d-stage')).toHaveAttribute('data-verified', 'true');
+    });
+    act(() => {
+      vi.advanceTimersByTime(600);
+    });
+    await waitFor(() => {
       expect(screen.queryByTestId('idle-lock-overlay')).not.toBeInTheDocument();
     });
     // Continua na aba Almoxarifado -> Calculadora após desbloquear

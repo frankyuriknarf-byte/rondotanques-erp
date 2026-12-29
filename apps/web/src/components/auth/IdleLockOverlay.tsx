@@ -52,8 +52,19 @@ export const IdleLockOverlay: React.FC<IdleLockOverlayProps> = ({ onUnlocked }) 
         return;
       }
       setVerified(true);
-      setSenha('');
-      onUnlocked();
+      const reduceMotion =
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (reduceMotion) {
+        setSenha('');
+        onUnlocked();
+      } else {
+        window.setTimeout(() => {
+          setSenha('');
+          onUnlocked();
+        }, 480);
+      }
     } finally {
       busyRef.current = false;
       setBusy(false);
@@ -117,6 +128,7 @@ export const IdleLockOverlay: React.FC<IdleLockOverlayProps> = ({ onUnlocked }) 
                   setSenha(next);
                   if (error) setError('');
                 }}
+                verified={verified}
                 hasError={Boolean(error)}
                 inputRef={inputRef}
               />

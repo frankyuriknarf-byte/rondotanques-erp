@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { createEvent, fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { cleanup, createEvent, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
 import { AuthLockStage3D } from '../src/components/auth/AuthLockStage3D.js';
 import {
   computeSecurityRingProgress,
+  getCenterOutSlotOrder,
   MaskedPasswordField,
   TactileNumericKeypad,
 } from '../src/components/auth/MaskedPasswordField.js';
@@ -11,6 +12,9 @@ import { AdaptiveCalendar } from '../src/components/ui/AdaptiveCalendar.js';
 import { createBlankDb, seedDemoDb } from '../src/domain/seed.js';
 
 describe('Login mascarado (AQORgvq), anel de segurança e Calendário tátil (AQN8z_u)', () => {
+  afterEach(() => {
+    cleanup();
+  });
   it('computeSecurityRingProgress calcula progresso seguro do anel circular', () => {
     expect(computeSecurityRingProgress(0, false, false)).toBe(0);
     expect(computeSecurityRingProgress(3, false, false)).toBeCloseTo(0.5, 2);
@@ -53,11 +57,28 @@ describe('Login mascarado (AQORgvq), anel de segurança e Calendário tátil (AQ
     expect(input.type).toBe('password');
     expect(screen.queryByRole('button', { name: /mostrar senha|exibir senha|ocultar senha/i })).toBeNull();
 
-    // Digita senha secreta e garante que nenhum caractere aparece nos slots visuais
-    fireEvent.change(input, { target: { value: 'Abc9!zX#' } });
-    expect(container.textContent).not.toContain('Abc9!zX#');
-    expect(screen.getAllByTestId('masked-slot-filled')).toHaveLength(6);
-    expect(screen.getByTestId('masked-slot-overflow')).toHaveTextContent('+2');
+    // Digita senha secreta de 9 chars -> auto-expande para 8 slots, exibe +1 overflow e nunca mostra texto claro
+    fireEvent.change(input, { target: { value: 'Abc9!zX#Q' } });
+    expect(container.textContent).not.toContain('Abc9!zX#Q');
+    expect(screen.getByTestId('masked-password-field')).toHaveAttribute('data-slots', '8');
+    expect(screen.getByTestId('masked-password-field')).toHaveAttribute('data-fill-origin', 'center');
+    expect(screen.getAllByTestId('masked-slot-filled')).toHaveLength(8);
+    expect(screen.getByTestId('masked-slot-overflow')).toHaveTextContent('+1');
+
+    // Ordem simétrica do meio para os lados (6 e 8 slots)
+    expect(getCenterOutSlotOrder(6)).toEqual([2, 3, 1, 4, 0, 5]);
+    expect(getCenterOutSlotOrder(8)).toEqual([3, 4, 2, 5, 1, 6, 0, 7]);
+
+    // Toggle manual 6 <-> 8 slots
+    fireEvent.change(input, { target: { value: '12' } });
+    fireEvent.click(screen.getByTestId('slot-count-6'));
+    expect(screen.getByTestId('masked-password-field')).toHaveAttribute('data-slots', '6');
+    const filled6 = screen.getAllByTestId('masked-slot-filled').map((el) => el.getAttribute('data-slot-index'));
+    expect(filled6).toEqual(['2', '3']);
+    fireEvent.click(screen.getByTestId('slot-count-8'));
+    expect(screen.getByTestId('masked-password-field')).toHaveAttribute('data-slots', '8');
+    const filled8 = screen.getAllByTestId('masked-slot-filled').map((el) => el.getAttribute('data-slot-index'));
+    expect(filled8).toEqual(['3', '4']);
 
     // Bloqueia copy / cut / dragstart no campo de senha
     const copyEvent = createEvent.copy(input);
@@ -101,6 +122,25 @@ describe('Login mascarado (AQORgvq), anel de segurança e Calendário tátil (AQ
       <AuthLockStage3D verified={true} isDark={true} companyName="Rondotanques" progress={1} busy={false} hasError={false} />,
     );
     expect(stage).toHaveAttribute('data-verified', 'true');
+  });
+
+  it('MaskedPasswordField exibe estados visuais de reconhecimento e acesso negado', () => {
+    const { rerender } = render(
+      <MaskedPasswordField id="s-pass" name="rtq_s" label="Senha" value="*159753" onChange={() => undefined} verified={false} hasError={false} />,
+    );
+    expect(screen.getByTestId('masked-status-label')).toHaveTextContent('Mascarado');
+
+    rerender(
+      <MaskedPasswordField id="s-pass" name="rtq_s" label="Senha" value="*159753" onChange={() => undefined} verified={true} hasError={false} />,
+    );
+    expect(screen.getByTestId('masked-password-field')).toHaveAttribute('data-status', 'verified');
+    expect(screen.getByTestId('masked-status-label')).toHaveTextContent('Reconhecido');
+
+    rerender(
+      <MaskedPasswordField id="s-pass" name="rtq_s" label="Senha" value="000000" onChange={() => undefined} verified={false} hasError={true} />,
+    );
+    expect(screen.getByTestId('masked-password-field')).toHaveAttribute('data-status', 'denied');
+    expect(screen.getByTestId('masked-status-label')).toHaveTextContent('Negado');
   });
 
   it('AdaptiveCalendar exibe pílula deslizante Semana/Mês e tile flutuante no dia selecionado', () => {
