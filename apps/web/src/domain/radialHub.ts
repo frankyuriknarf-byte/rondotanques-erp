@@ -187,6 +187,7 @@ export function buildRadialHubItems(
       metricUnit: 'registros',
       subActions: [
         { id: 'rep-go', label: 'Abrir', action: 'navigate', tab: 'relatorios' },
+        { id: 'rep-docs', label: 'Docs', action: 'navigate', tab: 'documentos' },
         { id: 'rep-aud', label: 'Auditoria', action: 'navigate', tab: 'auditoria' },
       ],
     },

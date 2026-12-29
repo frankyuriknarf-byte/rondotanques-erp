@@ -73,12 +73,12 @@ describe('ERP v3 UI & Security — Fluxos Visuais, Idle Lock, ContextMenu, OCR e
     expect(secondaryPlates[1]).toHaveTextContent('IJK7L89');
   });
 
-  it('Req #9: OverviewChart em 30d renderiza curva contínua adaptativa com 30 pontos', () => {
+  it('Req #9: OverviewChart em 30d renderiza barras Pipeline adaptativas com 30 períodos', () => {
     const db = createBlankDb();
     seedDemoDb(db, 'Admin');
     render(<OverviewChart db={db} period="30d" />);
-    expect(screen.getByTestId('chart-spline')).toBeInTheDocument();
-    expect(screen.getAllByTestId('overview-spline-point')).toHaveLength(30);
+    expect(screen.getByTestId('chart-pipeline-bars')).toBeInTheDocument();
+    expect(screen.getAllByTestId('overview-pipeline-bar')).toHaveLength(30);
   });
 
   it('Req #11: Menu de contexto por botão direito abre, executa ação e fecha com Esc', () => {

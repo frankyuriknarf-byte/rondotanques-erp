@@ -558,10 +558,10 @@ describe('ErpProvider store & UI integration', () => {
     fireEvent.click(within(secDialog).getByRole('button', { name: /Autorizar e executar/i }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
-    // Testa gráfico único em curva adaptativa na Visão Geral
+    // Testa gráfico único em cápsulas padrão Pipeline na Visão Geral
     const nav = screen.getByRole('navigation', { name: 'Navegação principal' });
     fireEvent.click(within(nav).getByRole('button', { name: 'Visão Geral' }));
-    expect(screen.getByTestId('chart-spline')).toBeInTheDocument();
+    expect(screen.getByTestId('chart-pipeline-bars')).toBeInTheDocument();
 
     // Testa bloqueio e desbloqueio pela senha de YURIKNARF
     fireEvent.click(screen.getByRole('button', { name: /YURIKNARF/i }));

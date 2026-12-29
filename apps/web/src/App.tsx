@@ -22,6 +22,7 @@ import { KanbanView } from './views/KanbanView.js';
 import { ClientsView } from './views/ClientsView.js';
 import { InventoryView } from './views/InventoryView.js';
 import { FinanceView } from './views/FinanceView.js';
+import { DocumentsView } from './views/DocumentsView.js';
 import { ReportsView } from './views/ReportsView.js';
 import { AlertsView, AuditView } from './views/AuditAndAlertsViews.js';
 import { SettingsView } from './views/SettingsView.js';
@@ -152,6 +153,7 @@ export const ErpWorkspace: React.FC = () => {
           {safeTab === 'clientes' && <ClientsView onOpenOrder={(id) => setSelectedOrderId(id)} />}
           {safeTab === 'almox' && <InventoryView />}
           {safeTab === 'financeiro' && <FinanceView />}
+          {safeTab === 'documentos' && <DocumentsView onOpenOrder={(id) => setSelectedOrderId(id)} />}
           {safeTab === 'relatorios' && <ReportsView />}
           {safeTab === 'auditoria' && <AuditView />}
           {safeTab === 'alertas' && <AlertsView onOpenOrder={(id) => setSelectedOrderId(id)} />}

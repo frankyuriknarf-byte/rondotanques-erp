@@ -257,10 +257,15 @@ export const RadialCommandHub: React.FC<RadialCommandHubProps> = ({
                 aria-label="Módulos do ERP"
               >
                 <defs>
-                  {/* Aura multicolor azul-ciano + âmbar-laranja fiel às referências AQNUsyN */}
-                  <filter id="rtq-radial-aura-filter" x="-30%" y="-30%" width="160%" height="160%">
-                    <feDropShadow dx="-4" dy="-3" stdDeviation="6" floodColor="#38bdf8" floodOpacity="0.62" />
-                    <feDropShadow dx="4" dy="3" stdDeviation="7" floodColor="#ff7a18" floodOpacity="0.68" />
+                  {/* Aura multicolor animada (azul-ciano + âmbar-laranja) com gradiente real — compatível com Dark/Light */}
+                  <linearGradient id="rtq-aura-stroke-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stopColor="#38bdf8" />
+                    <stop offset="38%" stopColor="#2563eb" />
+                    <stop offset="70%" stopColor="#ff7a18" />
+                    <stop offset="100%" stopColor="#a8e818" />
+                  </linearGradient>
+                  <filter id="rtq-radial-aura-blur" x="-35%" y="-35%" width="170%" height="170%">
+                    <feGaussianBlur stdDeviation="5.5" />
                   </filter>
                 </defs>
 
@@ -320,6 +325,17 @@ export const RadialCommandHub: React.FC<RadialCommandHubProps> = ({
                       onClick={() => executeModule(item.id)}
                       className="outline-none"
                     >
+                      {showAura ? (
+                        <path
+                          d={pathD}
+                          stroke="url(#rtq-aura-stroke-grad)"
+                          strokeWidth="12"
+                          filter="url(#rtq-radial-aura-blur)"
+                          className="radial-wedge-aura"
+                          data-testid="radial-wedge-aura-layer"
+                          aria-hidden="true"
+                        />
+                      ) : null}
                       <path
                         d={pathD}
                         data-active={isActive ? 'true' : 'false'}

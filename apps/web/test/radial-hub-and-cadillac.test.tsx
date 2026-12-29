@@ -67,8 +67,9 @@ describe('Radial Command Hub (Shift+Tab) & Cadillac/Lunar Design System (TDD)', 
     const kanbanWedge = screen.getByTestId('radial-wedge-kanban');
     fireEvent.mouseEnter(kanbanWedge);
     expect(kanbanWedge).toHaveAttribute('data-expanded', 'true');
-    const kanbanPath = kanbanWedge.querySelector('path');
+    const kanbanPath = kanbanWedge.querySelector('path[data-aura]');
     expect(kanbanPath).toHaveAttribute('data-aura', 'true');
+    expect(screen.getByTestId('radial-wedge-aura-layer')).toBeInTheDocument();
 
     const newSub = screen.getByTestId('radial-subaction-kanban-new');
     expect(newSub).toBeInTheDocument();

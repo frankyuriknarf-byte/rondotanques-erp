@@ -127,13 +127,13 @@ describe('Sistema Visual Dinâmico (Frost Laranja / Graphite Verde Limão), Auth
     expect(pickedIso).toBe('');
   });
 
-  it('OverviewChart mantém apenas curva contínua adaptativa (sem botões de outros gráficos)', () => {
+  it('OverviewChart mantém apenas barras verticais padrão Pipeline (sem botões de outros gráficos)', () => {
     const db = createBlankDb();
     seedDemoDb(db);
 
     render(<OverviewChart db={db} period="7d" />);
-    expect(screen.getByTestId('overview-chart-canvas')).toHaveAttribute('data-chart-mode', 'spline');
-    expect(screen.getByTestId('chart-spline')).toBeInTheDocument();
+    expect(screen.getByTestId('overview-chart-canvas')).toHaveAttribute('data-chart-mode', 'pipeline');
+    expect(screen.getByTestId('chart-pipeline-bars')).toBeInTheDocument();
     expect(screen.queryByTestId('chart-mode-dots')).toBeNull();
     expect(screen.queryByTestId('chart-mode-breakdown')).toBeNull();
     expect(screen.queryByTestId('chart-mode-bars')).toBeNull();

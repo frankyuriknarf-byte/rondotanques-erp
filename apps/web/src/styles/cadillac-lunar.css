@@ -102,25 +102,50 @@
     0 18px 36px -10px rgba(0, 0, 0, 0.78);
 }
 
+@keyframes aura-ring-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes radial-aura-breathe {
+  0%, 100% {
+    opacity: 0.72;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
 .aura-glow-ring {
   position: relative;
   border-radius: 9999px;
   padding: 2px;
+  overflow: hidden;
+  box-shadow:
+    -3px 0 14px -2px rgba(56, 189, 248, 0.72),
+    3px 2px 14px -2px rgba(255, 122, 24, 0.72);
+}
+
+.aura-glow-ring::before {
+  content: '';
+  position: absolute;
+  inset: -45%;
   background: conic-gradient(
-    from 210deg,
+    from 0deg,
     #2563eb 0deg,
-    #38bdf8 65deg,
-    #ff7a18 175deg,
-    #f59e0b 235deg,
-    #0ea5e9 305deg,
+    #38bdf8 70deg,
+    #ff7a18 165deg,
+    #f59e0b 225deg,
+    #a8e818 285deg,
+    #0ea5e9 325deg,
     #2563eb 360deg
   );
-  box-shadow:
-    -3px 0 12px -2px rgba(56, 189, 248, 0.65),
-    3px 2px 12px -2px rgba(255, 122, 24, 0.65);
+  animation: aura-ring-spin 5.5s linear infinite;
 }
 
 .aura-glow-ring-inner {
+  position: relative;
+  z-index: 1;
   display: grid;
   place-items: center;
   border-radius: 9999px;
@@ -219,13 +244,26 @@
   stroke: rgba(255, 255, 255, 0.14);
 }
 
+.radial-wedge-aura {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+  animation: radial-aura-breathe 2.6s ease-in-out infinite;
+}
+
 :root[data-theme='graphite'] .radial-wedge-path[data-active='true'] {
-  fill: #f0f2f5;
-  stroke: rgba(255, 255, 255, 0.5);
+  fill: #f4f6f9;
+  stroke: rgba(168, 232, 24, 0.72);
+  stroke-width: 1.75;
 }
 
 .radial-wedge-path[data-aura='true'] {
-  filter: url(#rtq-radial-aura-filter);
+  stroke: rgba(255, 255, 255, 0.36);
+}
+
+:root[data-theme='graphite'] .radial-wedge-path[data-aura='true'] {
+  stroke: rgba(56, 189, 248, 0.72);
 }
 
 .radial-active-label {
@@ -346,13 +384,15 @@
   .cadillac-capsule,
   .cadillac-rocker,
   .radial-wedge-path,
+  .radial-wedge-aura,
   .radial-sub-pill,
   .sidebar-shell,
   .clay-pipeline-fill,
   .clay-cta-circle,
   .lunar-dot-display,
   .diagonal-hatch,
-  .diagonal-hatch-lime {
+  .diagonal-hatch-lime,
+  .aura-glow-ring::before {
     animation: none !important;
     transition-duration: 0ms !important;
   }

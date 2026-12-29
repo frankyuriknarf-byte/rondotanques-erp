@@ -298,7 +298,7 @@ export const PERFIS: Record<UserRole, { nome: string; desc: string; mods: readon
   operador: {
     nome: 'Operador',
     desc: 'Visão geral, fluxo, clientes e almoxarifado',
-    mods: ['overview', 'kanban', 'clientes', 'almox', 'alertas'],
+    mods: ['overview', 'kanban', 'clientes', 'almox', 'documentos', 'alertas'],
   },
 };
 

@@ -6,15 +6,103 @@ const IDB_STORE = 'files';
 const MAX_FILE_BYTES = 15 * 1024 * 1024;
 
 const ALLOWED_EXTENSIONS = new Set([
+  // Artes e projetos gráficos
   'cdr',
+  'ai',
+  'eps',
+  'psd',
+  'zip',
+  // Imagens seguras
   'jpg',
   'jpeg',
   'png',
   'avif',
   'webp',
+  'gif',
+  // Documentos empresariais e planilhas
   'pdf',
+  'doc',
+  'docx',
+  'xls',
+  'xlsx',
+  'csv',
+  'txt',
+  'odt',
+  'ods',
+  'rtf',
+  // Fiscal
   'xml',
 ]);
+
+export const DOCUMENT_ACCEPT_ATTR =
+  '.pdf,.xml,.jpg,.jpeg,.png,.webp,.avif,.gif,.doc,.docx,.xls,.xlsx,.csv,.txt,.odt,.ods,.rtf,.cdr,.ai,.eps,.psd,.zip';
+
+export type VaultDocCategory =
+  | 'contrato'
+  | 'fiscal'
+  | 'arte'
+  | 'comprovante'
+  | 'certidao'
+  | 'outro';
+
+export interface VaultDocumentRecord {
+  id: string;
+  nome: string;
+  ext: string;
+  mime: string;
+  tamanho: number;
+  categoria: VaultDocCategory;
+  vinculoTipo: 'geral' | 'pedido' | 'cliente';
+  vinculoId?: string;
+  vinculoLabel?: string;
+  observacao?: string;
+  ts: number;
+  user: string;
+}
+
+const VAULT_META_KEY = 'rondotanques_docs_vault_v1';
+
+export function loadVaultDocuments(): VaultDocumentRecord[] {
+  try {
+    const raw = localStorage.getItem(VAULT_META_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? (parsed as VaultDocumentRecord[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveVaultDocuments(docs: readonly VaultDocumentRecord[]): void {
+  try {
+    localStorage.setItem(VAULT_META_KEY, JSON.stringify(docs));
+  } catch {
+    // Armazenamento de metadados indisponível
+  }
+}
+
+export function inferMimeFromExt(ext: string, rawType = ''): string {
+  if (rawType) return rawType;
+  const map: Record<string, string> = {
+    cdr: 'application/vnd.corel-draw',
+    ai: 'application/postscript',
+    eps: 'application/postscript',
+    psd: 'image/vnd.adobe.photoshop',
+    zip: 'application/zip',
+    pdf: 'application/pdf',
+    xml: 'application/xml',
+    doc: 'application/msword',
+    docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    xls: 'application/vnd.ms-excel',
+    xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    csv: 'text/csv',
+    txt: 'text/plain',
+    odt: 'application/vnd.oasis.opendocument.text',
+    ods: 'application/vnd.oasis.opendocument.spreadsheet',
+    rtf: 'application/rtf',
+  };
+  return map[ext] ?? 'application/octet-stream';
+}
 
 const COMPRESSIBLE_IMAGE_EXTS = new Set(['jpg', 'jpeg', 'png', 'avif', 'webp']);
 
@@ -196,7 +284,7 @@ export async function prepareOrderAttachment(
   if (!isSupportedAttachmentName(file.name)) {
     return {
       ok: false,
-      error: `Formato não suportado (${file.name}). Aceito: .cdr, .jpg, .png, .avif, .webp, .pdf e .xml.`,
+      error: `Formato não suportado (${file.name}). Envie PDF, XML, imagem, Office/planilha, texto, arte (.cdr/.ai/.eps/.psd) ou .zip.`,
     };
   }
   if (file.size > MAX_FILE_BYTES) {
@@ -210,24 +298,16 @@ export async function prepareOrderAttachment(
     const ext = extractExt(file.name);
     const rawUrl = await readFileAsDataUrl(file);
     const dataUrl = COMPRESSIBLE_IMAGE_EXTS.has(ext) ? await compressImageDataUrl(rawUrl) : rawUrl;
-    const mime =
-      file.type ||
-      (ext === 'cdr'
-        ? 'application/vnd.corel-draw'
-        : ext === 'pdf'
-          ? 'application/pdf'
-          : ext === 'xml'
-            ? 'application/xml'
-            : 'application/octet-stream');
+    const mime = inferMimeFromExt(ext, file.type);
 
     const categoria: OrderAttachment['categoria'] =
-      ext === 'cdr'
+      ext === 'cdr' || ext === 'ai' || ext === 'eps' || ext === 'psd'
         ? 'arte'
-        : ext === 'pdf'
-          ? 'documento'
-          : ext === 'xml'
-            ? 'xml'
-            : 'foto';
+        : ext === 'xml'
+          ? 'xml'
+          : COMPRESSIBLE_IMAGE_EXTS.has(ext) || ext === 'gif'
+            ? 'foto'
+            : 'documento';
 
     const meta: OrderAttachment = {
       id: `att_${uid()}`,

@@ -49,7 +49,8 @@ function initials(name: string): string {
 
 /**
  * Barra lateral fixa compacta (One Clay slim rail) — sem modo de expansão.
- * Maximiza a área útil do ERP e ancora o avatar de usuário firmemente dentro da borda inferior.
+ * Legendas ao passar o mouse / focar são renderizadas FORA da área com scroll
+ * para nunca serem cortadas pela borda da barra.
  */
 export const SidebarNav: React.FC<SidebarNavProps> = ({
   activeTab,
@@ -63,8 +64,11 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
   setUserMenuOpen,
   menuRef,
 }) => {
+  const asideRef = useRef<HTMLElement>(null);
   const [railWarm, setRailWarm] = useState(false);
+  const [hoveredTip, setHoveredTip] = useState<{ label: string; top: number } | null>(null);
   const warmTimerRef = useRef<number | null>(null);
+  const tipDelayRef = useRef<number | null>(null);
   const reduceMotion = useReducedMotion();
   const springNav = reduceMotion
     ? { duration: 0 }
@@ -73,6 +77,7 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
   useEffect(() => {
     return () => {
       if (warmTimerRef.current !== null) window.clearTimeout(warmTimerRef.current);
+      if (tipDelayRef.current !== null) window.clearTimeout(tipDelayRef.current);
     };
   }, []);
 
@@ -81,15 +86,35 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
     warmTimerRef.current = window.setTimeout(() => {
       setRailWarm(true);
       warmTimerRef.current = null;
-    }, 280);
+    }, 240);
   };
 
   const handleRailLeave = () => {
     if (warmTimerRef.current !== null) window.clearTimeout(warmTimerRef.current);
+    if (tipDelayRef.current !== null) window.clearTimeout(tipDelayRef.current);
+    setHoveredTip(null);
     warmTimerRef.current = window.setTimeout(() => {
       setRailWarm(false);
       warmTimerRef.current = null;
     }, 180);
+  };
+
+  const showTooltipFor = (el: HTMLElement, label: string, instant = false) => {
+    if (tipDelayRef.current !== null) window.clearTimeout(tipDelayRef.current);
+    const compute = () => {
+      const asideRect = asideRef.current?.getBoundingClientRect();
+      const btnRect = el.getBoundingClientRect();
+      const top = asideRect ? btnRect.top - asideRect.top + btnRect.height / 2 : 0;
+      setHoveredTip({ label, top });
+    };
+    if (instant || railWarm) {
+      compute();
+      return;
+    }
+    tipDelayRef.current = window.setTimeout(() => {
+      compute();
+      tipDelayRef.current = null;
+    }, 120);
   };
 
   const userPopover = userMenuOpen ? (
@@ -136,6 +161,7 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
 
   return (
     <aside
+      ref={asideRef}
       data-sidebar-state="collapsed"
       aria-label="Barra lateral de navegação"
       className={`sidebar-shell studio-rail relative flex shrink-0 flex-row items-center justify-between gap-2 rounded-[20px] px-3 py-2 text-[var(--ink)] sm:rounded-[24px] sm:py-2.5 md:my-2.5 md:ml-2.5 md:h-[calc(100dvh-2.25rem)] md:w-[68px] md:flex-col md:rounded-[28px] md:px-2 md:py-3 ${
@@ -178,11 +204,15 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
           const active = activeTab === item.id;
           const showPipe = item.id === 'kanban' && counts.quotes > 0;
           return (
-            <div key={item.id} className="group/rail relative flex w-full shrink-0 items-center justify-center">
+            <div key={item.id} className="relative flex w-full shrink-0 items-center justify-center">
               <button
                 type="button"
                 onClick={() => onSelectTab(item.id)}
+                onMouseEnter={(e) => showTooltipFor(e.currentTarget, item.label)}
+                onFocus={(e) => showTooltipFor(e.currentTarget, item.label, true)}
+                onBlur={() => setHoveredTip(null)}
                 aria-label={item.label}
+                title={item.label}
                 aria-current={active ? 'page' : undefined}
                 className={`pressable relative grid h-9 w-9 place-items-center rounded-full transition-colors duration-200 ${
                   active
@@ -205,14 +235,6 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
                   </span>
                 ) : null}
               </button>
-
-              <span
-                aria-hidden="true"
-                data-instant={railWarm ? 'true' : 'false'}
-                className="rail-tooltip pointer-events-none absolute left-full z-40 ml-3 hidden rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap text-[var(--ink)] shadow-lg lg:block"
-              >
-                {item.label}
-              </span>
             </div>
           );
         })}
@@ -229,6 +251,19 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
           </button>
         </div>
       </nav>
+
+      {/* Legenda flutuante renderizada FORA do container com overflow-y-auto (zero recorte!) */}
+      {hoveredTip ? (
+        <div
+          role="tooltip"
+          data-testid="rail-hover-tooltip"
+          style={{ top: `${hoveredTip.top}px` }}
+          data-instant={railWarm ? 'true' : 'false'}
+          className="clay-nav-active-pill pointer-events-none absolute left-full z-[60] ml-3 hidden -translate-y-1/2 rounded-xl px-3 py-1.5 text-[11.5px] font-semibold whitespace-nowrap text-[var(--ink)] shadow-[0_12px_26px_-10px_rgba(14,14,16,0.34)] md:block"
+        >
+          {hoveredTip.label}
+        </div>
+      ) : null}
 
       {/* Avatar Y fixo e centralizado confortavelmente dentro da borda arredondada inferior */}
       <div className="relative flex shrink-0 items-center justify-center md:w-full md:pt-2" ref={menuRef}>
