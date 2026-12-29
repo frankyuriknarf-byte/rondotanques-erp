@@ -502,7 +502,7 @@ export const FinanceView: React.FC = () => {
                             }}
                             className="pressable inline-flex items-center gap-1 rounded-full bg-[var(--ink)] px-3 py-1 text-xs font-semibold text-white"
                           >
-                            <Check className="h-3.5 w-3.5 text-[var(--lime)]" /> Baixar
+                            <Check className="h-3.5 w-3.5 text-[var(--accent-ink)]" /> Baixar
                           </button>
                           <button
                             type="button"

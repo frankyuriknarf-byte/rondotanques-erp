@@ -69,7 +69,7 @@ export const AuditView: React.FC = () => {
             }}
             className="pressable inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--ink)] px-4 text-xs font-semibold text-white"
           >
-            <ShieldCheck className="h-3.5 w-3.5 text-[var(--lime)]" /> Verificar integridade
+            <ShieldCheck className="h-3.5 w-3.5 text-[var(--accent-ink)]" /> Verificar integridade
           </button>
         </div>
       </div>
@@ -129,7 +129,7 @@ export const AuditView: React.FC = () => {
                         aria-label={`Imprimir relatório do log #${e.n}`}
                         className="pressable inline-flex items-center gap-1 rounded-full bg-[var(--ink)] px-2.5 py-1 text-xs font-semibold text-white"
                       >
-                        <Printer className="h-3.5 w-3.5 text-[var(--lime)]" /> Imprimir
+                        <Printer className="h-3.5 w-3.5 text-[var(--accent-ink)]" /> Imprimir
                       </button>
                     </div>
                   </td>
@@ -166,7 +166,7 @@ export const AuditView: React.FC = () => {
                   onClick={() => openPrintForEntry(selectedEntry)}
                   className="pressable inline-flex items-center gap-1.5 rounded-full bg-[var(--ink)] px-4 py-2 text-xs font-semibold text-white"
                 >
-                  <Printer className="h-3.5 w-3.5 text-[var(--lime)]" /> Imprimir relatório deste registro
+                  <Printer className="h-3.5 w-3.5 text-[var(--accent-ink)]" /> Imprimir relatório deste registro
                 </button>
               </div>
             </div>

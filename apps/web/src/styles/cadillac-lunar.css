@@ -1,0 +1,169 @@
+/* =====================================================================
+   BRANCO PREMIUM LUNAR & PRETO CADILLAC PREMIUM
+   Ref. vídeos SaveInta...AQNUsyN (Dial Radial Shift+Tab) e AQNmJR_or (Hardware UI)
+   ===================================================================== */
+
+:root,
+:root[data-theme='frost'] {
+  --lunar-surface: linear-gradient(160deg, #fafbfc 0%, #eff1f5 52%, #e4e7ed 100%);
+  --cadillac-surface: linear-gradient(160deg, #1d2128 0%, #101216 54%, #08090c 100%);
+  --cadillac-ink: #f8f9fb;
+  --radial-backdrop: radial-gradient(circle at 50% 48%, rgba(250, 251, 253, 0.96) 0%, rgba(232, 236, 242, 0.92) 100%);
+  --radial-wedge-fill: #e8ecf2;
+  --radial-wedge-hover: #dde2ea;
+  --radial-wedge-active: #0d0f13;
+  --radial-wedge-stroke: rgba(17, 24, 39, 0.08);
+  --radial-tick-color: rgba(17, 24, 39, 0.24);
+  --dot-matrix-color: rgba(17, 24, 39, 0.065);
+}
+
+:root[data-theme='graphite'] {
+  --lunar-surface: linear-gradient(160deg, #252a32 0%, #1a1d23 54%, #12151a 100%);
+  --cadillac-surface: linear-gradient(160deg, #0e1014 0%, #090a0d 55%, #040507 100%);
+  --cadillac-ink: #f9fafb;
+  --radial-backdrop: radial-gradient(circle at 50% 48%, rgba(20, 23, 29, 0.96) 0%, rgba(7, 8, 11, 0.95) 100%);
+  --radial-wedge-fill: #1c2027;
+  --radial-wedge-hover: #262b35;
+  --radial-wedge-active: #f4f5f7;
+  --radial-wedge-stroke: rgba(255, 255, 255, 0.09);
+  --radial-tick-color: rgba(255, 255, 255, 0.26);
+  --dot-matrix-color: rgba(255, 255, 255, 0.06);
+}
+
+/* Degradê Branco Premium Lunar com textura dot-matrix sutil (vídeo AQNmJR_or) */
+.lunar-dot-display {
+  background-image:
+    radial-gradient(var(--dot-matrix-color) 1px, transparent 1px),
+    var(--lunar-surface);
+  background-size: 5px 5px, 100% 100%;
+  border: 1px solid var(--line-strong);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.72),
+    inset 0 -1px 3px rgba(0, 0, 0, 0.06);
+}
+
+:root[data-theme='graphite'] .lunar-dot-display {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    inset 0 -2px 6px rgba(0, 0, 0, 0.45);
+}
+
+/* Cápsula flutuante Preto Cadillac Premium (gatilho central Shift+Tab) */
+.cadillac-capsule {
+  background: var(--cadillac-surface);
+  color: var(--cadillac-ink);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.6),
+    0 18px 36px -12px rgba(0, 0, 0, 0.52);
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+  transition: transform 140ms var(--ease-out), box-shadow 160ms var(--ease-out);
+}
+
+.cadillac-capsule:active {
+  transform: scale(0.96);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .cadillac-capsule:hover {
+    transform: translateY(-1px);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.34),
+      0 22px 42px -12px rgba(0, 0, 0, 0.62);
+  }
+}
+
+/* Botões físicos rocker com indicador circular LED (vídeo AQNmJR_or) */
+.cadillac-rocker {
+  background: var(--lunar-surface);
+  border: 1px solid var(--line-strong);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 4px 10px -4px rgba(17, 24, 39, 0.16);
+  color: var(--ink-2);
+  transition: transform 130ms var(--ease-out), border-color 140ms ease, color 140ms ease;
+}
+
+:root[data-theme='graphite'] .cadillac-rocker {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 6px 14px -6px rgba(0, 0, 0, 0.62);
+}
+
+.cadillac-rocker[aria-pressed='true'] {
+  background: var(--cadillac-surface);
+  border-color: var(--ink);
+  color: var(--cadillac-ink);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 8px 18px -6px rgba(0, 0, 0, 0.38);
+}
+
+.cadillac-rocker:active {
+  transform: scale(0.96);
+}
+
+/* Overlay e peças do Dial Radial Central (Shift+Tab) */
+.radial-hub-backdrop {
+  background: var(--radial-backdrop);
+  overscroll-behavior: contain;
+}
+
+.radial-hub-center-disc {
+  background: var(--lunar-surface);
+  border: 1px solid var(--line-strong);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.85),
+    0 18px 42px -16px rgba(0, 0, 0, 0.28);
+}
+
+:root[data-theme='graphite'] .radial-hub-center-disc {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 22px 48px -16px rgba(0, 0, 0, 0.78);
+}
+
+.radial-wedge-path {
+  fill: var(--radial-wedge-fill);
+  stroke: var(--radial-wedge-stroke);
+  stroke-width: 1.5;
+  transition: fill 130ms var(--ease-out);
+  cursor: pointer;
+}
+
+.radial-wedge-path[data-active='true'] {
+  fill: var(--radial-wedge-active);
+}
+
+.radial-sub-pill {
+  background: var(--lunar-surface);
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 8px 20px -8px rgba(0, 0, 0, 0.28);
+  user-select: none;
+  touch-action: manipulation;
+  transition: transform 130ms var(--ease-out), background-color 130ms ease, color 130ms ease;
+}
+
+.radial-sub-pill:active {
+  transform: scale(0.95);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .radial-sub-pill:hover {
+    background: var(--cadillac-surface);
+    color: var(--cadillac-ink);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cadillac-capsule,
+  .cadillac-rocker,
+  .radial-wedge-path,
+  .radial-sub-pill {
+    transition-duration: 0ms !important;
+  }
+}

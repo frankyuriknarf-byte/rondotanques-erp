@@ -326,7 +326,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 </span>
               </div>
 
-              <div className="mt-2">
+              <div className="lunar-dot-display mt-2 rounded-2xl p-3.5">
                 <div className="studio-display-num text-[44px] text-[var(--ink)]">
                   {metrics.approvedOrders.length}
                 </div>
@@ -428,7 +428,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         {/* Barra de atenção operacional no rodapé do Hero com botões Expo Glass */}
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--line)] bg-[var(--surface-muted)] px-4 py-2.5">
           <div className="flex min-w-0 items-center gap-2.5 text-xs">
-            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-xl bg-[var(--rail-bg)] text-[var(--accent)]">
+            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-xl bg-[var(--rail-bg)] text-[var(--rail-ink)]">
               <AlertTriangle className="h-3.5 w-3.5" />
             </span>
             <span className="truncate font-medium text-[var(--ink)]">
@@ -538,7 +538,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                       >
                         {item.kind === 'approve-quote' ? 'Aprovar' : (
                           <>
-                            <Check className="h-2.5 w-2.5 text-[var(--accent)]" /> Ciente
+                            <Check className="h-2.5 w-2.5 text-white" /> Ciente
                           </>
                         )}
                       </button>

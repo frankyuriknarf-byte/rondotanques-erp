@@ -262,7 +262,7 @@ export const PixPaymentCard: React.FC<PixPaymentCardProps> = ({
                 onClick={() => void copyText(payload.brCode, 'brcode', 'Pix Copia e Cola copiado')}
                 className="pressable inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-[var(--ink)] px-3 text-[11px] font-semibold text-white"
               >
-                {copied === 'brcode' ? <Check className="h-3 w-3 text-[var(--lime)]" /> : <Copy className="h-3 w-3 text-[var(--lime)]" />}
+                {copied === 'brcode' ? <Check className="h-3 w-3 text-[var(--accent-ink)]" /> : <Copy className="h-3 w-3 text-[var(--accent-ink)]" />}
                 {copied === 'brcode' ? 'Copiado' : 'Copiar Pix'}
               </button>
             </div>

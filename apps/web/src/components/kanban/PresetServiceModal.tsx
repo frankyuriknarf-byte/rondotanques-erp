@@ -274,7 +274,7 @@ export const PresetServiceModal: React.FC<PresetServiceModalProps> = ({ open, ed
                 onClick={handleAddSpecRow}
                 className="pressable inline-flex items-center gap-1 rounded-full bg-[var(--ink)] px-3 py-1 text-[11px] font-semibold text-white"
               >
-                <Plus className="h-3 w-3 text-[var(--lime)]" /> Adicionar cor ao serviço
+                <Plus className="h-3 w-3 text-[var(--accent-ink)]" /> Adicionar cor ao serviço
               </button>
             </div>
           </div>

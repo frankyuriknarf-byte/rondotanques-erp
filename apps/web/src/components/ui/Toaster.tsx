@@ -21,7 +21,7 @@ export const Toaster: React.FC<{
             ? 'text-[var(--red)]'
             : t.tone === 'info'
               ? 'text-[var(--blue)]'
-              : 'text-[var(--lime)]';
+              : 'text-white';
 
         return (
           <div

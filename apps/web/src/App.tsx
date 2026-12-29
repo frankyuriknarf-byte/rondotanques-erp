@@ -10,6 +10,7 @@ import { ContextMenuProvider } from './components/common/ContextMenu.js';
 import { IdleLockOverlay } from './components/auth/IdleLockOverlay.js';
 import { AppShell } from './components/layout/AppShell.js';
 import { CommandPalette } from './components/ui/CommandPalette.js';
+import { RadialCommandHub } from './components/navigation/RadialCommandHub.js';
 import { Toaster } from './components/ui/Toaster.js';
 import { AuthGate } from './components/auth/AuthGate.js';
 import { JobDrawer } from './components/orders/JobDrawer.js';
@@ -23,8 +24,8 @@ import { ReportsView } from './views/ReportsView.js';
 import { AlertsView, AuditView } from './views/AuditAndAlertsViews.js';
 import { SettingsView } from './views/SettingsView.js';
 
-const ErpWorkspace: React.FC = () => {
-  const { db, user, isAuthenticated, toasts, dismissToast, mutate } = useErp();
+export const ErpWorkspace: React.FC = () => {
+  const { db, user, alerts, isAuthenticated, toasts, dismissToast, mutate } = useErp();
   useTheme();
   const [activeTab, setActiveTab] = useState('overview');
   const [idleLocked, setIdleLocked] = useState<boolean>(() => readPersistedIdleLock());
@@ -172,6 +173,17 @@ const ErpWorkspace: React.FC = () => {
           onClose={() => setSearchOpen(false)}
           onSelectOrder={(id) => setSelectedOrderId(id)}
           onNavigate={setActiveTab}
+        />
+
+        <RadialCommandHub
+          db={db}
+          allowedMods={allowedMods}
+          alertCount={alerts.length}
+          activeTab={safeTab}
+          disabled={idleLocked}
+          onNavigate={setActiveTab}
+          onOpenSearch={() => setSearchOpen(true)}
+          onNewQuote={() => setQuoteModalState({ open: true, orderId: null })}
         />
       </div>
 

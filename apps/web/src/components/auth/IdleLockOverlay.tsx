@@ -118,13 +118,13 @@ export const IdleLockOverlay: React.FC<IdleLockOverlayProps> = ({ onUnlocked }) 
               disabled={busy}
               className="auth-neu-cta mt-4 inline-flex h-11 w-full items-center justify-center gap-2 rounded-[12px] px-5 text-xs font-semibold tracking-[0.04em] uppercase disabled:opacity-50"
             >
-              <KeyRound className="h-4 w-4 text-[var(--accent)]" strokeWidth={1.75} />
+              <KeyRound className="h-4 w-4 text-[var(--accent-ink)]" strokeWidth={1.75} />
               {busy ? 'Validando…' : 'Desbloquear'}
             </button>
           </div>
 
           <div className="mt-5 flex items-center justify-between border-t border-[var(--line)] pt-3 text-xs">
-            <span className={verified ? 'font-semibold text-[#10B981]' : 'text-[var(--ink-3)]'}>
+            <span className={verified ? 'font-semibold text-[var(--ink)]' : 'text-[var(--ink-3)]'}>
               {verified ? 'Acesso verificado com sucesso' : 'Proteção ativa'}
             </span>
             <button

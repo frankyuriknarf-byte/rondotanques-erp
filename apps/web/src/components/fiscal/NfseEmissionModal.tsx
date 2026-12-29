@@ -170,7 +170,7 @@ export const NfseEmissionModal: React.FC<NfseEmissionModalProps> = ({ open, orde
                 onClick={handleConfirmIssued}
                 className="pressable inline-flex items-center gap-1.5 rounded-full bg-[var(--ink)] px-4 py-2 text-xs font-semibold text-white"
               >
-                <FileCheck2 className="h-3.5 w-3.5 text-[var(--lime)]" /> Registrar NFS-e emitida
+                <FileCheck2 className="h-3.5 w-3.5 text-[var(--accent-ink)]" /> Registrar NFS-e emitida
               </button>
             ) : null}
           </div>
@@ -305,7 +305,7 @@ export const NfseEmissionModal: React.FC<NfseEmissionModalProps> = ({ open, orde
                       onClick={() => void handleCopySummary()}
                       className="pressable inline-flex items-center gap-1 rounded-full bg-[var(--ink)] px-3 py-1 text-[11px] font-semibold text-white"
                     >
-                      <ClipboardCopy className="h-3 w-3 text-[var(--lime)]" />
+                      <ClipboardCopy className="h-3 w-3 text-[var(--accent-ink)]" />
                       {copied ? 'Copiado!' : 'Copiar dados'}
                     </button>
                   </div>

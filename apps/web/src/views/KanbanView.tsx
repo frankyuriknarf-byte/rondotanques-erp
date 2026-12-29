@@ -577,7 +577,7 @@ export const KanbanView: React.FC<KanbanViewProps> = ({ onNewQuote, onOpenOrder 
                               {manchester.reason}
                             </span>
                             {rank === 1 ? (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-[var(--ink)] px-2 py-0.5 text-xs font-bold text-[var(--lime)]">
+                              <span className="inline-flex items-center gap-1 rounded-full bg-[var(--ink)] px-2 py-0.5 text-xs font-bold text-[var(--accent-ink)]">
                                 <Clock className="h-3.5 w-3.5" /> Último · {timeStr}
                               </span>
                             ) : rank === 2 ? (
@@ -641,10 +641,10 @@ export const KanbanView: React.FC<KanbanViewProps> = ({ onNewQuote, onOpenOrder 
                                 key={etapa}
                                 className={`truncate rounded-md px-1.5 py-0.5 text-center text-[10px] font-semibold ${
                                   idx === p.prodEtapa
-                                    ? 'bg-[var(--ink)] text-white'
+                                    ? 'bg-[var(--ink)] text-[var(--accent-ink)]'
                                     : idx < p.prodEtapa
-                                      ? 'bg-[var(--lime-soft)] text-[var(--lime-ink)]'
-                                      : 'bg-[var(--surface-subtle)] text-[var(--ink-3)]'
+                                      ? 'border border-[var(--line-strong)] bg-[var(--surface-subtle)] text-[var(--ink)]'
+                                      : 'bg-[var(--surface-muted)] text-[var(--ink-3)]'
                                 }`}
                               >
                                 {etapa}
@@ -684,7 +684,7 @@ export const KanbanView: React.FC<KanbanViewProps> = ({ onNewQuote, onOpenOrder 
                               }}
                               className="pressable inline-flex items-center gap-1 rounded-full bg-[var(--ink)] px-3 py-1 text-xs font-semibold text-white"
                             >
-                              <Check className="h-3.5 w-3.5 text-[var(--lime)]" /> Aprovar
+                              <Check className="h-3.5 w-3.5 text-[var(--accent-ink)]" /> Aprovar
                             </button>
                           ) : p.fase === 'expedicao' && p.entrega?.status === 'agendado' ? (
                             <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--blue)]">

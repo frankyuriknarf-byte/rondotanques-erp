@@ -247,7 +247,7 @@ export const InventoryView: React.FC = () => {
             }}
             className="pressable inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--ink)] px-4 text-xs font-semibold text-white"
           >
-            <Plus className="h-3.5 w-3.5 text-[var(--lime)]" /> Entrada de material
+            <Plus className="h-3.5 w-3.5 text-[var(--accent-ink)]" /> Entrada de material
           </button>
         </div>
       </div>
@@ -620,7 +620,7 @@ export const InventoryView: React.FC = () => {
                       }}
                       className="pressable inline-flex items-center gap-1 rounded-full bg-[var(--ink)] px-3.5 py-1.5 text-xs font-semibold text-white"
                     >
-                      <Check className="h-3.5 w-3.5 text-[var(--lime)]" /> Receber compra
+                      <Check className="h-3.5 w-3.5 text-[var(--accent-ink)]" /> Receber compra
                     </button>
                   ) : null}
                 </div>

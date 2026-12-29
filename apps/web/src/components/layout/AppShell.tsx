@@ -275,12 +275,13 @@ export const AppShell: React.FC<AppShellProps> = ({
             </div>
           </header>
 
-          <main className="@container/main ios-scroll min-h-0 min-w-0 flex-1 overflow-y-auto p-3.5 pb-28 [scrollbar-gutter:stable] sm:p-5 md:pb-5">
+          <main className="@container/main ios-scroll min-h-0 min-w-0 flex-1 overflow-y-auto p-3.5 pb-32 [scrollbar-gutter:stable] sm:p-5 md:pb-16">
             <motion.div
               key={activeTab}
               initial={reduceMotion ? false : { opacity: 0.88, y: 4 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.16, ease: [0.23, 1, 0.32, 1] }}
+              className="md:h-full md:min-h-0"
             >
               {children}
             </motion.div>

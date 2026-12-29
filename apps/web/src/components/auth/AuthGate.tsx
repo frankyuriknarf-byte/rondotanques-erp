@@ -263,7 +263,7 @@ export const AuthGate: React.FC = () => {
                   disabled={busy}
                   className="auth-neu-cta mt-2 inline-flex h-11 w-full items-center justify-center gap-2 rounded-[12px] px-5 text-xs font-semibold tracking-[0.04em] uppercase disabled:opacity-50"
                 >
-                  <ShieldCheck className="h-4 w-4 text-[var(--accent)]" strokeWidth={1.75} />
+                  <ShieldCheck className="h-4 w-4 text-[var(--accent-ink)]" strokeWidth={1.75} />
                   {busy ? 'Salvando administrador…' : 'Cadastrar administrador e entrar'}
                 </button>
               </form>
@@ -347,7 +347,7 @@ export const AuthGate: React.FC = () => {
                     disabled={busy}
                     className="auth-neu-cta inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-[12px] px-4 text-xs font-semibold tracking-[0.04em] uppercase disabled:opacity-50"
                   >
-                    <FileKey2 className="h-4 w-4 text-[var(--accent)]" strokeWidth={1.75} />
+                    <FileKey2 className="h-4 w-4 text-[var(--accent-ink)]" strokeWidth={1.75} />
                     {busy ? 'Validando chave…' : 'Validar chave e redefinir senha'}
                   </button>
                 </div>
@@ -391,7 +391,7 @@ export const AuthGate: React.FC = () => {
                     disabled={busy}
                     className="auth-neu-cta mt-2 inline-flex h-11 w-full items-center justify-center gap-2 rounded-[12px] px-5 text-xs font-semibold tracking-[0.04em] uppercase disabled:opacity-50"
                   >
-                    <KeyRound className="h-4 w-4 text-[var(--accent)]" strokeWidth={1.75} />
+                    <KeyRound className="h-4 w-4 text-[var(--accent-ink)]" strokeWidth={1.75} />
                     {busy ? 'Verificando credenciais…' : 'Acessar sistema'}
                   </button>
                 </form>
@@ -413,7 +413,7 @@ export const AuthGate: React.FC = () => {
                         }}
                         className="pressable inline-flex items-center gap-1.5 rounded-full bg-[var(--ink)] px-3 py-1.5 text-[11px] font-semibold text-white"
                       >
-                        <FileKey2 className="h-3.5 w-3.5 text-[var(--accent)]" />
+                        <FileKey2 className="h-3.5 w-3.5 text-[var(--accent-ink)]" />
                         Usar Chave de Recuperação (PDF)
                       </button>
                     </div>

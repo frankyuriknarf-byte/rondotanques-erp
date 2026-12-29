@@ -722,7 +722,7 @@ export const SettingsView: React.FC = () => {
                     onClick={() => markLegalVerified(rule.id, 'Conferida na fonte oficial')}
                     className="pressable inline-flex items-center gap-1 rounded-full bg-[var(--ink)] px-3 py-1 text-[11px] font-semibold text-white"
                   >
-                    <Check className="h-3 w-3 text-[var(--lime)]" /> Marcar verificada
+                    <Check className="h-3 w-3 text-[var(--accent-ink)]" /> Marcar verificada
                   </button>
                 </div>
               </div>

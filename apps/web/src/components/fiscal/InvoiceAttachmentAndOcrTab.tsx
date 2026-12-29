@@ -153,7 +153,7 @@ export const InvoiceAttachmentAndOcrTab: React.FC<InvoiceAttachmentAndOcrTabProp
         </div>
 
         <label className="pressable inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[var(--ink)] px-3 py-1.5 text-[11px] font-semibold text-white">
-          {busy ? <Loader2 className="h-3 w-3 animate-spin text-[var(--lime)]" /> : <Upload className="h-3 w-3 text-[var(--lime)]" />}
+          {busy ? <Loader2 className="h-3 w-3 animate-spin text-[var(--accent-ink)]" /> : <Upload className="h-3 w-3 text-[var(--accent-ink)]" />}
           <span>{busy ? 'Lendo nota (OCR local)…' : value ? 'Substituir arquivo' : 'Enviar XML / PDF / Imagem'}</span>
           <input
             type="file"
@@ -262,7 +262,7 @@ export const InvoiceAttachmentAndOcrTab: React.FC<InvoiceAttachmentAndOcrTabProp
               }
               className="pressable inline-flex items-center gap-1 rounded-full bg-[var(--ink)] px-3 py-1 text-[11px] font-semibold text-white"
             >
-              <Check className="h-3 w-3 text-[var(--lime)]" /> Aplicar dados extraídos ao formulário
+              <Check className="h-3 w-3 text-[var(--accent-ink)]" /> Aplicar dados extraídos ao formulário
             </button>
           ) : null}
         </div>

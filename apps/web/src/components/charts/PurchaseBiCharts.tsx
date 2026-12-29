@@ -24,9 +24,9 @@ const CAT_LABELS: Record<MaterialCategoryType, string> = {
 };
 
 const CAT_COLORS: Record<MaterialCategoryType, string> = {
-  insumo: '#2563EB',
-  consumivel: '#F59E0B',
-  ferramenta: '#10B981',
+  insumo: '#18181B',
+  consumivel: '#52525B',
+  ferramenta: '#9CA3AF',
 };
 
 /**

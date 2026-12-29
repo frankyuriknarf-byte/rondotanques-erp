@@ -448,7 +448,7 @@ export const JobNfXmlPanel: React.FC<JobNfXmlPanelProps> = ({ order, initialValo
         }}
         className="pressable inline-flex items-center gap-1.5 rounded-full bg-[var(--ink)] px-4 py-1.5 text-xs font-semibold text-white"
       >
-        <Check className="h-3.5 w-3.5 text-[var(--lime)]" /> Salvar NF conferida
+        <Check className="h-3.5 w-3.5 text-[var(--accent-ink)]" /> Salvar NF conferida
       </button>
 
       <InvoiceAttachmentAndOcrTab

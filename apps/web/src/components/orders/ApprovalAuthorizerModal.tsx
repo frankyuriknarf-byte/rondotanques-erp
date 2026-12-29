@@ -248,7 +248,7 @@ export function useApprovalAuthorizer() {
               disabled={!canSubmit}
               className="pressable inline-flex items-center gap-1.5 rounded-full bg-[var(--ink)] px-5 py-2 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
             >
-              <Check className="h-3.5 w-3.5 text-[var(--lime)]" /> Autorizar e iniciar Execução
+              <Check className="h-3.5 w-3.5 text-[var(--accent-ink)]" /> Autorizar e iniciar Execução
             </button>
           </div>
         </div>

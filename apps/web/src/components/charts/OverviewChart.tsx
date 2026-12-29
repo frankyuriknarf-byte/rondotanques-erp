@@ -144,7 +144,7 @@ export const OverviewChart: React.FC<OverviewChartProps> = ({
                   <div className="flex items-center justify-between gap-1 text-[9.5px] leading-none">
                     <span className="num font-semibold text-[var(--ink-2)]">{bucket.dateLabel}</span>
                     {bucket.count > 0 ? (
-                      <span className="num rounded bg-[var(--ink)] px-1 py-px text-[8.5px] font-bold text-[var(--lime)]">
+                      <span className="num rounded bg-[var(--ink)] px-1 py-px text-[8.5px] font-bold text-[var(--accent-ink)]">
                         {bucket.count}
                       </span>
                     ) : null}
@@ -213,7 +213,7 @@ export const OverviewChart: React.FC<OverviewChartProps> = ({
                       <div
                         className={`expo-glass-dark absolute -top-8 z-20 rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap ${pillAlign}`}
                       >
-                        {bucket.dateLabel} · <span className="num text-[var(--lime)]">{formatBrl(bucket.revenueCents)}</span>
+                        {bucket.dateLabel} · <span className="num text-white">{formatBrl(bucket.revenueCents)}</span>
                       </div>
                     </>
                   )}

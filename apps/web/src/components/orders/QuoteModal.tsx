@@ -491,7 +491,7 @@ export const QuoteModal: React.FC<QuoteModalProps> = ({ open, orderId, onClose, 
                 onClick={() => handleSave(true)}
                 className="pressable inline-flex items-center gap-1.5 rounded-full bg-[var(--ink)] px-5 py-2 text-xs font-semibold text-white"
               >
-                <Check className="h-3.5 w-3.5 text-[var(--lime)]" />
+                <Check className="h-3.5 w-3.5 text-[var(--accent-ink)]" />
                 Salvar e aprovar
               </button>
             </div>

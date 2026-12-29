@@ -467,7 +467,7 @@ export const PresetServicesShelf: React.FC<PresetServicesShelfProps> = ({
               onClick={confirmLaunchService}
               className="pressable inline-flex items-center gap-1.5 rounded-full bg-[var(--ink)] px-5 py-2 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40"
             >
-              <Check className="h-3.5 w-3.5 text-[var(--lime)]" />
+              <Check className="h-3.5 w-3.5 text-[var(--accent-ink)]" />
               Prosseguir com lançamento
             </button>
           </>
@@ -514,7 +514,7 @@ export const PresetServicesShelf: React.FC<PresetServicesShelfProps> = ({
                             {cli.codigo} · {cli.cidade || '—'}
                           </div>
                         </div>
-                        {active ? <Check className="h-4 w-4 text-[var(--lime)]" /> : null}
+                        {active ? <Check className="h-4 w-4 text-[var(--accent-ink)]" /> : null}
                       </button>
                     );
                   })}

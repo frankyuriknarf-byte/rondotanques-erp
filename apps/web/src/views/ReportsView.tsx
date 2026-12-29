@@ -384,7 +384,7 @@ export const ReportsView: React.FC = () => {
             onClick={exportCsv}
             className="pressable inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--ink)] px-4 text-xs font-semibold text-white"
           >
-            <Download className="h-3.5 w-3.5 text-[var(--lime)]" /> Exportar CSV
+            <Download className="h-3.5 w-3.5 text-[var(--accent-ink)]" /> Exportar CSV
           </button>
         </div>
       </div>

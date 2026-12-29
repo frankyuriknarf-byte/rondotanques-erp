@@ -127,15 +127,16 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
 
   const userPopover = userMenuOpen ? (
     <div
-      className={`ui-glass-popover expo-glass absolute z-50 w-60 max-w-[calc(100vw-1.5rem)] rounded-2xl p-2 text-[var(--ink)] ${
+      data-testid="user-menu-popover"
+      className={`ui-glass-popover expo-glass absolute z-[70] max-w-[calc(100vw-1.5rem)] rounded-2xl p-2 text-[var(--ink)] ${
         expanded
-          ? 'bottom-full left-0 mb-2 [transform-origin:bottom_left]'
-          : 'top-full right-0 mt-2 [transform-origin:top_right] md:top-auto md:right-auto md:bottom-full md:left-0 md:mt-0 md:mb-2 md:[transform-origin:bottom_left]'
+          ? 'bottom-full left-0 mb-2 w-full min-w-[200px] [transform-origin:bottom_left]'
+          : 'top-full right-0 mt-2 w-60 [transform-origin:top_right] md:top-auto md:right-auto md:bottom-0 md:left-full md:mt-0 md:mb-0 md:ml-2.5 md:[transform-origin:bottom_left]'
       }`}
     >
       <div className="border-b border-[var(--line)] px-2.5 py-2">
-        <div className="text-xs font-semibold text-[var(--ink)]">{user.nome}</div>
-        <div className="text-[11px] text-[var(--ink-3)]">
+        <div className="truncate text-xs font-semibold text-[var(--ink)]">{user.nome}</div>
+        <div className="text-[11px] leading-snug text-[var(--ink-3)]">
           {PERFIS[user.perfil].nome} · Sessão autenticada
         </div>
       </div>
@@ -147,10 +148,10 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
               setUserMenuOpen(false);
               onSelectTab('ajustes');
             }}
-            className="pressable flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-xs text-[var(--ink)] hover:bg-[var(--ink)]/5"
+            className="pressable flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs text-[var(--ink)] hover:bg-[var(--ink)]/5"
           >
-            <span>Gerenciar usuários e senhas</span>
-            <span className="text-[10px] text-[var(--ink-3)]">Ajustes</span>
+            <span className="min-w-0 leading-snug">Gerenciar usuários e senhas</span>
+            <span className="shrink-0 text-[10px] font-medium text-[var(--ink-3)]">Ajustes</span>
           </button>
         ) : null}
         <button
@@ -161,8 +162,8 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
           }}
           className="pressable flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-semibold text-[var(--red)] hover:bg-[var(--red-soft)]"
         >
-          <LogOut className="h-3.5 w-3.5" />
-          Bloquear / Sair
+          <LogOut className="h-3.5 w-3.5 shrink-0" />
+          <span>Bloquear / Sair</span>
         </button>
       </div>
     </div>
@@ -176,7 +177,9 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
       <aside
         data-sidebar-state="collapsed"
         aria-label="Barra lateral retraída"
-        className="sidebar-shell studio-rail relative z-30 flex shrink-0 flex-row items-center justify-between gap-2 rounded-[20px] px-3 py-2 text-[var(--ink)] sm:rounded-[24px] sm:py-2.5 md:my-2.5 md:ml-2.5 md:w-[68px] md:flex-col md:rounded-[26px] md:px-2 md:py-4"
+        className={`sidebar-shell studio-rail relative flex shrink-0 flex-row items-center justify-between gap-2 rounded-[20px] px-3 py-2 text-[var(--ink)] sm:rounded-[24px] sm:py-2.5 md:my-2.5 md:ml-2.5 md:w-[68px] md:flex-col md:rounded-[26px] md:px-2 md:py-4 ${
+          userMenuOpen ? 'z-50' : 'z-30'
+        }`}
       >
         <div className="flex min-w-0 flex-1 flex-row items-center gap-2 md:w-full md:flex-none md:flex-col">
           {/* Botão logo preto sólido (Workspace Studio) + expandir */}
@@ -306,7 +309,9 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
     <aside
       data-sidebar-state="expanded"
       aria-label="Barra lateral expandida"
-      className="sidebar-shell relative z-30 flex shrink-0 flex-col overflow-visible rounded-t-[20px] border-b border-[var(--line)] bg-white text-[var(--ink)] sm:rounded-t-[24px] md:flex-row md:rounded-t-none md:rounded-l-[24px] md:border-r md:border-b-0"
+      className={`sidebar-shell relative flex shrink-0 flex-col overflow-visible rounded-t-[20px] border-b border-[var(--line)] bg-white text-[var(--ink)] sm:rounded-t-[24px] md:flex-row md:rounded-t-none md:rounded-l-[24px] md:border-r md:border-b-0 ${
+        userMenuOpen ? 'z-50' : 'z-30'
+      }`}
     >
       {/* Rail estreito de ícones com contraste invertido (assinatura Mullion Neo-Industrial) */}
       <div
@@ -322,7 +327,7 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
           >
             <svg className="h-4.5 w-4.5" viewBox={ORBITAL_EMBLEM_VIEWBOX} aria-hidden="true">
               {ORBITAL_EMBLEM_PATH_DS.map((d, idx) => (
-                <path key={idx} d={d} fill="var(--accent)" />
+                <path key={idx} d={d} fill="var(--rail-ink)" />
               ))}
             </svg>
           </button>
@@ -340,12 +345,12 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
                   title={item.label}
                   className={`pressable relative grid h-8 w-8 place-items-center rounded-lg ${
                     active
-                      ? 'bg-white/12 text-[var(--accent)]'
-                      : 'text-white/50 hover:bg-white/8 hover:text-white'
+                      ? 'bg-white/15 text-[var(--rail-ink)]'
+                      : 'text-white/55 hover:bg-white/8 hover:text-white'
                   }`}
                 >
                   {active ? (
-                    <span className="absolute -left-[10px] h-4 w-[3px] rounded-full bg-[var(--accent)]" />
+                    <span className="absolute -left-[10px] h-4 w-[3px] rounded-full bg-[var(--rail-ink)]" />
                   ) : null}
                   <Icon className="h-4 w-4" />
                 </button>
@@ -354,13 +359,13 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
           </div>
         </div>
 
-        <span className="grid h-7 w-7 place-items-center rounded-full border border-white/15 bg-white/8 text-[10px] font-bold text-[var(--accent)]">
+        <span className="grid h-7 w-7 place-items-center rounded-full border border-white/15 bg-white/10 text-[10px] font-bold text-[var(--rail-ink)]">
           {initials(user.nome)}
         </span>
       </div>
 
       {/* Painel lateral colapsável com navegação completa */}
-      <div className="flex flex-1 flex-col justify-between p-3.5 lg:w-[232px] lg:p-4">
+      <div className="flex flex-1 flex-col justify-between p-3.5 lg:w-[244px] lg:p-4">
       <div className="space-y-4">
         {/* Topo da barra: marca + botão retrair */}
         <div className="flex items-center justify-between gap-2">
@@ -372,7 +377,7 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
             <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[var(--ink)] shadow-sm lg:hidden">
               <svg className="h-4.5 w-4.5" viewBox={ORBITAL_EMBLEM_VIEWBOX} aria-hidden="true">
                 {ORBITAL_EMBLEM_PATH_DS.map((d, idx) => (
-                  <path key={idx} d={d} fill="var(--accent)" />
+                  <path key={idx} d={d} fill="var(--accent-ink)" />
                 ))}
               </svg>
             </span>
@@ -550,7 +555,7 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
           className="pressable flex w-full items-center justify-between gap-2 rounded-2xl border border-[var(--line)] bg-[var(--surface-muted)] p-2.5 hover:border-[var(--line-strong)]"
         >
           <span className="flex min-w-0 items-center gap-2.5">
-            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--rail-bg)] text-xs font-bold text-[var(--accent)]">
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--rail-bg)] text-xs font-bold text-[var(--rail-ink)]">
               {initials(user.nome)}
             </span>
             <span className="min-w-0 text-left leading-tight">

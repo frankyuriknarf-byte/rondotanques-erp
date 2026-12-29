@@ -153,7 +153,7 @@ export const AdhesiveCostCalculator: React.FC = () => {
           onClick={addLine}
           className="pressable inline-flex items-center gap-1.5 rounded-full bg-[var(--ink)] px-3.5 py-1.5 text-xs font-semibold text-white"
         >
-          <Plus className="h-3.5 w-3.5 text-[var(--lime)]" /> Adicionar cor/material
+          <Plus className="h-3.5 w-3.5 text-[var(--accent-ink)]" /> Adicionar cor/material
         </button>
       </div>
 
@@ -447,7 +447,7 @@ export const AdhesiveCostCalculator: React.FC = () => {
           onClick={handleSaveAsPreset}
           className="pressable inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--ink)] px-4 text-xs font-semibold text-white"
         >
-          <Check className="h-3.5 w-3.5 text-[var(--lime)]" /> Salvar no catálogo de serviços
+          <Check className="h-3.5 w-3.5 text-[var(--accent-ink)]" /> Salvar no catálogo de serviços
         </button>
       </div>
     </div>

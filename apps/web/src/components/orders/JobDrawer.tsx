@@ -211,7 +211,7 @@ export const JobDrawer: React.FC<JobDrawerProps> = ({ orderId, onClose, onEditQu
                 }
                 className="pressable inline-flex items-center gap-1 rounded-full bg-[var(--ink)] px-3.5 py-1.5 text-xs font-semibold text-white"
               >
-                <Check className="h-3.5 w-3.5 text-[var(--lime)]" /> Aprovar orçamento
+                <Check className="h-3.5 w-3.5 text-[var(--accent-ink)]" /> Aprovar orçamento
               </button>
               <button
                 type="button"
@@ -256,7 +256,7 @@ export const JobDrawer: React.FC<JobDrawerProps> = ({ orderId, onClose, onEditQu
                 onClick={() => toQuality(order.id)}
                 className="pressable inline-flex items-center gap-1 rounded-full bg-[var(--ink)] px-3.5 py-1.5 text-xs font-semibold text-white"
               >
-                <ShieldCheck className="h-3.5 w-3.5 text-[var(--lime)]" /> Enviar p/ Qualidade
+                <ShieldCheck className="h-3.5 w-3.5 text-[var(--accent-ink)]" /> Enviar p/ Qualidade
               </button>
             </>
           ) : null}
@@ -267,7 +267,7 @@ export const JobDrawer: React.FC<JobDrawerProps> = ({ orderId, onClose, onEditQu
               onClick={() => setPanel(panel === 'inspect' ? 'none' : 'inspect')}
               className="pressable inline-flex items-center gap-1 rounded-full bg-[var(--ink)] px-3.5 py-1.5 text-xs font-semibold text-white"
             >
-              <ShieldCheck className="h-3.5 w-3.5 text-[var(--lime)]" /> Inspecionar qualidade
+              <ShieldCheck className="h-3.5 w-3.5 text-[var(--accent-ink)]" /> Inspecionar qualidade
             </button>
           ) : null}
 
@@ -288,7 +288,7 @@ export const JobDrawer: React.FC<JobDrawerProps> = ({ orderId, onClose, onEditQu
                 }}
                 className="pressable inline-flex items-center gap-1 rounded-full bg-[var(--ink)] px-3.5 py-1.5 text-xs font-semibold text-white"
               >
-                <PackageCheck className="h-3.5 w-3.5 text-[var(--lime)]" /> Concluir &amp; Garantia
+                <PackageCheck className="h-3.5 w-3.5 text-[var(--accent-ink)]" /> Concluir &amp; Garantia
               </button>
             </>
           ) : null}

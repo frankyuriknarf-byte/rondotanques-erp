@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./styles/tactile.css";
+@import "./styles/cadillac-lunar.css";
 
 /* Fonte local Poppins empacotada em public/fonts/ para uso 100% offline e em emissões A4 */
 @font-face {
