@@ -5,26 +5,40 @@ interface AuthLockStage3DProps {
   verified: boolean;
   isDark: boolean;
   companyName: string;
+  progress?: number;
   busy?: boolean;
   hasError?: boolean;
 }
 
+const RING_RADIUS = 54;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+
 /**
- * Palco Tátil 3D Monocromático (Vídeo 3 adaptado a Frost / Graphite — zero verde).
- * Anel circular de verificação girando durante autenticação, feedback sutil de erro
- * e morph suave do cadeado para selo circular monocromático com check ao validar.
+ * Palco Tátil 3D Monocromático (ref. SaveInta...AQORgvq — zero verde/roxo).
+ * Anel circular preenche suavemente conforme a senha mascarada é digitada,
+ * gira durante a validação PBKDF2, pulsa em vermelho com shake no erro
+ * e transforma o cadeado em selo circular monocromático com check ao validar.
  */
 export const AuthLockStage3D: React.FC<AuthLockStage3DProps> = ({
   verified,
   isDark,
   companyName,
+  progress = 0,
   busy = false,
   hasError = false,
 }) => {
+  const clampedProgress = Math.max(0, Math.min(1, verified || hasError ? 1 : progress));
+  const dashOffset = busy
+    ? RING_CIRCUMFERENCE * 0.66
+    : RING_CIRCUMFERENCE * (1 - clampedProgress);
+
   return (
     <div
       data-testid="auth-3d-stage"
       data-verified={verified ? 'true' : 'false'}
+      data-progress={clampedProgress.toFixed(2)}
+      data-error={hasError ? 'true' : 'false'}
+      data-busy={busy ? 'true' : 'false'}
       className="auth-stage-recessed relative flex min-h-[156px] flex-col justify-between overflow-hidden p-4 sm:min-h-[220px] sm:p-6 md:min-h-[440px] md:p-7"
     >
       {/* Anéis concêntricos suaves irradiando do centro */}
@@ -82,13 +96,19 @@ export const AuthLockStage3D: React.FC<AuthLockStage3DProps> = ({
             <circle
               cx="60"
               cy="60"
-              r="54"
+              r={RING_RADIUS}
               fill="none"
               stroke={hasError ? 'var(--red)' : 'var(--ink)'}
-              strokeWidth="2.5"
+              strokeWidth="2.75"
               strokeLinecap="round"
-              strokeDasharray={verified ? '339 0' : busy ? '110 229' : '64 275'}
-              opacity={verified || busy || hasError ? 0.9 : 0.35}
+              strokeDasharray={RING_CIRCUMFERENCE}
+              strokeDashoffset={dashOffset}
+              transform={busy ? undefined : 'rotate(-90 60 60)'}
+              style={{
+                transition:
+                  'stroke-dashoffset 220ms var(--ease-out), stroke 180ms ease, opacity 180ms ease',
+              }}
+              opacity={verified || busy || hasError || clampedProgress > 0 ? 0.94 : 0.16}
             />
           </svg>
 

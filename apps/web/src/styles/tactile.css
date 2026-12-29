@@ -211,6 +211,122 @@
   }
 }
 
+/* Ref. SaveInta...AQORgvq: Máscara rígida, slots rebaixados, teclado tátil e switch Sol/Lua */
+.auth-masked-input {
+  -webkit-text-security: disc;
+}
+
+.auth-otp-slot {
+  background: var(--auth-input-bg);
+  border: 1px solid transparent;
+  box-shadow: var(--auth-input-shadow);
+  transition:
+    border-color 150ms var(--ease-out),
+    box-shadow 150ms var(--ease-out),
+    transform 140ms var(--ease-out);
+}
+
+.auth-otp-slot[data-active='true'] {
+  border-color: var(--ink);
+  box-shadow:
+    var(--auth-input-shadow),
+    0 0 0 2.5px var(--accent-soft);
+}
+
+.auth-otp-slot[data-error='true'] {
+  border-color: var(--red);
+  box-shadow:
+    var(--auth-input-shadow),
+    0 0 0 2.5px var(--red-soft);
+}
+
+@keyframes auth-caret-blink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+
+.auth-caret-blink {
+  animation: auth-caret-blink 1s steps(1, end) infinite;
+}
+
+.auth-keypad-btn {
+  background: linear-gradient(180deg, #ffffff 0%, #eef1f5 100%);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    0 5px 12px -5px rgba(17, 24, 39, 0.2),
+    0 0 0 1px rgba(17, 24, 39, 0.06);
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+  transition: transform 120ms var(--ease-out), box-shadow 130ms var(--ease-out);
+}
+
+:root[data-theme='graphite'] .auth-keypad-btn {
+  background: linear-gradient(180deg, #262b33 0%, #191c22 100%);
+  border-color: rgba(255, 255, 255, 0.1);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    0 6px 14px -6px rgba(0, 0, 0, 0.68);
+}
+
+.auth-keypad-btn:active:not(:disabled) {
+  transform: scale(0.95);
+  box-shadow: var(--auth-input-shadow);
+}
+
+.auth-theme-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 60px;
+  height: 32px;
+  padding: 3px;
+  border-radius: 9999px;
+  background: var(--auth-input-bg);
+  border: 1px solid var(--line);
+  box-shadow: var(--auth-input-shadow);
+  touch-action: manipulation;
+}
+
+.auth-theme-thumb {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, #ffffff 0%, #eceff4 100%);
+  color: var(--ink);
+  box-shadow: 0 3px 8px -2px rgba(17, 24, 39, 0.25);
+  transform: translateX(0);
+  transition: transform 200ms var(--ease-out);
+}
+
+:root[data-theme='graphite'] .auth-theme-thumb {
+  background: linear-gradient(180deg, #2e343e 0%, #1a1e24 100%);
+  color: #f9fafb;
+  box-shadow: 0 3px 10px -2px rgba(0, 0, 0, 0.72);
+  transform: translateX(28px);
+}
+
+/* Ref. SaveInta...AQN8z_u: Tile flutuante esculpido no dia selecionado do Calendário */
+.cal-day-float {
+  background: linear-gradient(180deg, #ffffff 0%, #f1f3f6 100%);
+  border: 1px solid rgba(255, 255, 255, 0.96);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    0 6px 14px -5px rgba(17, 24, 39, 0.28),
+    0 0 0 1px rgba(17, 24, 39, 0.08);
+}
+
+:root[data-theme='graphite'] .cal-day-float {
+  background: linear-gradient(180deg, #2d323c 0%, #1d2128 100%);
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 8px 18px -6px rgba(0, 0, 0, 0.75);
+}
+
 /* Redução de movimento: cobre todos os novos componentes táteis */
 @media (prefers-reduced-motion: reduce) {
   .tactile-fill-bar,
@@ -222,7 +338,11 @@
   .auth-ring-busy,
   .auth-shake,
   .auth-neu-input,
-  .auth-neu-cta {
+  .auth-neu-cta,
+  .auth-otp-slot,
+  .auth-caret-blink,
+  .auth-keypad-btn,
+  .auth-theme-thumb {
     animation: none !important;
     transition-duration: 0ms !important;
   }

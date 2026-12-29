@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { orderCode } from '../../domain/calc.js';
 import { formatDateBr, todayIso } from '../../domain/dates.js';
@@ -66,6 +67,10 @@ export const AdaptiveCalendar: React.FC<AdaptiveCalendarProps> = ({
   onQuickAdd,
 }) => {
   const initialIso = todayIso();
+  const reduceMotion = useReducedMotion();
+  const springCal = reduceMotion
+    ? { duration: 0 }
+    : { type: 'spring' as const, duration: 0.28, bounce: 0.14 };
   const [viewMode, setViewMode] = useState<'week' | 'month'>('week');
   const [selectedIso, setSelectedIso] = useState(initialIso);
   const [cursorDate, setCursorDate] = useState(() => parseIsoDate(initialIso));
@@ -162,33 +167,47 @@ export const AdaptiveCalendar: React.FC<AdaptiveCalendarProps> = ({
         <div
           role="tablist"
           aria-label="Modo do calendário"
-          className="cal-well inline-flex rounded-full p-0.5 text-[11px] font-semibold"
+          className="cal-well relative inline-flex rounded-full p-0.5 text-[11px] font-semibold"
         >
           <button
             type="button"
             role="tab"
             aria-selected={viewMode === 'week'}
             onClick={() => setViewMode('week')}
-            className={`pressable rounded-full px-3 py-1 transition-colors ${
-              viewMode === 'week'
-                ? 'bg-[var(--surface)] text-[var(--ink)] shadow-xs'
-                : 'text-[var(--ink-3)] hover:text-[var(--ink)]'
+            className={`pressable relative rounded-full px-3 py-1 transition-colors ${
+              viewMode === 'week' ? 'text-[var(--ink)]' : 'text-[var(--ink-3)] hover:text-[var(--ink)]'
             }`}
           >
-            Semana
+            {viewMode === 'week' ? (
+              <motion.span
+                layoutId="cal-mode-thumb"
+                data-testid="cal-mode-thumb"
+                transition={springCal}
+                aria-hidden="true"
+                className="cal-day-float absolute inset-0 rounded-full"
+              />
+            ) : null}
+            <span className="relative z-10">Semana</span>
           </button>
           <button
             type="button"
             role="tab"
             aria-selected={viewMode === 'month'}
             onClick={() => setViewMode('month')}
-            className={`pressable rounded-full px-3 py-1 transition-colors ${
-              viewMode === 'month'
-                ? 'bg-[var(--surface)] text-[var(--ink)] shadow-xs'
-                : 'text-[var(--ink-3)] hover:text-[var(--ink)]'
+            className={`pressable relative rounded-full px-3 py-1 transition-colors ${
+              viewMode === 'month' ? 'text-[var(--ink)]' : 'text-[var(--ink-3)] hover:text-[var(--ink)]'
             }`}
           >
-            Mês
+            {viewMode === 'month' ? (
+              <motion.span
+                layoutId="cal-mode-thumb"
+                data-testid="cal-mode-thumb"
+                transition={springCal}
+                aria-hidden="true"
+                className="cal-day-float absolute inset-0 rounded-full"
+              />
+            ) : null}
+            <span className="relative z-10">Mês</span>
           </button>
         </div>
 
@@ -212,11 +231,20 @@ export const AdaptiveCalendar: React.FC<AdaptiveCalendarProps> = ({
         </div>
       </div>
 
-      {/* Leitura editorial da data selecionada (Video 2 & 4) */}
+      {/* Leitura editorial da data selecionada (ref. SaveInta...AQN8z_u) */}
       <div className="mt-3 flex items-end justify-between gap-2 px-1">
-        <div className="studio-display-num text-[44px] text-[var(--ink)]">
-          {String(selectedDateObj.getDate()).padStart(2, '0')}
-        </div>
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={selectedIso}
+            initial={reduceMotion ? false : { opacity: 0, y: 5 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
+            transition={{ duration: 0.16, ease: [0.23, 1, 0.32, 1] }}
+            className="studio-display-num text-[44px] font-light text-[var(--ink)]"
+          >
+            {String(selectedDateObj.getDate()).padStart(2, '0')}
+          </motion.div>
+        </AnimatePresence>
         <div className="text-right">
           <div className="text-xs font-semibold text-[var(--ink)]">
             {WEEKDAY_NAMES[selectedDateObj.getDay()]}
@@ -227,7 +255,7 @@ export const AdaptiveCalendar: React.FC<AdaptiveCalendarProps> = ({
         </div>
       </div>
 
-      {/* Grade rebaixada */}
+      {/* Grade rebaixada com tile flutuante deslizante */}
       <div className="cal-well mt-3 rounded-2xl p-2">
         <div className="mb-1 grid grid-cols-7 text-center text-[10.5px] font-semibold text-[var(--ink-3)]">
           {WEEKDAY_INITIALS.map((letter, idx) => (
@@ -237,7 +265,13 @@ export const AdaptiveCalendar: React.FC<AdaptiveCalendarProps> = ({
           ))}
         </div>
 
-        <div className="cal-grid-morph grid grid-cols-7 gap-0.5">
+        <motion.div
+          layout={!reduceMotion}
+          data-testid="cal-grid"
+          data-mode={viewMode}
+          transition={springCal}
+          className="cal-grid-morph grid grid-cols-7 gap-0.5"
+        >
           {visibleCells.map((cell) => {
             const isSelected = cell.iso === selectedIso;
             const isToday = cell.iso === initialIso;
@@ -251,20 +285,29 @@ export const AdaptiveCalendar: React.FC<AdaptiveCalendarProps> = ({
                 onClick={() => handlePickDay(cell.iso)}
                 className={`pressable num relative flex h-9 flex-col items-center justify-center rounded-xl text-xs font-medium transition-colors ${
                   isSelected
-                    ? 'cal-day-active font-bold'
+                    ? 'font-bold text-[var(--ink)]'
                     : cell.inMonth
-                      ? 'text-[var(--ink)] hover:bg-[var(--surface)]/70'
-                      : 'text-[var(--ink-3)]/60 hover:bg-[var(--surface)]/50'
-                } ${isToday && !isSelected ? 'ring-1 ring-[var(--ink)]/50' : ''}`}
+                      ? 'text-[var(--ink)] hover:bg-[var(--surface)]/55'
+                      : 'text-[var(--ink-3)]/55 hover:bg-[var(--surface)]/40'
+                } ${isToday && !isSelected ? 'ring-1 ring-[var(--ink)]/45' : ''}`}
               >
-                <span>{cell.dayNum}</span>
+                {isSelected ? (
+                  <motion.span
+                    layoutId="cal-selected-tile"
+                    data-testid="cal-selected-tile"
+                    transition={springCal}
+                    aria-hidden="true"
+                    className="cal-day-float absolute inset-0 rounded-xl"
+                  />
+                ) : null}
+                <span className="relative z-10">{cell.dayNum}</span>
                 {count > 0 ? (
-                  <span className="mt-0.5 flex items-center gap-0.5" aria-hidden="true">
+                  <span className="relative z-10 mt-0.5 flex items-center gap-0.5" aria-hidden="true">
                     {Array.from({ length: Math.min(3, count) }).map((_, dotIdx) => (
                       <span
                         key={dotIdx}
                         className={`h-1 w-1 rounded-full ${
-                          isSelected ? 'bg-[var(--bg-canvas)]' : 'bg-[var(--ink)]'
+                          isSelected ? 'bg-[var(--ink)]' : 'bg-[var(--ink)]/70'
                         }`}
                       />
                     ))}
@@ -273,24 +316,33 @@ export const AdaptiveCalendar: React.FC<AdaptiveCalendarProps> = ({
               </button>
             );
           })}
-        </div>
+        </motion.div>
       </div>
 
-      {/* Barra inferior rebaixada com resumo do dia + botão circular '+' */}
+      {/* Barra inferior rebaixada com transição suave do evento do dia + botão circular '+' */}
       <div className="mt-3 flex items-center gap-2">
         <button
           type="button"
           onClick={() => {
             if (primaryEvent?.orderId && onOpenOrder) onOpenOrder(primaryEvent.orderId);
           }}
-          className="cal-well flex min-h-[38px] min-w-0 flex-1 items-center gap-2 rounded-full px-3.5 text-left text-xs transition-colors hover:border-[var(--ink)]/40"
+          className="cal-well flex min-h-[38px] min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-full px-3.5 text-left text-xs transition-colors hover:border-[var(--ink)]/40"
         >
           <span className="h-3.5 w-0.5 shrink-0 rounded-full bg-[var(--ink)]" aria-hidden="true" />
-          <span className="truncate text-[var(--ink-2)]">
-            {primaryEvent
-              ? `${primaryEvent.label}${selectedEvents.length > 1 ? ` (+${selectedEvents.length - 1})` : ''}`
-              : 'Nenhum evento agendado'}
-          </span>
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.span
+              key={`${selectedIso}-${primaryEvent?.id ?? 'empty'}`}
+              initial={reduceMotion ? false : { opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
+              transition={{ duration: 0.14, ease: [0.23, 1, 0.32, 1] }}
+              className="truncate text-[var(--ink-2)]"
+            >
+              {primaryEvent
+                ? `${primaryEvent.label}${selectedEvents.length > 1 ? ` (+${selectedEvents.length - 1})` : ''}`
+                : 'Nenhum evento agendado'}
+            </motion.span>
+          </AnimatePresence>
         </button>
 
         {onQuickAdd ? (

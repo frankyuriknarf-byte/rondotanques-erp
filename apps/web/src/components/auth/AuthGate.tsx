@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { FileKey2, KeyRound, Moon, ShieldCheck, Sun } from 'lucide-react';
+import { FileKey2, Hash, KeyRound, Moon, ShieldCheck, Sun } from 'lucide-react';
 import { PERFIS } from '../../domain/constants.js';
 import { buildRecoveryKeyPdfHtml } from '../../domain/documents.js';
 import { RECOVERY_UNLOCK_FAIL_THRESHOLD } from '../../store/authService.js';
@@ -8,6 +8,15 @@ import { useErp } from '../../store/erpStore.js';
 import { useTheme } from '../../store/useTheme.js';
 import { PrintPreviewModal, type PrintDocumentPayload } from '../print/PrintPreviewModal.js';
 import { AuthLockStage3D } from './AuthLockStage3D.js';
+import {
+  computeSecurityRingProgress,
+  MaskedPasswordField,
+  TactileNumericKeypad,
+} from './MaskedPasswordField.js';
+
+function blockClipboard(e: React.SyntheticEvent): void {
+  e.preventDefault();
+}
 
 export const AuthGate: React.FC = () => {
   const { db, needsFirstSetup, registerFirstUser, login, recoverWithPdfKey } = useErp();
@@ -28,8 +37,14 @@ export const AuthGate: React.FC = () => {
   const [recoveryConfirmPass, setRecoveryConfirmPass] = useState('');
   const [printDoc, setPrintDoc] = useState<PrintDocumentPayload | null>(null);
   const [verified, setVerified] = useState(false);
+  const [keypadOpen, setKeypadOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
+  const ringProgress = computeSecurityRingProgress(
+    modeKey === 'recovery' ? recoveryNewPass.length : senha.length,
+    verified,
+    Boolean(error),
+  );
 
   const handleSetupSubmit = async (e: React.SyntheticEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -135,11 +150,12 @@ export const AuthGate: React.FC = () => {
         transition={{ duration: 0.24, ease: [0.23, 1, 0.32, 1] }}
         className="auth-card-3d liquid-glass-auth-card grid w-full max-w-[820px] grid-cols-1 overflow-hidden md:grid-cols-[45%_55%]"
       >
-        {/* Coluna Esquerda (45%): Palco Tátil 3D Monocromático com anel de verificação */}
+        {/* Coluna Esquerda (45%): Palco Tátil 3D Monocromático com anel progressivo de verificação */}
         <AuthLockStage3D
           verified={verified}
           isDark={isDark}
           companyName={db.config.empresa}
+          progress={ringProgress}
           busy={busy}
           hasError={Boolean(error)}
         />
@@ -167,10 +183,11 @@ export const AuthGate: React.FC = () => {
                 onClick={toggleMode}
                 aria-label={isDark ? 'Alternar para tema Frost (Claro)' : 'Alternar para tema Graphite (Escuro)'}
                 title={isDark ? 'Tema Frost (Claro)' : 'Tema Graphite (Escuro)'}
-                className="pressable inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-[var(--line-strong)] bg-[var(--surface-recessed)] px-3 text-[11px] font-semibold text-[var(--ink-2)] hover:text-[var(--ink)]"
+                className="auth-theme-pill shrink-0 cursor-pointer"
               >
-                {isDark ? <Sun className="h-3.5 w-3.5" strokeWidth={1.7} /> : <Moon className="h-3.5 w-3.5" strokeWidth={1.7} />}
-                <span>{isDark ? 'Frost' : 'Graphite'}</span>
+                <span className="auth-theme-thumb" aria-hidden="true">
+                  {isDark ? <Moon className="h-3.5 w-3.5" strokeWidth={1.9} /> : <Sun className="h-3.5 w-3.5" strokeWidth={1.9} />}
+                </span>
               </button>
             </div>
 
@@ -235,11 +252,14 @@ export const AuthGate: React.FC = () => {
                       type="password"
                       value={senha}
                       onChange={(e) => setSenha(e.target.value)}
+                      onCopy={blockClipboard}
+                      onCut={blockClipboard}
+                      onDragStart={blockClipboard}
                       autoComplete="new-password"
                       data-lpignore="true"
                       required
                       placeholder="Mín. 6 caracteres"
-                      className="auth-neu-input h-10 w-full rounded-[12px] px-3.5"
+                      className="auth-neu-input auth-masked-input h-10 w-full rounded-[12px] px-3.5"
                     />
                   </label>
 
@@ -250,10 +270,13 @@ export const AuthGate: React.FC = () => {
                       type="password"
                       value={confirmar}
                       onChange={(e) => setConfirmar(e.target.value)}
+                      onCopy={blockClipboard}
+                      onCut={blockClipboard}
+                      onDragStart={blockClipboard}
                       autoComplete="new-password"
                       data-lpignore="true"
                       required
-                      className="auth-neu-input h-10 w-full rounded-[12px] px-3.5"
+                      className="auth-neu-input auth-masked-input h-10 w-full rounded-[12px] px-3.5"
                     />
                   </label>
                 </div>
@@ -308,11 +331,14 @@ export const AuthGate: React.FC = () => {
                       type="password"
                       value={recoveryNewPass}
                       onChange={(e) => setRecoveryNewPass(e.target.value)}
+                      onCopy={blockClipboard}
+                      onCut={blockClipboard}
+                      onDragStart={blockClipboard}
                       autoComplete="new-password"
                       data-lpignore="true"
                       required
                       placeholder="Mín. 6 caracteres"
-                      className="auth-neu-input h-10 w-full rounded-[12px] px-3.5"
+                      className="auth-neu-input auth-masked-input h-10 w-full rounded-[12px] px-3.5"
                     />
                   </label>
 
@@ -323,10 +349,13 @@ export const AuthGate: React.FC = () => {
                       type="password"
                       value={recoveryConfirmPass}
                       onChange={(e) => setRecoveryConfirmPass(e.target.value)}
+                      onCopy={blockClipboard}
+                      onCut={blockClipboard}
+                      onDragStart={blockClipboard}
                       autoComplete="new-password"
                       data-lpignore="true"
                       required
-                      className="auth-neu-input h-10 w-full rounded-[12px] px-3.5"
+                      className="auth-neu-input auth-masked-input h-10 w-full rounded-[12px] px-3.5"
                     />
                   </label>
                 </div>
@@ -371,20 +400,44 @@ export const AuthGate: React.FC = () => {
                     />
                   </label>
 
-                  <label className="block">
-                    <span className="mb-1.5 block font-medium text-[var(--ink-2)]">Senha ou chave mestra</span>
-                    <input
-                      name="rtq_login_pass"
-                      type="password"
-                      value={senha}
-                      onChange={(e) => setSenha(e.target.value)}
-                      autoComplete="new-password"
-                      data-lpignore="true"
-                      required
-                      placeholder="••••••••"
-                      className="auth-neu-input h-11 w-full rounded-[12px] px-3.5"
+                  <MaskedPasswordField
+                    id="rtq-login-pass"
+                    name="rtq_login_pass"
+                    label="Senha ou chave mestra"
+                    value={senha}
+                    onChange={(next) => {
+                      setSenha(next);
+                      if (error) setError('');
+                    }}
+                    hasError={Boolean(error)}
+                  />
+
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      aria-expanded={keypadOpen}
+                      onClick={() => setKeypadOpen((v) => !v)}
+                      className="pressable inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--surface-recessed)] px-3 py-1 text-[11px] font-medium text-[var(--ink-2)] hover:text-[var(--ink)]"
+                    >
+                      <Hash className="h-3 w-3" strokeWidth={1.9} />
+                      {keypadOpen ? 'Ocultar teclado tátil' : 'Teclado numérico tátil'}
+                    </button>
+                    <span className="text-[10.5px] text-[var(--ink-3)]">
+                      Cópia e exibição bloqueadas
+                    </span>
+                  </div>
+
+                  {keypadOpen ? (
+                    <TactileNumericKeypad
+                      disabled={busy}
+                      onKeyPress={(k) => {
+                        setSenha((prev) => prev + k);
+                        if (error) setError('');
+                      }}
+                      onBackspace={() => setSenha((prev) => prev.slice(0, -1))}
+                      onClear={() => setSenha('')}
                     />
-                  </label>
+                  ) : null}
 
                   <button
                     type="submit"
@@ -409,6 +462,8 @@ export const AuthGate: React.FC = () => {
                         type="button"
                         onClick={() => {
                           setRecoveryMode(true);
+                          setSenha('');
+                          setKeypadOpen(false);
                           setError('');
                         }}
                         className="pressable inline-flex items-center gap-1.5 rounded-full bg-[var(--ink)] px-3 py-1.5 text-[11px] font-semibold text-white"

@@ -1,8 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { KeyRound } from 'lucide-react';
+import { Hash, KeyRound } from 'lucide-react';
 import { useErp } from '../../store/erpStore.js';
 import { useTheme } from '../../store/useTheme.js';
 import { AuthLockStage3D } from './AuthLockStage3D.js';
+import {
+  computeSecurityRingProgress,
+  MaskedPasswordField,
+  TactileNumericKeypad,
+} from './MaskedPasswordField.js';
 
 interface IdleLockOverlayProps {
   onUnlocked: () => void;
@@ -18,9 +23,11 @@ export const IdleLockOverlay: React.FC<IdleLockOverlayProps> = ({ onUnlocked }) 
   const [senha, setSenha] = useState('');
   const [error, setError] = useState('');
   const [verified, setVerified] = useState(false);
+  const [keypadOpen, setKeypadOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const ringProgress = computeSecurityRingProgress(senha.length, verified, Boolean(error));
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -67,6 +74,9 @@ export const IdleLockOverlay: React.FC<IdleLockOverlayProps> = ({ onUnlocked }) 
           verified={verified}
           isDark={prefs.mode === 'graphite'}
           companyName={db.config.empresa}
+          progress={ringProgress}
+          busy={busy}
+          hasError={Boolean(error)}
         />
 
         <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col justify-between p-6 sm:p-8">
@@ -97,21 +107,42 @@ export const IdleLockOverlay: React.FC<IdleLockOverlayProps> = ({ onUnlocked }) 
               </div>
             ) : null}
 
-            <label className="mt-4 block text-xs">
-              <span className="mb-1.5 block font-medium text-[var(--ink-2)]">Senha para desbloquear</span>
-              <input
-                ref={inputRef}
-                type="password"
+            <div className="mt-4 space-y-3 text-xs">
+              <MaskedPasswordField
+                id="rtq-idle-unlock"
                 name="rtq_idle_unlock"
+                label="Senha para desbloquear"
                 value={senha}
-                onChange={(e) => setSenha(e.target.value)}
-                autoComplete="new-password"
-                data-lpignore="true"
-                required
-                placeholder="••••••••"
-                className="auth-neu-input h-11 w-full rounded-[12px] px-3.5"
+                onChange={(next) => {
+                  setSenha(next);
+                  if (error) setError('');
+                }}
+                hasError={Boolean(error)}
+                inputRef={inputRef}
               />
-            </label>
+
+              <button
+                type="button"
+                aria-expanded={keypadOpen}
+                onClick={() => setKeypadOpen((v) => !v)}
+                className="pressable inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--surface-recessed)] px-3 py-1 text-[11px] font-medium text-[var(--ink-2)] hover:text-[var(--ink)]"
+              >
+                <Hash className="h-3 w-3" strokeWidth={1.9} />
+                {keypadOpen ? 'Ocultar teclado tátil' : 'Teclado numérico tátil'}
+              </button>
+
+              {keypadOpen ? (
+                <TactileNumericKeypad
+                  disabled={busy}
+                  onKeyPress={(k) => {
+                    setSenha((prev) => prev + k);
+                    if (error) setError('');
+                  }}
+                  onBackspace={() => setSenha((prev) => prev.slice(0, -1))}
+                  onClear={() => setSenha('')}
+                />
+              ) : null}
+            </div>
 
             <button
               type="submit"
