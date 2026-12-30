@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, Building2, Calculator, Check, Download, Package, Pencil, Plus, Printer, Trash2, Wrench } from 'lucide-react';
+import { AlertTriangle, Building2, Calculator, Check, Download, FileText, Package, Pencil, Plus, Printer, Trash2, Wrench } from 'lucide-react';
 import { effectiveMaterialMinStock, materialSaldo } from '../domain/calc.js';
 import { formatDateBr, formatDateTimeBr, formatDoc, formatPhone, todayIso } from '../domain/dates.js';
 import { findDuplicateNf } from '../domain/duplicateCheck.js';
@@ -13,6 +13,7 @@ import { DocumentLookupInput } from '../components/clients/DocumentLookupBar.js'
 import { useContextMenu } from '../components/common/ContextMenu.js';
 import { useEntityInactivation } from '../components/common/InactivateEntityModal.js';
 import { InvoiceAttachmentAndOcrTab } from '../components/fiscal/InvoiceAttachmentAndOcrTab.js';
+import { PurchaseInvoiceModal } from '../components/fiscal/PurchaseInvoiceModal.js';
 import { AdhesiveCostCalculator } from '../components/inventory/AdhesiveCostCalculator.js';
 import {
   CoilLotModal,
@@ -36,6 +37,7 @@ export const InventoryView: React.FC = () => {
   const [receiveTarget, setReceiveTarget] = useState<PurchaseOrder | null>(null);
   const [receiveNf, setReceiveNf] = useState('');
   const [receiveAnexoNf, setReceiveAnexoNf] = useState<InvoiceAttachmentMeta | null>(null);
+  const [invoiceTarget, setInvoiceTarget] = useState<PurchaseOrder | null>(null);
 
   const [supplierModal, setSupplierModal] = useState(false);
   const [editingSupplier, setEditingSupplier] = useState<Supplier | null>(null);
@@ -611,16 +613,33 @@ export const InventoryView: React.FC = () => {
                     <div className="text-xs text-[var(--ink-3)]">Previsão {formatDateBr(c.previsao)}</div>
                   </div>
                   {c.status === 'aberto' ? (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setInvoiceTarget(c)}
+                        className="pressable inline-flex items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--accent-soft)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-text)]"
+                      >
+                        <FileText className="h-3.5 w-3.5" /> Criar / Anexar NF
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setReceiveTarget(c);
+                          setReceiveNf(c.nf || '');
+                          setReceiveAnexoNf(c.anexoNf ?? null);
+                        }}
+                        className="pressable inline-flex items-center gap-1 rounded-full bg-[var(--ink)] px-3.5 py-1.5 text-xs font-semibold text-white"
+                      >
+                        <Check className="h-3.5 w-3.5 text-[var(--accent-ink)]" /> Receber compra
+                      </button>
+                    </div>
+                  ) : c.status === 'recebido' ? (
                     <button
                       type="button"
-                      onClick={() => {
-                        setReceiveTarget(c);
-                        setReceiveNf(c.nf || '');
-                        setReceiveAnexoNf(c.anexoNf ?? null);
-                      }}
-                      className="pressable inline-flex items-center gap-1 rounded-full bg-[var(--ink)] px-3.5 py-1.5 text-xs font-semibold text-white"
+                      onClick={() => setInvoiceTarget(c)}
+                      className="pressable inline-flex items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--surface-muted)] px-3 py-1.5 text-xs font-medium text-[var(--ink-2)] hover:text-[var(--ink)]"
                     >
-                      <Check className="h-3.5 w-3.5 text-[var(--accent-ink)]" /> Receber compra
+                      <FileText className="h-3.5 w-3.5" /> Ver / Espelho NF
                     </button>
                   ) : null}
                 </div>
@@ -844,6 +863,20 @@ export const InventoryView: React.FC = () => {
             >
               Cancelar
             </button>
+            {receiveTarget ? (
+              <button
+                type="button"
+                onClick={() => {
+                  const target = receiveTarget;
+                  setReceiveTarget(null);
+                  setReceiveAnexoNf(null);
+                  setInvoiceTarget(target);
+                }}
+                className="pressable inline-flex items-center gap-1 rounded-full bg-[var(--accent-soft)] px-3 py-2 text-xs font-semibold text-[var(--accent-text)]"
+              >
+                <FileText className="h-3.5 w-3.5" /> Criar / Anexar NF
+              </button>
+            ) : null}
             <span className="flex-1" />
             <button
               type="button"
@@ -916,6 +949,11 @@ export const InventoryView: React.FC = () => {
           />
         </div>
       </Modal>
+      <PurchaseInvoiceModal
+        open={Boolean(invoiceTarget)}
+        purchase={invoiceTarget}
+        onClose={() => setInvoiceTarget(null)}
+      />
       <PrintPreviewModal doc={printDoc} onClose={() => setPrintDoc(null)} />
       {inactivationModal}
       {securityModal}

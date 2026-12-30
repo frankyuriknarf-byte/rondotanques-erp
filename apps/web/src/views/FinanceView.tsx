@@ -1,11 +1,26 @@
 import React, { useMemo, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import { Ban, Check, Eye, EyeOff, FileText, Landmark, Plus, QrCode, RotateCcw } from 'lucide-react';
+import {
+  AlertTriangle,
+  Ban,
+  Check,
+  Eye,
+  EyeOff,
+  FileText,
+  Landmark,
+  Plus,
+  QrCode,
+  RotateCcw,
+  Search,
+  X,
+} from 'lucide-react';
 import { CAT_DESPESA, FORMAS } from '../domain/constants.js';
 import { addDaysIso, daysToIso, formatDateBr, monthOfIso, todayIso } from '../domain/dates.js';
 import { buildReceiptHtml } from '../domain/documents.js';
+import { filterFinancialEntries } from '../domain/financialSearch.js';
 import { formatBrl, formatInstallmentLabel, parseMoneyToCents } from '../domain/money.js';
-import type { FinancialEntry } from '../domain/types.js';
+import type { FinancialCancelReason, FinancialEntry } from '../domain/types.js';
+import { FINANCIAL_CANCEL_REASONS, type CancelFinancialEntryOptions } from '../domain/workflow.js';
 import { resolveCompanyPaymentProfile } from '../domain/pix.js';
 import { useErp } from '../store/erpStore.js';
 import { PixQrModal, type PixChargeDescriptor } from '../components/finance/PixPaymentCard.js';
@@ -28,8 +43,27 @@ export const FinanceView: React.FC = () => {
   const [settleForma, setSettleForma] = useState<string>(FORMAS[0]);
   const [settleDate, setSettleDate] = useState<string>(todayIso());
   const [settleProof, setSettleProof] = useState<string>('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [showCanceled, setShowCanceled] = useState(false);
+  const [cancelTarget, setCancelTarget] = useState<FinancialEntry | null>(null);
+  const [cancelReasonType, setCancelReasonType] = useState<FinancialCancelReason>('erro_lancamento');
+  const [cancelDetail, setCancelDetail] = useState('');
+  const [cancelEstornoRef, setCancelEstornoRef] = useState('');
+  const [cancelUseOverride, setCancelUseOverride] = useState(false);
+  const [cancelOverrideJust, setCancelOverrideJust] = useState('');
+  const [cancelError, setCancelError] = useState('');
   const [sensitiveAuthorized, setSensitiveAuthorized] = useState(false);
   const paymentProfile = useMemo(() => resolveCompanyPaymentProfile(db.config), [db.config]);
+
+  const openCancelModal = (entry: FinancialEntry) => {
+    setCancelTarget(entry);
+    setCancelReasonType(entry.pago ? 'estorno_pagamento' : 'erro_lancamento');
+    setCancelDetail('');
+    setCancelEstornoRef('');
+    setCancelUseOverride(false);
+    setCancelOverrideJust('');
+    setCancelError('');
+  };
 
   const requestRevealSensitiveData = (afterAuthorized?: () => void) => {
     confirmWithPassword({
@@ -58,6 +92,7 @@ export const FinanceView: React.FC = () => {
   const [quickPixDesc, setQuickPixDesc] = useState('');
 
   const activeEntries = useMemo(() => db.financeiro.filter((f) => !f.cancelado), [db.financeiro]);
+  const canceledCount = useMemo(() => db.financeiro.filter((f) => f.cancelado).length, [db.financeiro]);
   const rec = useMemo(() => activeEntries.filter((f) => f.tipo === 'receber'), [activeEntries]);
   const pag = useMemo(() => activeEntries.filter((f) => f.tipo === 'pagar'), [activeEntries]);
   const sum = (list: typeof activeEntries) => list.reduce((a, f) => a + f.valorCents, 0);
@@ -101,7 +136,37 @@ export const FinanceView: React.FC = () => {
     });
     return bestVal > 0 ? bestIdx : -1;
   }, [weeks]);
-  const list = (tab === 'receber' ? rec : pag).slice().sort((a, b) => Number(a.pago) - Number(b.pago) || a.vencimento.localeCompare(b.vencimento));
+  const tabBaseList = useMemo(
+    () =>
+      db.financeiro.filter(
+        (f) => f.tipo === (tab === 'pagar' ? 'pagar' : 'receber') && (showCanceled || !f.cancelado),
+      ),
+    [db.financeiro, showCanceled, tab],
+  );
+  const searchResult = useMemo(
+    () => filterFinancialEntries(tabBaseList, searchQuery, db),
+    [db, searchQuery, tabBaseList],
+  );
+  const list = useMemo(
+    () =>
+      searchResult.items
+        .slice()
+        .sort(
+          (a, b) =>
+            Number(Boolean(a.cancelado)) - Number(Boolean(b.cancelado)) ||
+            Number(a.pago) - Number(b.pago) ||
+            a.vencimento.localeCompare(b.vencimento),
+        ),
+    [searchResult.items],
+  );
+  const filteredActiveTotalCents = useMemo(
+    () => searchResult.items.filter((f) => !f.cancelado).reduce((acc, f) => acc + f.valorCents, 0),
+    [searchResult.items],
+  );
+  const filteredCanceledCount = useMemo(
+    () => searchResult.items.filter((f) => f.cancelado).length,
+    [searchResult.items],
+  );
 
   // Composição por forma de pagamento (estilo Virtual Cards da foto)
   const paymentMix = useMemo(() => {
@@ -349,7 +414,60 @@ export const FinanceView: React.FC = () => {
           </section>
         </div>
       ) : (
-        <div data-scroll-x="true" className="ios-scroll max-h-[65dvh] overflow-x-auto overflow-y-auto rounded-[22px] border border-[var(--line)] bg-[var(--surface)]">
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="relative w-full sm:max-w-md sm:flex-1">
+              <Search className="pointer-events-none absolute top-1/2 left-3.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ink-3)]" />
+              <input
+                aria-label="Buscar lançamentos financeiros"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Buscar: 450 noronha, 400-500, >500, pix dezembro, OV/FIN/NF..."
+                className="h-9 w-full rounded-full border border-[var(--line)] bg-[var(--surface)] pr-9 pl-9 text-xs text-[var(--ink)] outline-none focus:border-[var(--accent)]"
+              />
+              {searchQuery ? (
+                <button
+                  type="button"
+                  aria-label="Limpar busca financeira"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute top-1/2 right-2.5 grid h-5 w-5 -translate-y-1/2 place-items-center rounded-full text-[var(--ink-3)] hover:bg-[var(--surface-muted)] hover:text-[var(--ink)]"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              ) : null}
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span
+                data-testid="finance-search-count"
+                className="num rounded-full border border-[var(--line)] bg-[var(--surface)] px-3 py-1 font-medium text-[var(--ink-2)]"
+              >
+                {searchResult.count} lançamento(s)
+              </span>
+              <span
+                data-testid="finance-search-total"
+                className="num rounded-full bg-[var(--accent-soft)] px-3 py-1 font-semibold text-[var(--ink)]"
+              >
+                Total: {formatBrl(filteredActiveTotalCents)}
+                {filteredCanceledCount > 0 ? ` (${filteredCanceledCount} cancelado(s) fora do total)` : ''}
+              </span>
+              {canceledCount > 0 ? (
+                <button
+                  type="button"
+                  aria-pressed={showCanceled}
+                  onClick={() => setShowCanceled((prev) => !prev)}
+                  className={`pressable rounded-full border px-3 py-1 text-[11px] font-medium ${
+                    showCanceled
+                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--ink)]'
+                      : 'border-[var(--line)] bg-[var(--surface)] text-[var(--ink-2)] hover:text-[var(--ink)]'
+                  }`}
+                >
+                  {showCanceled ? 'Ocultar cancelados' : `Mostrar cancelados (${canceledCount})`}
+                </button>
+              ) : null}
+            </div>
+          </div>
+
+          <div data-scroll-x="true" className="ios-scroll max-h-[65dvh] overflow-x-auto overflow-y-auto rounded-[22px] border border-[var(--line)] bg-[var(--surface)]">
           <table className="w-full border-collapse text-left text-xs">
             <thead className="sticky top-0 z-10">
               <tr className="border-b border-[var(--line)] bg-[var(--surface-muted)] text-[10px] font-semibold tracking-wider text-[var(--ink-3)] uppercase">
@@ -362,6 +480,13 @@ export const FinanceView: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--line)]">
+              {list.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="px-4 py-10 text-center text-[var(--ink-3)]">
+                    Nenhum lançamento encontrado para os filtros atuais.
+                  </td>
+                </tr>
+              ) : null}
               {list.map((f) => {
                 const d = daysToIso(f.vencimento);
                 return (
@@ -371,53 +496,88 @@ export const FinanceView: React.FC = () => {
                       ctxMenu.open(
                         e,
                         [
-                          ...(!f.pago
-                            ? [
-                                {
-                                  id: 'settle',
-                                  label: 'Dar baixa / Liquidar título',
-                                  onSelect: () => {
-                                    setSettleTarget(f);
-                                    setSettleForma(f.forma || FORMAS[0]);
-                                    setSettleDate(todayIso());
-                                    setSettleProof('');
+                          ...(f.cancelado
+                            ? []
+                            : !f.pago
+                              ? [
+                                  {
+                                    id: 'settle',
+                                    label: 'Dar baixa / Liquidar título',
+                                    onSelect: () => {
+                                      setSettleTarget(f);
+                                      setSettleForma(f.forma || FORMAS[0]);
+                                      setSettleDate(todayIso());
+                                      setSettleProof('');
+                                    },
                                   },
-                                },
-                              ]
-                            : [
-                                {
-                                  id: 'receipt',
-                                  label: 'Imprimir recibo (2 vias)',
-                                  onSelect: () =>
-                                    setPrintDoc({
-                                      title: `Recibo ${f.recibo || f.codigo}`,
-                                      subtitle: 'Comprovante em 2 vias com valor por extenso',
-                                      filename: `recibo-${f.recibo || f.codigo}`,
-                                      html: buildReceiptHtml(db, f.id, user.nome),
-                                    }),
-                                },
-                              ]),
+                                  {
+                                    id: 'cancel',
+                                    label: 'Cancelar lançamento (com motivo)',
+                                    danger: true,
+                                    onSelect: () => openCancelModal(f),
+                                  },
+                                ]
+                              : [
+                                  {
+                                    id: 'receipt',
+                                    label: 'Imprimir recibo (2 vias)',
+                                    onSelect: () =>
+                                      setPrintDoc({
+                                        title: `Recibo ${f.recibo || f.codigo}`,
+                                        subtitle: 'Comprovante em 2 vias com valor por extenso',
+                                        filename: `recibo-${f.recibo || f.codigo}`,
+                                        html: buildReceiptHtml(db, f.id, user.nome),
+                                      }),
+                                  },
+                                  {
+                                    id: 'cancel-paid',
+                                    label: 'Cancelar título pago (estorno/override)',
+                                    danger: true,
+                                    onSelect: () => openCancelModal(f),
+                                  },
+                                ]),
                           { id: 'new', label: 'Adicionar lançamento', onSelect: () => setNewModal(true) },
                           { id: 'refresh', label: 'Atualizar financeiro', onSelect: () => notify('Financeiro atualizado', 'info') },
                         ],
                         `${f.codigo} · ${f.descricao}`,
                       )
                     }
-                    className={f.pago ? 'opacity-65' : 'hover:bg-[var(--surface-muted)]'}
+                    className={
+                      f.cancelado
+                        ? 'bg-[var(--surface-muted)]/40 opacity-60'
+                        : f.pago
+                          ? 'opacity-70'
+                          : 'hover:bg-[var(--surface-muted)]'
+                    }
                   >
                     <td className="px-4 py-3">
-                      <div className="font-semibold text-[var(--ink)]">{f.descricao}</div>
+                      <div className={`font-semibold text-[var(--ink)] ${f.cancelado ? 'line-through' : ''}`}>
+                        {f.descricao}
+                      </div>
                       <div className="mono text-xs text-[var(--ink-3)]">
                         {f.codigo} · {formatInstallmentLabel(f)}
                         {f.recibo ? ` · ${f.recibo}` : ''}
                         {f.verificacaoRef ? ` · Ref: ${f.verificacaoRef}` : ''}
                       </div>
+                      {f.cancelado && f.motivoCancel ? (
+                        <div className="mt-0.5 break-words text-[11px] text-[var(--red-ink)]">
+                          Motivo: {f.motivoCancel}
+                          {f.estornoRef ? ` · Estorno: ${f.estornoRef}` : ''}
+                          {f.cancelAdminOverride ? ' · Override ADM' : ''}
+                        </div>
+                      ) : null}
                     </td>
                     <td className="px-4 py-3 text-[var(--ink-2)]">{f.categoria}</td>
                     <td className="num px-4 py-3">{formatDateBr(f.vencimento)}</td>
-                    <td className="num px-4 py-3 text-right font-bold">{formatBrl(f.valorCents)}</td>
+                    <td className={`num px-4 py-3 text-right font-bold ${f.cancelado ? 'line-through text-[var(--ink-3)]' : ''}`}>
+                      {formatBrl(f.valorCents)}
+                    </td>
                     <td className="px-4 py-3">
-                      {f.pago ? (
+                      {f.cancelado ? (
+                        <span className="rounded-full bg-[var(--red-soft)] px-2.5 py-0.5 text-[10.5px] font-semibold text-[var(--red-ink)]">
+                          Cancelado (fora da receita)
+                        </span>
+                      ) : f.pago ? (
                         <span className="rounded-full bg-[var(--green-soft)] px-2.5 py-0.5 text-[10.5px] font-semibold text-[var(--green-ink)]">
                           ✓ Pagamento já executado · {formatDateBr(f.pagoEm)}
                         </span>
@@ -432,7 +592,9 @@ export const FinanceView: React.FC = () => {
                       )}
                     </td>
                     <td className="px-4 py-3 text-right">
-                      {f.pago ? (
+                      {f.cancelado ? (
+                        <span className="text-[11px] font-medium text-[var(--ink-3)]">Histórico</span>
+                      ) : f.pago ? (
                         <div className="inline-flex items-center gap-1">
                           <button
                             type="button"
@@ -464,6 +626,15 @@ export const FinanceView: React.FC = () => {
                             className="pressable inline-flex items-center gap-1 rounded-full border border-[var(--line)] px-2.5 py-1 text-[11px] font-medium"
                           >
                             <RotateCcw className="h-3 w-3" /> Estornar
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Cancelar lançamento pago ${f.codigo}`}
+                            onClick={() => openCancelModal(f)}
+                            title="Cancelar título pago (exige estorno ou override ADM)"
+                            className="pressable grid h-7 w-7 place-items-center rounded-full text-[var(--ink-3)] hover:bg-[var(--red-soft)] hover:text-[var(--red)]"
+                          >
+                            <Ban className="h-3.5 w-3.5" />
                           </button>
                         </div>
                       ) : (
@@ -507,16 +678,8 @@ export const FinanceView: React.FC = () => {
                           </button>
                           <button
                             type="button"
-                            onClick={() =>
-                              confirmWithPassword({
-                                title: `Cancelar lançamento ${f.codigo}`,
-                                description: `Cancelar ${f.descricao} (${formatBrl(f.valorCents)}) removerá o título do saldo ativo.`,
-                                actionLabel: `Cancelar título ${f.codigo}`,
-                                confirmLabel: 'Confirmar cancelamento',
-                                requiredRoles: ['admin', 'gestor'],
-                                onAuthorized: () => cancelFin(f.id, 'Cancelado mediante autorização'),
-                              })
-                            }
+                            aria-label={`Cancelar lançamento ${f.codigo}`}
+                            onClick={() => openCancelModal(f)}
                             title="Cancelar"
                             className="pressable grid h-7 w-7 place-items-center rounded-full text-[var(--ink-3)] hover:bg-[var(--red-soft)] hover:text-[var(--red)]"
                           >
@@ -530,6 +693,7 @@ export const FinanceView: React.FC = () => {
               })}
             </tbody>
           </table>
+          </div>
         </div>
       )}
 
@@ -840,6 +1004,171 @@ export const FinanceView: React.FC = () => {
                 className="mono h-9 w-full rounded-xl border border-[var(--line-strong)] px-3"
               />
             </label>
+          </div>
+        ) : null}
+      </Modal>
+      <Modal
+        open={Boolean(cancelTarget)}
+        onClose={() => setCancelTarget(null)}
+        size="sm"
+        title={cancelTarget ? `Cancelamento controlado · ${cancelTarget.codigo}` : 'Cancelar lançamento'}
+        subtitle={cancelTarget ? `${cancelTarget.descricao} · ${formatBrl(cancelTarget.valorCents)}` : ''}
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setCancelTarget(null)}
+              className="pressable rounded-full border border-[var(--line)] px-4 py-2 text-xs font-medium"
+            >
+              Fechar
+            </button>
+            <span className="flex-1" />
+            <button
+              type="button"
+              onClick={() => {
+                if (!cancelTarget) return;
+                const detail = cancelDetail.trim();
+                if (detail.length < 3) {
+                  setCancelError('Descreva o motivo detalhado do cancelamento (mínimo 3 caracteres).');
+                  return;
+                }
+                const estornoRef = cancelEstornoRef.trim();
+                const overrideJust = cancelOverrideJust.trim();
+                if (cancelTarget.pago) {
+                  if (cancelUseOverride) {
+                    if (overrideJust.length < 5) {
+                      setCancelError('Informe a justificativa explícita para override administrativo (mínimo 5 caracteres).');
+                      return;
+                    }
+                  } else if (estornoRef.length < 3) {
+                    setCancelError('Título já pago exige referência de estorno vinculada ou override administrativo.');
+                    return;
+                  }
+                }
+                setCancelError('');
+                const target = cancelTarget;
+                const opts: CancelFinancialEntryOptions = {
+                  motivoTipo: cancelReasonType,
+                  ...(target.pago && !cancelUseOverride && estornoRef ? { estornoRef } : {}),
+                  ...(target.pago && cancelUseOverride
+                    ? { adminOverride: true, adminOverrideJustificativa: overrideJust }
+                    : {}),
+                };
+                confirmWithPassword({
+                  title: `Autorizar cancelamento ${target.codigo}`,
+                  description: `Cancelar ${target.descricao} (${formatBrl(target.valorCents)}) manterá o registro visível na auditoria e fora das receitas.`,
+                  actionLabel: `Cancelar título ${target.codigo}`,
+                  confirmLabel: 'Confirmar cancelamento',
+                  requiredRoles: target.pago && cancelUseOverride ? ['admin'] : ['admin', 'gestor'],
+                  onAuthorized: () => {
+                    const ok = cancelFin(target.id, detail, opts);
+                    if (ok) setCancelTarget(null);
+                  },
+                });
+              }}
+              className="pressable rounded-full bg-[var(--red)] px-5 py-2 text-xs font-semibold text-white"
+            >
+              Avançar para autorização
+            </button>
+          </>
+        }
+      >
+        {cancelTarget ? (
+          <div className="space-y-3 text-xs">
+            <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-muted)] px-3 py-2 text-[var(--ink-2)]">
+              O título permanecerá preservado no histórico e na auditoria, sendo apenas excluído dos agregados financeiros.
+            </div>
+            {cancelError ? (
+              <div role="alert" className="rounded-xl border border-[var(--red)]/35 bg-[var(--red-soft)] px-3 py-2 font-medium text-[var(--red-ink)]">
+                {cancelError}
+              </div>
+            ) : null}
+            <label className="block">
+              <span className="mb-1 block font-medium text-[var(--ink-2)]">Motivo estruturado *</span>
+              <select
+                aria-label="Tipo de motivo do cancelamento"
+                value={cancelReasonType}
+                onChange={(e) => setCancelReasonType(e.target.value as FinancialCancelReason)}
+                className="h-9 w-full rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-2"
+              >
+                {FINANCIAL_CANCEL_REASONS.map((reason) => (
+                  <option key={reason.id} value={reason.id}>
+                    {reason.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block">
+              <span className="mb-1 block font-medium text-[var(--ink-2)]">Detalhamento obrigatório *</span>
+              <textarea
+                aria-label="Detalhes do cancelamento"
+                value={cancelDetail}
+                onChange={(e) => setCancelDetail(e.target.value)}
+                rows={3}
+                placeholder="Explique o motivo e a referência do cliente/documento..."
+                className="w-full rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-2 outline-none focus:border-[var(--accent)]"
+              />
+            </label>
+            {cancelTarget.pago ? (
+              <div className="space-y-2.5 rounded-2xl border border-[var(--red)]/35 bg-[var(--red-soft)]/50 p-3">
+                <div className="flex items-start gap-2 text-[var(--red-ink)]">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                  <span className="font-semibold">
+                    Título já pago: informe um estorno vinculado ou marque override administrativo justificado.
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    aria-pressed={!cancelUseOverride}
+                    onClick={() => setCancelUseOverride(false)}
+                    className={`pressable rounded-full border px-3 py-1 text-[11px] font-semibold ${
+                      !cancelUseOverride
+                        ? 'border-[var(--accent)] bg-[var(--surface)] text-[var(--ink)]'
+                        : 'border-[var(--line)] bg-transparent text-[var(--ink-2)]'
+                    }`}
+                  >
+                    Estorno vinculado
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={cancelUseOverride}
+                    onClick={() => setCancelUseOverride(true)}
+                    className={`pressable rounded-full border px-3 py-1 text-[11px] font-semibold ${
+                      cancelUseOverride
+                        ? 'border-[var(--red)] bg-[var(--surface)] text-[var(--red-ink)]'
+                        : 'border-[var(--line)] bg-transparent text-[var(--ink-2)]'
+                    }`}
+                  >
+                    Override administrativo
+                  </button>
+                </div>
+                {cancelUseOverride ? (
+                  <label className="block">
+                    <span className="mb-1 block font-medium text-[var(--ink)]">Justificativa de override ADM *</span>
+                    <textarea
+                      aria-label="Justificativa do override administrativo"
+                      value={cancelOverrideJust}
+                      onChange={(e) => setCancelOverrideJust(e.target.value)}
+                      rows={2}
+                      placeholder="Ex.: Devolução realizada em conta sob protocolo #1234..."
+                      className="w-full rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-2"
+                    />
+                  </label>
+                ) : (
+                  <label className="block">
+                    <span className="mb-1 block font-medium text-[var(--ink)]">Referência do estorno *</span>
+                    <input
+                      aria-label="Referência do estorno vinculado"
+                      value={cancelEstornoRef}
+                      onChange={(e) => setCancelEstornoRef(e.target.value)}
+                      placeholder="Ex.: EST-2026-0042 ou REC-00012"
+                      className="mono h-9 w-full rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-3"
+                    />
+                  </label>
+                )}
+              </div>
+            ) : null}
           </div>
         ) : null}
       </Modal>

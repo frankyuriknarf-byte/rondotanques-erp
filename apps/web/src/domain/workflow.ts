@@ -32,6 +32,7 @@ import type {
   AnomalyRecord,
   DeliveryType,
   ErpDatabase,
+  FinancialCancelReason,
   InvoiceAttachmentMeta,
   Order,
   OrderAuthorizer,
@@ -1124,19 +1125,113 @@ export function reverseFinancialEntry(
   appendAudit(db, 'ESTORNO', 'financeiro', f.codigo, formatBrl(f.valorCents), user, ts, { refId: f.id });
 }
 
+export const FINANCIAL_CANCEL_REASONS: ReadonlyArray<{
+  readonly id: FinancialCancelReason;
+  readonly label: string;
+}> = [
+  { id: 'erro_lancamento', label: 'Erro de lançamento' },
+  { id: 'duplicidade', label: 'Lançamento duplicado' },
+  { id: 'desistencia_cliente', label: 'Desistência do cliente' },
+  { id: 'renegociacao', label: 'Renegociação / troca de condição' },
+  { id: 'substituicao_nf', label: 'Substituição de NF / documento' },
+  { id: 'estorno_pagamento', label: 'Estorno de pagamento' },
+  { id: 'ajuste_administrativo', label: 'Ajuste administrativo autorizado' },
+  { id: 'outro', label: 'Outro motivo (detalhar)' },
+];
+
+export interface CancelFinancialEntryOptions {
+  motivoTipo?: FinancialCancelReason;
+  estornoRef?: string;
+  adminOverride?: boolean;
+  adminOverrideJustificativa?: string;
+}
+
 export function cancelFinancialEntry(
   db: ErpDatabase,
   entryId: string,
   motivo: string,
   user = 'Sistema',
   ts = Date.now(),
-): void {
+  opts: CancelFinancialEntryOptions = {},
+): { ok: true; alreadyCanceled?: boolean } | { ok: false; error: string } {
   const f = db.financeiro.find((x) => x.id === entryId);
-  if (!f || f.cancelado) return;
+  if (!f) return { ok: false, error: 'Lançamento não encontrado.' };
+  if (f.cancelado) return { ok: true, alreadyCanceled: true };
+
+  const reasonText = motivo.trim();
+  if (reasonText.length < 3) {
+    return { ok: false, error: 'Informe o motivo do cancelamento (mínimo 3 caracteres).' };
+  }
+
+  const estornoRef = (opts.estornoRef ?? '').trim();
+  const hasLinkedEstorno = estornoRef.length >= 3;
+  const overrideJust = (opts.adminOverrideJustificativa ?? '').trim();
+  const hasAdminOverride = opts.adminOverride === true && overrideJust.length >= 5;
+
+  if (f.pago && !hasLinkedEstorno && !hasAdminOverride) {
+    return {
+      ok: false,
+      error:
+        'Título já pago exige referência de estorno vinculada (estorne a baixa primeiro) ou override administrativo justificado.',
+    };
+  }
+
+  const reasonLabel = opts.motivoTipo
+    ? (FINANCIAL_CANCEL_REASONS.find((r) => r.id === opts.motivoTipo)?.label ?? opts.motivoTipo)
+    : '';
+  const combinedReason = reasonLabel ? `[${reasonLabel}] ${reasonText}` : reasonText;
+
   f.cancelado = true;
   f.canceladoEm = ts;
-  f.motivoCancel = motivo;
-  appendAudit(db, 'CANCELAR', 'financeiro', f.codigo, `${formatBrl(f.valorCents)} · ${motivo}`, user, ts, { refId: f.id });
+  f.motivoCancel = combinedReason;
+  if (opts.motivoTipo) f.motivoCancelTipo = opts.motivoTipo;
+  if (hasLinkedEstorno) f.estornoRef = estornoRef;
+  if (f.pago && hasAdminOverride) {
+    f.cancelAdminOverride = true;
+    f.cancelAdminOverrideJustificativa = overrideJust;
+    addAnomaly(
+      db,
+      'cancelamento_pos_pagamento',
+      'Cancelamento pós-pagamento com override ADM',
+      `${f.codigo} · ${formatBrl(f.valorCents)} · ${combinedReason} · Just.: ${overrideJust}`,
+      f.ref ?? f.id,
+      'critico',
+      f.codigo,
+      user,
+      ts,
+    );
+  }
+
+  appendAudit(
+    db,
+    'CANCELAR',
+    'financeiro',
+    f.codigo,
+    `${formatBrl(f.valorCents)} · ${combinedReason}${
+      f.pago
+        ? hasLinkedEstorno
+          ? ` · Estorno ref.: ${estornoRef}`
+          : ` · Override ADM: ${overrideJust}`
+        : ''
+    }`,
+    user,
+    ts,
+    {
+      refId: f.id,
+      valorCents: f.valorCents,
+      ...(opts.motivoTipo ? { motivoTipo: opts.motivoTipo } : {}),
+      ...(f.pago ? { estavaPago: true } : {}),
+      ...(hasLinkedEstorno ? { estornoRef, pagoSemEstorno: false } : {}),
+      ...(f.pago && hasAdminOverride
+        ? {
+            adminOverride: true,
+            adminOverrideJustificativa: overrideJust,
+            pagoSemEstorno: !hasLinkedEstorno,
+          }
+        : {}),
+    },
+  );
+  return { ok: true };
 }
 
 /** Altera condição/forma de pagamento de pedido aprovado SOMENTE mediante autorização com senha mestra/ADM e antes de Qualidade/Entrega. */

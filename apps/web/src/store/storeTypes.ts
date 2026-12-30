@@ -1,5 +1,5 @@
 import type { CloudSyncStatus } from './cloudSync.js';
-import type { OrderSupplementPayload } from '../domain/workflow.js';
+import type { CancelFinancialEntryOptions, OrderSupplementPayload } from '../domain/workflow.js';
 import type { RegisterCoilLotInput } from '../domain/stockService.js';
 import type { InactivateOrDeleteInput, InactivateOrDeleteResult } from '../domain/inactivation.js';
 import type {
@@ -141,7 +141,7 @@ export interface ErpContextValue {
   moveOrderItemVehicle: (orderId: string, itemId: string, targetVehicleId: string | null, conjuntoParte?: string) => void;
   settleFin: (entryId: string, data: string, forma: string, proofRef?: string) => boolean;
   reverseFin: (entryId: string) => void;
-  cancelFin: (entryId: string, motivo: string) => void;
+  cancelFin: (entryId: string, motivo: string, opts?: CancelFinancialEntryOptions) => boolean;
   createFinEntry: (entry: Omit<FinancialEntry, 'id' | 'codigo' | 'criado'>) => void;
   receivePurchase: (
     purchaseId: string,

@@ -64,6 +64,7 @@ import {
   takeSeriesNumber,
   transferVehicleOwner,
   updateOrderDates,
+  type CancelFinancialEntryOptions,
   type OrderSupplementPayload,
 } from '../domain/workflow.js';
 import {
@@ -946,13 +947,22 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     notify('Baixa estornada', 'info');
   }, [mutate, notify, user.nome, user.perfil]);
 
-  const cancelFin = useCallback((entryId: string, motivo: string) => {
+  const cancelFin = useCallback((entryId: string, motivo: string, opts?: CancelFinancialEntryOptions) => {
     if (user.perfil === 'operador') {
       notify('Apenas gestores ou administradores podem cancelar títulos.', 'error');
-      return;
+      return false;
     }
-    mutate((draft) => cancelFinancialEntry(draft, entryId, motivo, user.nome));
+    if (opts?.adminOverride && user.perfil !== 'admin') {
+      notify('Apenas administradores podem usar override em título já pago.', 'error');
+      return false;
+    }
+    const res = mutate((draft) => cancelFinancialEntry(draft, entryId, motivo, user.nome, Date.now(), opts));
+    if (!res.ok) {
+      notify(res.error, 'error');
+      return false;
+    }
     notify('Lançamento cancelado', 'info');
+    return true;
   }, [mutate, notify, user.nome, user.perfil]);
 
   const createFinEntry = useCallback((entry: Omit<FinancialEntry, 'id' | 'codigo' | 'criado'>) => {

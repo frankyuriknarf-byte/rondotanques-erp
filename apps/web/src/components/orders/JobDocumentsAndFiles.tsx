@@ -29,6 +29,7 @@ import { useSecurityConfirm } from '../auth/SecurityConfirmModal.js';
 import { InvoiceAttachmentAndOcrTab } from '../fiscal/InvoiceAttachmentAndOcrTab.js';
 import { decodeAccessKey, parseNfeXml } from '../../domain/fiscalXml.js';
 import { formatBrl, parseMoneyToCents, splitInstallments } from '../../domain/money.js';
+import { NFSE_PORTAL_URL } from '../../domain/nfse.js';
 import type { AttachmentCategory, FinancialEntry, Order, OrderAttachment } from '../../domain/types.js';
 import { loadAttachmentPayload } from '../../store/attachmentsStore.js';
 import { useErp } from '../../store/erpStore.js';
@@ -332,21 +333,34 @@ export const JobNfXmlPanel: React.FC<JobNfXmlPanelProps> = ({ order, initialValo
     <div className="space-y-3 rounded-2xl border border-[var(--line-strong)] bg-[var(--surface-muted)] p-4 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="font-semibold text-[var(--ink)]">Registrar Nota Fiscal / XML NF-e</span>
-        <label className="pressable liquid-glass inline-flex cursor-pointer items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold text-[var(--ink)]">
-          <FileCode2 className="h-3.5 w-3.5" /> Importar XML
-          <input
-            type="file"
-            accept=".xml"
-            hidden
-            onChange={(e) => {
-              const el = e.target;
-              const file = el.files?.[0];
-              el.value = '';
-              if (file) void handleXmlUpload(file);
-            }}
-          />
-        </label>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <a
+            href={NFSE_PORTAL_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="pressable inline-flex items-center gap-1 rounded-full bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent-text)]"
+          >
+            <ExternalLink className="h-3 w-3" /> nfse.gov.br
+          </a>
+          <label className="pressable liquid-glass inline-flex cursor-pointer items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold text-[var(--ink)]">
+            <FileCode2 className="h-3.5 w-3.5" /> Importar XML
+            <input
+              type="file"
+              accept=".xml"
+              hidden
+              onChange={(e) => {
+                const el = e.target;
+                const file = el.files?.[0];
+                el.value = '';
+                if (file) void handleXmlUpload(file);
+              }}
+            />
+          </label>
+        </div>
       </div>
+      <p className="text-[11px] text-[var(--ink-3)]">
+        O portal oficial <code>nfse.gov.br</code> exige login Gov.br e bloqueia iframe (<code>X-Frame-Options</code>). Emita em nova aba e registre/anexe o XML ou PDF abaixo.
+      </p>
 
       <input
         value={chave}
@@ -508,8 +522,8 @@ const EVIDENCE_CATEGORIES: ReadonlyArray<{ id: AttachmentCategory; label: string
   { id: 'foto_execucao', label: 'Foto execução', badgeClass: 'bg-[var(--blue-soft)] text-[var(--blue-ink)]' },
   { id: 'antes', label: 'Antes', badgeClass: 'bg-[var(--amber-soft)] text-[var(--amber-ink)]' },
   { id: 'depois', label: 'Depois', badgeClass: 'bg-[var(--green-soft)] text-[var(--green-ink)]' },
-  { id: 'nota_fiscal', label: 'Nota fiscal', badgeClass: 'bg-[var(--lime-soft)] text-[var(--lime-ink)]' },
-  { id: 'documento', label: 'Documento', badgeClass: 'bg-[var(--surface-subtle)] text-[var(--ink-2)]' },
+  { id: 'nota_fiscal', label: 'Nota fiscal / Compra', badgeClass: 'bg-[var(--accent-soft)] text-[var(--accent-text)]' },
+  { id: 'documento', label: 'Documento / Pedido', badgeClass: 'bg-[var(--surface-subtle)] text-[var(--ink-2)]' },
 ];
 
 export const JobAttachmentsSection: React.FC<JobAttachmentsSectionProps> = ({ order }) => {
@@ -535,6 +549,14 @@ export const JobAttachmentsSection: React.FC<JobAttachmentsSectionProps> = ({ or
           <Paperclip className="h-3 w-3" /> Evidências e anexos ({files.length})
         </h4>
         <div className="flex flex-wrap items-center gap-1.5">
+          <a
+            href={NFSE_PORTAL_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="pressable inline-flex items-center gap-1 rounded-full bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent-text)]"
+          >
+            <ExternalLink className="h-3 w-3" /> Portal nfse.gov.br
+          </a>
           <select
             aria-label="Categoria do anexo"
             value={selectedCategory}
@@ -628,7 +650,7 @@ export const JobAttachmentsSection: React.FC<JobAttachmentsSectionProps> = ({ or
                     <AttachmentThumbnail attachment={att} />
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="truncate font-semibold text-[var(--ink)]">{att.nome}</span>
+                        <span className="min-w-0 break-all font-semibold text-[var(--ink)]">{att.nome}</span>
                         {catMeta ? (
                           <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${catMeta.badgeClass}`}>
                             {catMeta.label}

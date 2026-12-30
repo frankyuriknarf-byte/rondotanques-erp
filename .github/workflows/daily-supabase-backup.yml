@@ -12,32 +12,98 @@ jobs:
   backup:
     runs-on: ubuntu-latest
     steps:
-      - name: Fetch and validate ERP backup from Supabase
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Validate backup secrets and Supabase URL
+        id: validate_env
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
-          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
-            echo "SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY secret not configured yet."
+          MISSING=()
+          if [ -z "$SUPABASE_URL" ]; then
+            MISSING+=("SUPABASE_URL")
+          fi
+          if [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            MISSING+=("SUPABASE_SERVICE_ROLE_KEY")
+          fi
+
+          if [ "${#MISSING[@]}" -gt 0 ]; then
+            MISSING_LIST="${MISSING[*]}"
+            echo "::error title=Missing GitHub Actions Backup Secrets::Missing required secret(s): ${MISSING_LIST}. Configure them under Repository Settings -> Secrets and variables -> Actions."
+            {
+              echo "### Daily Supabase Backup — Failed (Missing Secrets)"
+              echo ""
+              echo "The following required GitHub Actions repository secret(s) are empty or not configured:"
+              for NAME in "${MISSING[@]}"; do
+                echo "- \`${NAME}\`"
+              done
+              echo ""
+              echo "Configure them in **GitHub Repository -> Settings -> Secrets and variables -> Actions -> New repository secret**, then re-run this workflow."
+            } >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
+
+          node -e '
+            const raw = process.env.SUPABASE_URL || "";
+            if (!raw.startsWith("https://")) {
+              console.error("SUPABASE_URL must start with https://");
+              process.exit(1);
+            }
+            let parsed;
+            try {
+              parsed = new URL(raw);
+            } catch {
+              console.error("SUPABASE_URL is not a valid URL");
+              process.exit(1);
+            }
+            if (parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.search || parsed.hash) {
+              console.error("SUPABASE_URL must be a clean https:// origin URL without credentials, query, or hash");
+              process.exit(1);
+            }
+          ' || {
+            echo "::error title=Invalid SUPABASE_URL::SUPABASE_URL must be a clean https:// URL without embedded credentials, query string, or fragment."
+            {
+              echo "### Daily Supabase Backup — Failed (Invalid SUPABASE_URL)"
+              echo ""
+              echo "\`SUPABASE_URL\` failed HTTPS origin validation. Update it under **Settings -> Secrets and variables -> Actions**."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          }
+
           DATE=$(date -u +"%Y-%m-%d")
-          OUT="rondotanques-backup-${DATE}.json"
+          echo "backup_file=rondotanques-backup-${DATE}.json" >> "$GITHUB_ENV"
+
+      - name: Fetch ERP backup from Supabase
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
           node -e '
             const fs = require("node:fs");
-            const url = `${process.env.SUPABASE_URL}/rest/v1/erp_sync_state?id=eq.singleton&select=version,rev,updated_at,updated_by,db`;
+            const base = new URL(process.env.SUPABASE_URL).origin;
+            const url = `${base}/rest/v1/erp_sync_state?id=eq.singleton&select=version,rev,updated_at,updated_by,db`;
             fetch(url, {
               headers: {
                 apikey: process.env.SUPABASE_SERVICE_ROLE_KEY,
                 Authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}`,
+                Accept: "application/json",
               },
             })
               .then(async (r) => {
-                if (!r.ok) throw new Error(`HTTP ${r.status}: ${await r.text()}`);
+                if (!r.ok) {
+                  throw new Error(`Supabase REST request failed with HTTP ${r.status}`);
+                }
                 const rows = await r.json();
-                const row = rows[0];
+                const row = Array.isArray(rows) ? rows[0] : null;
                 if (!row || !row.db || row.db.v !== 6) {
-                  throw new Error("Invalid or empty erp_sync_state snapshot");
+                  throw new Error("Invalid or empty erp_sync_state snapshot (expected schema v6).");
                 }
                 const envelope = {
                   app: "rondotanques-adesivos-erp",
@@ -47,17 +113,35 @@ jobs:
                   state: row.db,
                 };
                 fs.writeFileSync(process.argv[1], JSON.stringify(envelope, null, 2), "utf8");
-                console.log(`Backup OK: rev=${row.rev}, clientes=${row.db.clientes?.length ?? 0}, pedidos=${row.db.pedidos?.length ?? 0}`);
+                console.log(`Fetched snapshot: rev=${String(row.rev ?? "null")}`);
               })
               .catch((err) => {
-                console.error(err);
+                const msg = err instanceof Error ? err.message : "Unknown fetch error";
+                console.error(msg);
                 process.exit(1);
               });
-          ' "$OUT"
+          ' "$backup_file"
 
-      - name: Upload versioned backup artifact (90 days retention)
+      - name: Verify backup schema and audit chain
+        run: |
+          VERIFY_OUT=$(node scripts/verify-backup-restore.mjs "$backup_file")
+          echo "$VERIFY_OUT"
+          sha256sum "$backup_file" > "${backup_file}.sha256"
+          CHECKSUM=$(cut -d ' ' -f 1 "${backup_file}.sha256")
+          {
+            echo "### Daily Supabase Backup — Succeeded"
+            echo ""
+            echo "- File: \`${backup_file}\`"
+            echo "- SHA-256: \`${CHECKSUM}\`"
+            echo "- Validation: \`${VERIFY_OUT}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload versioned backup artifact and checksum (90 days retention)
         uses: actions/upload-artifact@v4
         with:
           name: rondotanques-daily-backup-${{ github.run_id }}
-          path: rondotanques-backup-*.json
+          path: |
+            rondotanques-backup-*.json
+            rondotanques-backup-*.json.sha256
+          if-no-files-found: error
           retention-days: 90

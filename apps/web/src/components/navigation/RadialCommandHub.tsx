@@ -62,11 +62,11 @@ function isEditableOrDialogActive(target: EventTarget | null): boolean {
 }
 
 /**
- * Atalho Central Radial (Shift+Tab + cápsula flutuante com anel de aura multicolor).
+ * Atalho Central Radial (Shift+Tab + cápsula flutuante com anel de aura na cor do tema).
  * Fiel ao vídeo SaveInta...AQNUsyN...:
- * - Cápsula escura `Atalho | Shift+Tab` com anel cônico azul/âmbar/laranja ao redor do ícone
+ * - Cápsula escura `Atalho | Shift+Tab` com anel cônico na cor do tema ao redor do ícone
  * - Expansão angular dinâmica da pétala ativa/focada (Calendar / Search style)
- * - Sub-ações externas curvas com aura multicolor no hover/foco
+ * - Sub-ações externas curvas com aura na cor do tema no hover/foco
  * - Abertura instantânea por teclado (review-animations: Regra #2)
  */
 export const RadialCommandHub: React.FC<RadialCommandHubProps> = ({
@@ -208,7 +208,7 @@ export const RadialCommandHub: React.FC<RadialCommandHubProps> = ({
 
   return (
     <>
-      {/* Cápsula flutuante escura com anel de aura cônico azul/âmbar/laranja (ref. Focus | Space) */}
+      {/* Cápsula flutuante escura com anel de aura cônico na cor do tema (ref. Focus | Space) */}
       {!disabled && !open ? (
         <button
           type="button"
@@ -257,12 +257,11 @@ export const RadialCommandHub: React.FC<RadialCommandHubProps> = ({
                 aria-label="Módulos do ERP"
               >
                 <defs>
-                  {/* Aura multicolor animada (azul-ciano + âmbar-laranja) com gradiente real — compatível com Dark/Light */}
+                  {/* Aura na cor do tema (Laranja fosco no Claro / Verde limão fosco no Preto) — compatível com Dark/Light */}
                   <linearGradient id="rtq-aura-stroke-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stopColor="#38bdf8" />
-                    <stop offset="38%" stopColor="#2563eb" />
-                    <stop offset="70%" stopColor="#ff7a18" />
-                    <stop offset="100%" stopColor="#a8e818" />
+                    <stop offset="0%" stopColor="var(--accent-strong)" />
+                    <stop offset="50%" stopColor="var(--accent)" />
+                    <stop offset="100%" stopColor="var(--accent-end)" />
                   </linearGradient>
                   <filter id="rtq-radial-aura-blur" x="-35%" y="-35%" width="170%" height="170%">
                     <feGaussianBlur stdDeviation="5.5" />
@@ -376,7 +375,7 @@ export const RadialCommandHub: React.FC<RadialCommandHubProps> = ({
                 })}
               </svg>
 
-              {/* Sub-ações externas tangenciais ao arco expandido com aura multicolor no hover/foco */}
+              {/* Sub-ações externas tangenciais ao arco expandido com aura na cor do tema no hover/foco */}
               {focusedItem && activeArc
                 ? focusedItem.subActions.map((sub, sIdx) => {
                     const midAngle = activeArc.mid;

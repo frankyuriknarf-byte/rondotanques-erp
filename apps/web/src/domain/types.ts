@@ -477,6 +477,16 @@ export interface Order {
   arquivos?: OrderAttachment[];
 }
 
+export type FinancialCancelReason =
+  | 'erro_lancamento'
+  | 'duplicidade'
+  | 'desistencia_cliente'
+  | 'renegociacao'
+  | 'substituicao_nf'
+  | 'estorno_pagamento'
+  | 'ajuste_administrativo'
+  | 'outro';
+
 export interface FinancialEntry {
   id: string;
   codigo: string;
@@ -499,6 +509,10 @@ export interface FinancialEntry {
   cancelado?: boolean;
   canceladoEm?: number;
   motivoCancel?: string;
+  motivoCancelTipo?: FinancialCancelReason;
+  estornoRef?: string;
+  cancelAdminOverride?: boolean;
+  cancelAdminOverrideJustificativa?: string;
   ref?: string;
   refCodigo?: string;
   clienteId?: string;
