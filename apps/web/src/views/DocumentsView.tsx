@@ -13,7 +13,11 @@ import {
   Upload,
 } from 'lucide-react';
 import { appendAudit } from '../domain/audit.js';
+import { calcOrderTotals } from '../domain/calc.js';
+import { formatOrderPhase } from '../domain/constants.js';
 import { formatDateTimeBr, normText } from '../domain/dates.js';
+import { formatBrl } from '../domain/money.js';
+import type { ErpDatabase, Order, Vehicle } from '../domain/types.js';
 import {
   deleteAttachmentPayload,
   DOCUMENT_ACCEPT_ATTR,
@@ -25,6 +29,7 @@ import {
   triggerAttachmentDownload,
   type VaultDocCategory,
   type VaultDocumentRecord,
+  type VaultLinkType,
 } from '../store/attachmentsStore.js';
 import { useErp } from '../store/erpStore.js';
 import { Modal } from '../components/ui/Overlays.js';
@@ -61,10 +66,89 @@ function categoryLabel(cat: VaultDocCategory): string {
   return CATEGORY_OPTIONS.find((c) => c.id === cat)?.label ?? 'Outros';
 }
 
+function linkTypeBadgeLabel(tipo: VaultLinkType): string | null {
+  if (tipo === 'pedido') return 'OS';
+  if (tipo === 'cliente') return 'Cliente';
+  if (tipo === 'veiculo') return 'Veículo';
+  return null;
+}
+
+export interface OrderContextDetails {
+  codigo: string;
+  ov?: string;
+  clientName: string;
+  clientDoc: string;
+  mainService: string;
+  services: string[];
+  plates: string[];
+  totalCents: number;
+  phaseLabel: string;
+  summaryLabel: string;
+}
+
+function collectOrderPlates(order: Order, db: ErpDatabase): string[] {
+  const plateSet = new Set<string>();
+  for (const vid of order.veiculoIds) {
+    const veh = db.veiculos.find((v) => v.id === vid);
+    if (!veh) continue;
+    if (veh.placa) plateSet.add(veh.placa);
+    for (const extra of veh.placasAdicionais ?? []) {
+      if (extra) plateSet.add(extra);
+    }
+  }
+  for (const item of order.itens) {
+    if (item.veiculoPlaca) plateSet.add(item.veiculoPlaca);
+  }
+  return Array.from(plateSet);
+}
+
+/** Constrói resumo legível (código, cliente, serviço principal, valor e fase) para seleção de OS. */
+export function getOrderContextDetails(order: Order, db: ErpDatabase): OrderContextDetails {
+  const client = db.clientes.find((c) => c.id === order.clienteId);
+  const clientName = client?.nome.trim() || 'Cliente não informado';
+  const clientDoc = client?.doc.trim() || '';
+  const services = order.itens.map((item) => item.desc.trim()).filter((desc) => desc.length > 0);
+  const firstService = services[0] ?? 'Serviço';
+  const mainService =
+    services.length === 0
+      ? 'Sem serviço lançado'
+      : services.length === 1
+        ? firstService
+        : `${firstService} (+${services.length - 1})`;
+  const plates = collectOrderPlates(order, db);
+  const totalCents = order.totalCents ?? calcOrderTotals(order, db).totalCents;
+  const phaseLabel = formatOrderPhase(order.fase);
+  const summaryLabel = `${order.codigo} · ${clientName} · ${mainService} · ${formatBrl(totalCents)} · ${phaseLabel}`;
+
+  return {
+    codigo: order.codigo,
+    ...(order.ov ? { ov: order.ov } : {}),
+    clientName,
+    clientDoc,
+    mainService,
+    services,
+    plates,
+    totalCents,
+    phaseLabel,
+    summaryLabel,
+  };
+}
+
+export function formatOrderContextLabel(order: Order, db: ErpDatabase): string {
+  return getOrderContextDetails(order, db).summaryLabel;
+}
+
+function formatVehicleContextLabel(vehicle: Vehicle, db: ErpDatabase): string {
+  const plates = [vehicle.placa, ...(vehicle.placasAdicionais ?? [])].filter(Boolean).join(' / ');
+  const owner = db.clientes.find((c) => c.id === vehicle.clienteId)?.nome ?? 'Cliente não informado';
+  const modelPart = vehicle.modelo.trim() || vehicle.tipo || 'Veículo';
+  return `${plates} · ${modelPart} · ${owner}`;
+}
+
 /**
  * Central de Anexação Documental One Clay:
  * armazena PDFs, XMLs, imagens, contratos, planilhas e artes gráficas em IndexedDB offline-first,
- * com vínculo opcional a OS/Orçamento ou Cliente e trilha append-only em auditoria.
+ * com vínculo opcional a OS/Orçamento, Cliente ou Veículo e trilha append-only em auditoria.
  */
 export const DocumentsView: React.FC<DocumentsViewProps> = ({ onOpenOrder }) => {
   const { db, user, mutate, notify } = useErp();
@@ -72,8 +156,9 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({ onOpenOrder }) => 
   const [categoryFilter, setCategoryFilter] = useState<VaultDocCategory | 'todos'>('todos');
   const [query, setQuery] = useState('');
   const [uploadCat, setUploadCat] = useState<VaultDocCategory>('contrato');
-  const [linkType, setLinkType] = useState<'geral' | 'pedido' | 'cliente'>('geral');
+  const [linkType, setLinkType] = useState<VaultLinkType>('geral');
   const [linkId, setLinkId] = useState('');
+  const [orderSearch, setOrderSearch] = useState('');
   const [obs, setObs] = useState('');
   const [dragOver, setDragOver] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -81,6 +166,34 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({ onOpenOrder }) => 
   const inputRef = useRef<HTMLInputElement>(null);
 
   const canDelete = user.perfil === 'admin' || user.perfil === 'gestor';
+
+  const orderOptions = useMemo(() => {
+    const q = normText(orderSearch);
+    return db.pedidos
+      .map((order) => ({ order, ctx: getOrderContextDetails(order, db) }))
+      .filter(({ ctx }) => {
+        if (!q) return true;
+        return normText(
+          `${ctx.codigo} ${ctx.ov ?? ''} ${ctx.clientName} ${ctx.clientDoc} ${ctx.services.join(' ')} ${ctx.plates.join(' ')} ${formatBrl(ctx.totalCents)} ${ctx.phaseLabel}`,
+        ).includes(q);
+      });
+  }, [db, orderSearch]);
+
+  const selectedOrderCtx = useMemo(() => {
+    if (linkType !== 'pedido' || !linkId) return null;
+    const ord = db.pedidos.find((p) => p.id === linkId);
+    return ord ? { order: ord, ctx: getOrderContextDetails(ord, db) } : null;
+  }, [db, linkId, linkType]);
+
+  const selectedClient = useMemo(() => {
+    if (linkType !== 'cliente' || !linkId) return null;
+    return db.clientes.find((c) => c.id === linkId) ?? null;
+  }, [db.clientes, linkId, linkType]);
+
+  const selectedVehicle = useMemo(() => {
+    if (linkType !== 'veiculo' || !linkId) return null;
+    return db.veiculos.find((v) => v.id === linkId) ?? null;
+  }, [db.veiculos, linkId, linkType]);
 
   const filteredDocs = useMemo(() => {
     const q = normText(query);
@@ -90,6 +203,24 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({ onOpenOrder }) => 
       return normText(`${d.nome} ${d.ext} ${d.vinculoLabel ?? ''} ${d.observacao ?? ''} ${d.user}`).includes(q);
     });
   }, [categoryFilter, docs, query]);
+
+  const resolveLinkLabel = (): string => {
+    if (linkType === 'pedido' && linkId) {
+      const ord = db.pedidos.find((p) => p.id === linkId);
+      if (!ord) return 'OS vinculada';
+      const ctx = getOrderContextDetails(ord, db);
+      return `${ord.codigo} · ${ctx.clientName} · ${formatBrl(ctx.totalCents)}`;
+    }
+    if (linkType === 'cliente' && linkId) {
+      const cli = db.clientes.find((c) => c.id === linkId);
+      return cli ? `${cli.nome} · ${cli.codigo}` : 'Cliente vinculado';
+    }
+    if (linkType === 'veiculo' && linkId) {
+      const veh = db.veiculos.find((v) => v.id === linkId);
+      return veh ? formatVehicleContextLabel(veh, db) : 'Veículo vinculado';
+    }
+    return 'Geral da empresa';
+  };
 
   const handleFiles = async (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
@@ -110,14 +241,7 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({ onOpenOrder }) => 
           continue;
         }
 
-        let vinculoLabel = 'Geral da empresa';
-        if (linkType === 'pedido' && linkId) {
-          const ord = db.pedidos.find((p) => p.id === linkId);
-          vinculoLabel = ord ? ord.codigo : 'OS vinculada';
-        } else if (linkType === 'cliente' && linkId) {
-          const cli = db.clientes.find((c) => c.id === linkId);
-          vinculoLabel = cli ? cli.nome : 'Cliente vinculado';
-        }
+        const vinculoLabel = resolveLinkLabel();
 
         const record: VaultDocumentRecord = {
           id: prepared.meta.id,
@@ -254,19 +378,21 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({ onOpenOrder }) => 
               aria-label="Tipo de vínculo documental"
               value={linkType}
               onChange={(e) => {
-                setLinkType(e.target.value as 'geral' | 'pedido' | 'cliente');
+                setLinkType(e.target.value as VaultLinkType);
                 setLinkId('');
+                setOrderSearch('');
               }}
               className="h-9 w-full rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs"
             >
               <option value="geral">Geral da empresa</option>
               <option value="pedido">OS / Orçamento</option>
               <option value="cliente">Cliente</option>
+              <option value="veiculo">Veículo / Placa</option>
             </select>
           </label>
 
           {linkType === 'pedido' ? (
-            <label className="block">
+            <label className="block min-w-0">
               <span className="mb-1 block font-medium text-[var(--ink-2)]">Selecione a OS</span>
               <select
                 aria-label="OS vinculada"
@@ -274,16 +400,18 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({ onOpenOrder }) => 
                 onChange={(e) => setLinkId(e.target.value)}
                 className="h-9 w-full rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs"
               >
-                <option value="">Sem OS específica</option>
-                {db.pedidos.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.codigo}
+                <option value="">
+                  {orderOptions.length === 0 ? 'Nenhuma OS encontrada' : 'Sem OS específica'}
+                </option>
+                {orderOptions.map(({ order, ctx }) => (
+                  <option key={order.id} value={order.id}>
+                    {ctx.summaryLabel}
                   </option>
                 ))}
               </select>
             </label>
           ) : linkType === 'cliente' ? (
-            <label className="block">
+            <label className="block min-w-0">
               <span className="mb-1 block font-medium text-[var(--ink-2)]">Selecione o cliente</span>
               <select
                 aria-label="Cliente vinculado ao documento"
@@ -294,7 +422,24 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({ onOpenOrder }) => 
                 <option value="">Sem cliente específico</option>
                 {db.clientes.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.nome}
+                    {c.nome} · {c.codigo}{c.doc ? ` · ${c.doc}` : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : linkType === 'veiculo' ? (
+            <label className="block min-w-0">
+              <span className="mb-1 block font-medium text-[var(--ink-2)]">Selecione o veículo</span>
+              <select
+                aria-label="Veículo vinculado ao documento"
+                value={linkId}
+                onChange={(e) => setLinkId(e.target.value)}
+                className="h-9 w-full rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs"
+              >
+                <option value="">Sem veículo específico</option>
+                {db.veiculos.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {formatVehicleContextLabel(v, db)}
                   </option>
                 ))}
               </select>
@@ -311,6 +456,135 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({ onOpenOrder }) => 
             </label>
           )}
         </div>
+
+        {linkType !== 'geral' ? (
+          <div className="mt-3 grid gap-3 md:grid-cols-2">
+            {linkType === 'pedido' ? (
+              <label className="block">
+                <span className="mb-1 block font-medium text-[var(--ink-2)]">Filtrar OS</span>
+                <div className="relative">
+                  <Search className="pointer-events-none absolute top-1/2 left-3.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ink-3)]" />
+                  <input
+                    aria-label="Filtrar OS vinculada"
+                    value={orderSearch}
+                    onChange={(e) => setOrderSearch(e.target.value)}
+                    placeholder="Filtrar por código, empresa, serviço, placa ou valor…"
+                    className="h-9 w-full rounded-full border border-[var(--line-strong)] bg-[var(--surface)] pr-3.5 pl-9 text-xs outline-none focus:border-[var(--accent)]"
+                  />
+                </div>
+              </label>
+            ) : null}
+            <label className={`block ${linkType === 'pedido' ? '' : 'md:col-span-2'}`}>
+              <span className="mb-1 block font-medium text-[var(--ink-2)]">Observação (opcional)</span>
+              <input
+                value={obs}
+                onChange={(e) => setObs(e.target.value)}
+                placeholder="Ex.: CRLV 2026, laudo ou contrato assinado"
+                className="h-9 w-full rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-3.5 text-xs outline-none focus:border-[var(--accent)]"
+              />
+            </label>
+          </div>
+        ) : null}
+
+        {selectedOrderCtx ? (
+          <div
+            data-testid="selected-order-preview"
+            className="mt-3 rounded-2xl border border-[var(--line)] bg-[var(--accent-soft)]/55 p-3.5 text-xs"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <span className="rounded-full bg-[var(--surface)] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[var(--ink)]">
+                  {selectedOrderCtx.ctx.codigo}
+                </span>
+                {selectedOrderCtx.ctx.ov && selectedOrderCtx.ctx.ov !== selectedOrderCtx.ctx.codigo ? (
+                  <span className="rounded-full bg-[var(--surface)] px-2 py-0.5 font-mono text-[11px] text-[var(--ink-2)]">
+                    {selectedOrderCtx.ctx.ov}
+                  </span>
+                ) : null}
+                <span className="rounded-full bg-[var(--accent)] px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                  {selectedOrderCtx.ctx.phaseLabel}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => onOpenOrder(selectedOrderCtx.order.id)}
+                className="pressable rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-1 text-[11px] font-semibold text-[var(--ink)]"
+              >
+                Abrir OS
+              </button>
+            </div>
+            <div className="mt-2.5 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="min-w-0">
+                <div className="text-[10px] font-semibold tracking-[0.06em] text-[var(--ink-3)] uppercase">
+                  Empresa / Cliente
+                </div>
+                <div className="mt-0.5 break-words font-semibold text-[var(--ink)]">
+                  {selectedOrderCtx.ctx.clientName}
+                </div>
+                {selectedOrderCtx.ctx.clientDoc ? (
+                  <div className="text-[11px] text-[var(--ink-3)]">{selectedOrderCtx.ctx.clientDoc}</div>
+                ) : null}
+              </div>
+              <div className="min-w-0">
+                <div className="text-[10px] font-semibold tracking-[0.06em] text-[var(--ink-3)] uppercase">
+                  Serviço(s)
+                </div>
+                <div className="mt-0.5 break-words text-[var(--ink)]">
+                  {selectedOrderCtx.ctx.services.length > 0
+                    ? selectedOrderCtx.ctx.services.join(' · ')
+                    : 'Sem serviço lançado'}
+                </div>
+              </div>
+              <div className="min-w-0">
+                <div className="text-[10px] font-semibold tracking-[0.06em] text-[var(--ink-3)] uppercase">
+                  Placa(s)
+                </div>
+                <div className="mt-0.5 break-words font-mono text-[var(--ink)]">
+                  {selectedOrderCtx.ctx.plates.length > 0
+                    ? selectedOrderCtx.ctx.plates.join(' / ')
+                    : 'Sem placa vinculada'}
+                </div>
+              </div>
+              <div className="min-w-0">
+                <div className="text-[10px] font-semibold tracking-[0.06em] text-[var(--ink-3)] uppercase">
+                  Valor total
+                </div>
+                <div className="mt-0.5 font-semibold text-[var(--ink)]">
+                  {formatBrl(selectedOrderCtx.ctx.totalCents)}
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : null}
+
+        {selectedClient ? (
+          <div
+            data-testid="selected-client-preview"
+            className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl border border-[var(--line)] bg-[var(--accent-soft)]/55 px-3.5 py-2.5 text-xs"
+          >
+            <span className="font-semibold text-[var(--ink)]">{selectedClient.nome}</span>
+            <span className="rounded-full bg-[var(--surface)] px-2 py-0.5 font-mono text-[11px] text-[var(--ink-2)]">
+              {selectedClient.codigo}
+            </span>
+            {selectedClient.doc ? <span className="text-[var(--ink-2)]">{selectedClient.doc}</span> : null}
+            {selectedClient.cidade ? <span className="text-[var(--ink-3)]">{selectedClient.cidade}</span> : null}
+          </div>
+        ) : null}
+
+        {selectedVehicle ? (
+          <div
+            data-testid="selected-vehicle-preview"
+            className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-2xl border border-[var(--line)] bg-[var(--accent-soft)]/55 px-3.5 py-2.5 text-xs"
+          >
+            <span className="font-mono font-semibold text-[var(--ink)]">
+              {[selectedVehicle.placa, ...(selectedVehicle.placasAdicionais ?? [])].filter(Boolean).join(' / ')}
+            </span>
+            <span className="text-[var(--ink)]">{selectedVehicle.modelo || selectedVehicle.tipo}</span>
+            <span className="text-[var(--ink-3)]">
+              {db.clientes.find((c) => c.id === selectedVehicle.clienteId)?.nome ?? 'Cliente não informado'}
+            </span>
+          </div>
+        ) : null}
 
         <div
           onDragOver={(e) => {
@@ -404,13 +678,18 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({ onOpenOrder }) => 
                     <span className="tactile-circle-btn grid h-9 w-9 shrink-0 place-items-center rounded-full">
                       <Icon className="h-4 w-4 text-[var(--accent-text)]" />
                     </span>
-                    <div className="min-w-0">
-                      <div className="truncate font-semibold text-[var(--ink)]">{rec.nome}</div>
-                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--ink-3)]">
+                    <div className="min-w-0 flex-1">
+                      <div className="min-w-0 break-all font-semibold text-[var(--ink)]">{rec.nome}</div>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--ink-3)]">
                         <span className="rounded-full bg-[var(--surface-recessed)] px-2 py-0.5 font-medium text-[var(--ink-2)]">
                           {categoryLabel(rec.categoria)}
                         </span>
-                        <span>· {rec.vinculoLabel ?? 'Geral'}</span>
+                        {linkTypeBadgeLabel(rec.vinculoTipo) ? (
+                          <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 font-medium text-[var(--ink-2)]">
+                            {linkTypeBadgeLabel(rec.vinculoTipo)}
+                          </span>
+                        ) : null}
+                        <span className="min-w-0 break-words">· {rec.vinculoLabel ?? 'Geral'}</span>
                         <span>· {formatBytes(rec.tamanho)}</span>
                         <span>· {formatDateTimeBr(rec.ts)}</span>
                       </div>

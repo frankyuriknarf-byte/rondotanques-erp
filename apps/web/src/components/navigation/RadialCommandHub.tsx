@@ -398,17 +398,18 @@ export const RadialCommandHub: React.FC<RadialCommandHubProps> = ({
                         data-testid={`radial-subaction-${sub.id}`}
                         data-sub-active={isSubActive ? 'true' : 'false'}
                         data-selecting={isSelecting ? 'true' : 'false'}
+                        onPointerEnter={() => setHoveredSubId(sub.id)}
+                        onPointerLeave={() => setHoveredSubId((prev) => (prev === sub.id ? null : prev))}
                         onMouseEnter={() => setHoveredSubId(sub.id)}
-                        onMouseLeave={() => setHoveredSubId(null)}
+                        onMouseLeave={() => setHoveredSubId((prev) => (prev === sub.id ? null : prev))}
                         onFocus={() => setHoveredSubId(sub.id)}
-                        onBlur={() => setHoveredSubId(null)}
+                        onBlur={() => setHoveredSubId((prev) => (prev === sub.id ? null : prev))}
                         onClick={() => executeSubAction(sub)}
                         style={
                           {
                             left: `${clampedLeftPct}%`,
                             top: `${clampedTopPct}%`,
                             '--sub-rot': `${subRot}deg`,
-                            transform: `translate(-50%, -50%) rotate(${subRot}deg)`,
                           } as React.CSSProperties
                         }
                         className="radial-sub-pill absolute z-20 rounded-full px-3.5 py-1.5 text-[11px] font-semibold whitespace-nowrap"

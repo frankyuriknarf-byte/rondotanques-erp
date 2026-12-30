@@ -88,8 +88,11 @@ import {
 import {
   cloudPull,
   cloudPushDb,
+  getCloudDirty,
   getCloudToken,
   getStoredCloudRev,
+  MAX_CLOUD_PUSH_RETRIES,
+  setCloudDirty,
   SYNC_ENDPOINT,
   type CloudSyncStatus,
 } from './cloudSync.js';
@@ -157,6 +160,13 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, []);
 
+  const waitConflictBackoff = (): Promise<void> => {
+    const delayMs = 150 + Math.floor(Math.random() * 301);
+    return new Promise((resolve) => {
+      window.setTimeout(resolve, delayMs);
+    });
+  };
+
   const flushCloudPush = useCallback(async () => {
     if (!getCloudToken()) return;
     if (pushInFlightRef.current) {
@@ -166,40 +176,65 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     pushInFlightRef.current = true;
     setSyncStatus('syncing');
     try {
-      const res = await cloudPushDb(cloudRevRef.current, dbRef.current);
-      if (res.ok) {
-        cloudRevRef.current = res.rev;
-        setLastSyncedAt(res.updatedAt);
-        setSyncStatus('synced');
-      } else if (res.revoked) {
-        setSyncStatus('offline');
-        forceLogoutRevokedRef.current();
-      } else if (res.conflict) {
-        if (res.users && res.users.length > 0) {
-          applyCloudUsersRef.current(res.users);
-        }
-        const conflictRev = res.rev ?? cloudRevRef.current;
-        const migratedRemote = res.db ? migrateDbSnapshot(res.db) : null;
-        if (migratedRemote && isValidDbSnapshot(migratedRemote)) {
-          const merged = normalizeLegacyCompany(mergeErpDatabases(migratedRemote, dbRef.current));
-          cloudRevRef.current = conflictRev;
-          dbRef.current = merged;
-          setDb(merged);
-          const retry = await cloudPushDb(conflictRev, merged);
-          if (retry.ok) {
-            cloudRevRef.current = retry.rev;
-            setLastSyncedAt(retry.updatedAt);
+      let attempt = 0;
+      let mergedWithRemote = false;
+
+      while (attempt < MAX_CLOUD_PUSH_RETRIES) {
+        const snapshotToPush = dbRef.current;
+        const res = await cloudPushDb(cloudRevRef.current, snapshotToPush);
+        if (res.ok) {
+          cloudRevRef.current = res.rev;
+          setLastSyncedAt(res.updatedAt);
+          if (dbRef.current !== snapshotToPush) {
+            pendingPushRef.current = true;
+          } else if (!pendingPushRef.current && pushTimerRef.current === null) {
+            setCloudDirty(false);
             setSyncStatus('synced');
-            return;
           }
+          if (mergedWithRemote) {
+            notify('Base mesclada com alterações de outro dispositivo.', 'info');
+          }
+          return;
         }
-        applyRemoteSnapshot(res.db, conflictRev, res.updatedAt ?? Date.now());
-        setSyncStatus('synced');
-        notify('Base mesclada com alterações de outro dispositivo.', 'info');
-      } else if (res.unavailable) {
-        setSyncStatus('offline');
-      } else {
+        if (res.revoked) {
+          setSyncStatus('offline');
+          forceLogoutRevokedRef.current();
+          return;
+        }
+        if (res.conflict) {
+          if (res.users && res.users.length > 0) {
+            applyCloudUsersRef.current(res.users);
+          }
+          const conflictRev = res.rev ?? cloudRevRef.current;
+          cloudRevRef.current = conflictRev;
+          if (res.updatedAt) {
+            setLastSyncedAt(res.updatedAt);
+          }
+          const migratedRemote = res.db ? migrateDbSnapshot(res.db) : null;
+          if (migratedRemote && isValidDbSnapshot(migratedRemote)) {
+            const merged = normalizeLegacyCompany(mergeErpDatabases(migratedRemote, dbRef.current));
+            dbRef.current = merged;
+            setDb(merged);
+            mergedWithRemote = true;
+          }
+          attempt += 1;
+          if (attempt < MAX_CLOUD_PUSH_RETRIES) {
+            await waitConflictBackoff();
+            continue;
+          }
+          // Mantém alterações locais pendentes para retry no próximo ciclo em vez de sobrescrever
+          setCloudDirty(true);
+          setSyncStatus('offline');
+          return;
+        }
+        if (res.unavailable) {
+          setCloudDirty(true);
+          setSyncStatus('offline');
+          return;
+        }
+        setCloudDirty(true);
         setSyncStatus('error');
+        return;
       }
     } finally {
       pushInFlightRef.current = false;
@@ -208,10 +243,11 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         void flushCloudPush();
       }
     }
-  }, [applyRemoteSnapshot, notify]);
+  }, [notify]);
 
   const scheduleCloudPush = useCallback(() => {
     if (!getCloudToken()) return;
+    setCloudDirty(true);
     if (pushTimerRef.current !== null) {
       window.clearTimeout(pushTimerRef.current);
     }
@@ -241,14 +277,41 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setSyncStatus((prev) => (prev === 'offline' ? 'syncing' : prev));
     const res = await cloudPull(cloudRevRef.current);
     if (res.ok) {
-      setSyncStatus('synced');
       setLastSyncedAt(res.updatedAt);
+      const hasLocalPending = pushTimerRef.current !== null || getCloudDirty();
       if (res.changed) {
         if (res.users && res.users.length > 0) {
           applyCloudUsersRef.current(res.users);
         }
+        if (hasLocalPending) {
+          cloudRevRef.current = res.rev;
+          const migratedRemote = res.db ? migrateDbSnapshot(res.db) : null;
+          if (migratedRemote && isValidDbSnapshot(migratedRemote)) {
+            const merged = normalizeLegacyCompany(mergeErpDatabases(migratedRemote, dbRef.current));
+            dbRef.current = merged;
+            setDb(merged);
+          }
+          if (pushTimerRef.current !== null) {
+            window.clearTimeout(pushTimerRef.current);
+            pushTimerRef.current = null;
+          }
+          await flushCloudPush();
+          return;
+        }
         applyRemoteSnapshot(res.db, res.rev, res.updatedAt);
+        setSyncStatus('synced');
+        return;
       }
+      if (hasLocalPending) {
+        if (pushTimerRef.current !== null) {
+          window.clearTimeout(pushTimerRef.current);
+          pushTimerRef.current = null;
+        }
+        await flushCloudPush();
+        return;
+      }
+      cloudRevRef.current = Math.max(cloudRevRef.current, res.rev);
+      setSyncStatus('synced');
     } else if (res.revoked) {
       setSyncStatus('offline');
       forceLogoutRevokedRef.current();
@@ -257,7 +320,7 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } else {
       setSyncStatus('error');
     }
-  }, [applyRemoteSnapshot]);
+  }, [applyRemoteSnapshot, flushCloudPush]);
 
   useEffect(() => {
     const timers = timersRef.current;
@@ -286,6 +349,7 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       );
       dbRef.current = safe;
       setDb(safe);
+      if (getCloudToken()) setCloudDirty(true);
       scheduleCloudPush();
       return { ok: false as const, error: 'Auditoria é inapagável e protegida contra adulteração.' } as T;
     }
@@ -294,6 +358,7 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     dbRef.current = next;
     setDb(next);
+    if (getCloudToken()) setCloudDirty(true);
     scheduleCloudPush();
     return result;
   }, [scheduleCloudPush]);

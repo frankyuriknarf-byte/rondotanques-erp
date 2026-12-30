@@ -1,12 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Ban,
   Calendar,
   Check,
+  CheckCircle2,
   CreditCard,
   Edit3,
   FileCheck,
   Layers,
+  Loader2,
   Lock,
   PackageCheck,
   Pause,
@@ -14,6 +17,7 @@ import {
   QrCode,
   RotateCcw,
   ShieldCheck,
+  Upload,
   XCircle,
 } from 'lucide-react';
 import {
@@ -36,7 +40,14 @@ import {
 import { formatDateBr, formatDateTimeBr, todayIso } from '../../domain/dates.js';
 import { formatBrl, formatInstallmentLabel, formatNum } from '../../domain/money.js';
 import type { PaymentConditionKey, PaymentModality } from '../../domain/types.js';
-import { minRetroOfOrder } from '../../domain/workflow.js';
+import {
+  MIN_AUTHORIZER_DOC_LEN,
+  MIN_EVIDENCE_JUSTIFICATION_LEN,
+  concludeOrder,
+  getOrderEvidenceStatus,
+  minRetroOfOrder,
+  validateMandatoryFiscalOrSignedEvidence,
+} from '../../domain/workflow.js';
 import { useErp } from '../../store/erpStore.js';
 import { PixQrModal, type PixChargeDescriptor } from '../finance/PixPaymentCard.js';
 import { useSecurityConfirm } from '../auth/SecurityConfirmModal.js';
@@ -63,12 +74,12 @@ export const JobDrawer: React.FC<JobDrawerProps> = ({ orderId, onClose, onEditQu
   const {
     db,
     user,
+    mutate,
     approve,
     setStage,
     toQuality,
     inspect,
     scheduleDelivery,
-    conclude,
     pause,
     resume,
     park,
@@ -80,6 +91,7 @@ export const JobDrawer: React.FC<JobDrawerProps> = ({ orderId, onClose, onEditQu
     updateOrderDeadline,
     cancelWithReversal,
     consumeLot,
+    addOrderAttachments,
     notify,
   } = useErp();
   const { confirmWithPassword, securityModal } = useSecurityConfirm();
@@ -107,6 +119,11 @@ export const JobDrawer: React.FC<JobDrawerProps> = ({ orderId, onClose, onEditQu
   defaultRespRef.current = defaultResp;
   const [schedResp, setSchedResp] = useState(defaultResp);
   const [recebedor, setRecebedor] = useState('');
+  const [semNotaMode, setSemNotaMode] = useState(false);
+  const [semNotaJust, setSemNotaJust] = useState('');
+  const [semNotaDoc, setSemNotaDoc] = useState('');
+  const [concludeError, setConcludeError] = useState('');
+  const [concludeUploading, setConcludeUploading] = useState(false);
   const [editCondicao, setEditCondicao] = useState<PaymentConditionKey>('avista');
   const [editModalidade, setEditModalidade] = useState<PaymentModality>('avista');
   const [editParcelas, setEditParcelas] = useState<number>(2);
@@ -130,6 +147,11 @@ export const JobDrawer: React.FC<JobDrawerProps> = ({ orderId, onClose, onEditQu
     setSchedHora('09:00');
     setSchedResp(defaultRespRef.current);
     setRecebedor('');
+    setSemNotaMode(false);
+    setSemNotaJust('');
+    setSemNotaDoc('');
+    setConcludeError('');
+    setConcludeUploading(false);
     setEditCondicao(order?.condicao ?? 'avista');
     setEditModalidade(order?.modalidade ?? (order?.condicao === 'avista' ? 'avista' : 'parcelado'));
     setEditParcelas(order?.parcelasTotal && order.parcelasTotal > 1 ? order.parcelasTotal : 2);
@@ -553,32 +575,215 @@ export const JobDrawer: React.FC<JobDrawerProps> = ({ orderId, onClose, onEditQu
           </div>
         ) : null}
 
-        {panel === 'conclude' ? (
-          <div className="space-y-3 rounded-2xl border border-[var(--lime-strong)] bg-[var(--lime-soft)]/20 p-4">
-            <div className="text-xs font-semibold text-[var(--ink)]">Concluir entrega e emitir garantia</div>
-            <input
-              aria-label="Nome de quem recebeu"
-              value={recebedor}
-              onChange={(e) => setRecebedor(e.target.value)}
-              placeholder="Nome de quem recebeu *"
-              className="h-9 w-full rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs"
-            />
-            <button
-              type="button"
-              onClick={() => {
-                if (!recebedor.trim()) {
-                  notify('Informe o nome de quem recebeu o serviço.', 'error');
-                  return;
-                }
-                conclude(order.id, { recebedor, checklist: CHECKLIST.map(() => true) });
-                setPanel('none');
-              }}
-              className="pressable rounded-full bg-[var(--ink)] px-4 py-1.5 text-xs font-semibold text-white"
-            >
-              Confirmar entrega
-            </button>
-          </div>
-        ) : null}
+        {panel === 'conclude' ? (() => {
+          const evStatus = getOrderEvidenceStatus(order);
+          const signedOsFiles = (order.arquivos ?? []).filter((a) => a.categoria === 'os_assinada');
+          const hasValidNf = Boolean(order.nf?.numero.trim() && order.nf.status !== 'dispensada');
+          const hasSignedOs = Boolean(order.osAssinadaAnexoId) || signedOsFiles.length > 0;
+          return (
+            <div className="space-y-3 rounded-2xl border border-[var(--lime-strong)] bg-[var(--lime-soft)]/20 p-4 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="font-semibold text-[var(--ink)]">Concluir entrega e emitir garantia</div>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold ${
+                    evStatus.kind === 'nf' || evStatus.kind === 'os_assinada'
+                      ? 'bg-[var(--green-soft)] text-[var(--green-ink)]'
+                      : 'bg-[var(--amber-soft)] text-[var(--amber-ink)]'
+                  }`}
+                >
+                  {evStatus.label}
+                </span>
+              </div>
+
+              <input
+                aria-label="Nome de quem recebeu"
+                value={recebedor}
+                onChange={(e) => setRecebedor(e.target.value)}
+                placeholder="Nome de quem recebeu *"
+                className="h-9 w-full rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs"
+              />
+
+              <div className="space-y-2 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-[var(--ink)]">
+                    Comprovação obrigatória (NF ou OS assinada pelo comprador)
+                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {!hasValidNf ? (
+                      <button
+                        type="button"
+                        onClick={() => setPanel('nf')}
+                        className="pressable inline-flex items-center gap-1 rounded-full bg-[var(--accent-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent-text)]"
+                      >
+                        <FileCheck className="h-3 w-3" /> Registrar NF / XML
+                      </button>
+                    ) : null}
+                    <label className="pressable inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--line-strong)] bg-[var(--surface-muted)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ink)]">
+                      {concludeUploading ? <Loader2 className="h-3 w-3 animate-spin" /> : <Upload className="h-3 w-3" />}
+                      <span>{concludeUploading ? 'Enviando…' : 'Anexar OS assinada'}</span>
+                      <input
+                        type="file"
+                        aria-label="Anexar OS assinada pelo comprador"
+                        accept="image/jpeg,image/png,image/webp,application/pdf,.xml,.avif"
+                        disabled={concludeUploading}
+                        hidden
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          e.target.value = '';
+                          if (!file) return;
+                          setConcludeError('');
+                          setConcludeUploading(true);
+                          void addOrderAttachments(order.id, [file], 'os_assinada').finally(() => {
+                            setConcludeUploading(false);
+                          });
+                        }}
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                {signedOsFiles.length > 0 ? (
+                  <div className="flex flex-wrap items-center gap-1.5 rounded-lg bg-[var(--green-soft)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--green-ink)]">
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                    <span className="min-w-0 break-all">
+                      OS assinada anexada: {signedOsFiles.map((f) => f.nome).join(', ')}
+                    </span>
+                  </div>
+                ) : null}
+
+                {!hasValidNf && !hasSignedOs ? (
+                  <>
+                    <label className="flex cursor-pointer items-start gap-2 pt-1 text-[11.5px] font-medium text-[var(--ink)]">
+                      <input
+                        type="checkbox"
+                        checked={semNotaMode}
+                        onChange={(e) => {
+                          setSemNotaMode(e.target.checked);
+                          setConcludeError('');
+                        }}
+                        className="mt-0.5"
+                      />
+                      <span>Sem NF / OS no momento (justificar + doc. autorizador)</span>
+                    </label>
+
+                    {semNotaMode ? (
+                      <div className="space-y-2 rounded-xl border border-[var(--amber)]/45 bg-[var(--amber-soft)]/70 p-3">
+                        <div className="flex items-start gap-1.5 text-[11px] font-medium text-[var(--amber-ink)]">
+                          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                          <span>
+                            Exceção será gravada na <strong>Auditoria</strong> e gerará alerta de atenção (<code>ENTREGA_SEM_NF</code>).
+                          </span>
+                        </div>
+                        <label className="block">
+                          <span className="mb-1 flex items-center justify-between text-[11px] font-medium text-[var(--ink-2)]">
+                            <span>Justificativa *</span>
+                            <span className="mono text-[10px]">
+                              {semNotaJust.trim().length}/{MIN_EVIDENCE_JUSTIFICATION_LEN}
+                            </span>
+                          </span>
+                          <textarea
+                            aria-label="Justificativa para entrega sem NF ou OS"
+                            value={semNotaJust}
+                            onChange={(e) => setSemNotaJust(e.target.value)}
+                            rows={2}
+                            placeholder="Explique por que não há NF ou OS assinada (mín. 10 caracteres)"
+                            className="w-full rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-2 text-xs text-[var(--ink)]"
+                          />
+                        </label>
+                        <label className="block">
+                          <span className="mb-1 flex items-center justify-between text-[11px] font-medium text-[var(--ink-2)]">
+                            <span>Nº do documento do autorizador *</span>
+                            <span className="mono text-[10px]">
+                              {semNotaDoc.trim().length}/{MIN_AUTHORIZER_DOC_LEN}
+                            </span>
+                          </span>
+                          <input
+                            aria-label="Documento do autorizador da entrega sem NF"
+                            value={semNotaDoc}
+                            onChange={(e) => setSemNotaDoc(e.target.value)}
+                            placeholder="CPF, CNPJ, RG ou matrícula (mín. 5 caracteres)"
+                            className="mono h-9 w-full rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs text-[var(--ink)]"
+                          />
+                        </label>
+                      </div>
+                    ) : null}
+                  </>
+                ) : null}
+              </div>
+
+              {concludeError ? (
+                <div role="alert" className="rounded-xl bg-[var(--red-soft)] px-3 py-2 text-[11px] font-medium text-[var(--red-ink)]">
+                  {concludeError}
+                </div>
+              ) : null}
+
+              <button
+                type="button"
+                onClick={() => {
+                  const cleanRecebedor = recebedor.trim();
+                  if (!cleanRecebedor) {
+                    const msg = 'Informe o nome de quem recebeu o serviço.';
+                    setConcludeError(msg);
+                    notify(msg, 'error');
+                    return;
+                  }
+                  const ev = validateMandatoryFiscalOrSignedEvidence({
+                    mode: 'pedido',
+                    nfNumero: order.nf?.numero,
+                    nfStatus: order.nf?.status,
+                    hasNfAttachment: Boolean(order.nf?.anexoNf),
+                    hasSignedOs,
+                    justificativa: semNotaMode ? semNotaJust : '',
+                    autorizadorDoc: semNotaMode ? semNotaDoc : '',
+                  });
+                  if (!ev.ok) {
+                    setConcludeError(ev.error);
+                    notify(ev.error, 'error');
+                    return;
+                  }
+                  const signedId = order.osAssinadaAnexoId ?? signedOsFiles[0]?.id;
+                  const res = mutate((draft) =>
+                    concludeOrder(
+                      draft,
+                      order.id,
+                      {
+                        recebedor: cleanRecebedor,
+                        checklist: CHECKLIST.map(() => true),
+                        exigirEvidencia: true,
+                        hasSignedOs,
+                        ...(signedId ? { osAssinadaAnexoId: signedId } : {}),
+                        ...(hasSignedOs ? { osAssinadaPor: cleanRecebedor } : {}),
+                        ...(semNotaMode && ev.kind === 'excecao_autorizada'
+                          ? {
+                              semNotaJustificativa: semNotaJust.trim(),
+                              semNotaAutorizadorDoc: semNotaDoc.trim(),
+                            }
+                          : {}),
+                      },
+                      user.nome,
+                    ),
+                  );
+                  if (!res.ok) {
+                    setConcludeError(res.error);
+                    notify(res.error, 'error');
+                    return;
+                  }
+                  setConcludeError('');
+                  notify(
+                    ev.kind === 'excecao_autorizada'
+                      ? 'Entrega concluída com exceção autorizada (registrada na auditoria).'
+                      : 'Entrega concluída e garantia emitida',
+                    ev.kind === 'excecao_autorizada' ? 'info' : 'ok',
+                  );
+                  setPanel('none');
+                }}
+                className="pressable rounded-full bg-[var(--ink)] px-4 py-1.5 text-xs font-semibold text-white"
+              >
+                Confirmar entrega
+              </button>
+            </div>
+          );
+        })() : null}
 
         {panel === 'nf' ? (
           <JobNfXmlPanel
@@ -912,6 +1117,20 @@ export const JobDrawer: React.FC<JobDrawerProps> = ({ orderId, onClose, onEditQu
               <dt className="text-[var(--ink-3)]">Nota fiscal</dt>
               <dd className="mono font-semibold text-[var(--ink)]">
                 {order.nf.modelo} {order.nf.numero} ({order.nf.status}) · {formatBrl(order.nf.valorCents)}
+              </dd>
+            </>
+          ) : order.semNotaJustificativa && order.semNotaAutorizadorDoc ? (
+            <>
+              <dt className="text-[var(--ink-3)]">Exceção sem NF</dt>
+              <dd className="min-w-0 break-words font-semibold text-[var(--amber-ink)]">
+                Doc. autorizador {order.semNotaAutorizadorDoc} · {order.semNotaJustificativa}
+              </dd>
+            </>
+          ) : order.osAssinadaPor || order.osAssinadaAnexoId ? (
+            <>
+              <dt className="text-[var(--ink-3)]">OS assinada</dt>
+              <dd className="font-semibold text-[var(--green-ink)]">
+                {order.osAssinadaPor ? `Assinada por ${order.osAssinadaPor}` : 'Comprovante anexado'}
               </dd>
             </>
           ) : null}

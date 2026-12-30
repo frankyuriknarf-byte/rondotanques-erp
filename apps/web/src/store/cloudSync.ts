@@ -4,6 +4,9 @@ export type CloudSyncStatus = 'idle' | 'syncing' | 'synced' | 'offline' | 'error
 
 const CLOUD_TOKEN_KEY = 'rondotanques_cloud_token_v1';
 const CLOUD_REV_KEY = 'rondotanques_cloud_rev_v1';
+const CLOUD_DIRTY_STORAGE = 'rondotanques_cloud_dirty_v1';
+const CLOUD_FETCH_TIMEOUT_MS = 12_000;
+export const MAX_CLOUD_PUSH_RETRIES = 4;
 const DEFAULT_SYNC_ENDPOINT = 'https://ewijijflfqbcfctmrlvh.supabase.co/functions/v1/erp-sync';
 export const SYNC_ENDPOINT =
   (import.meta.env.VITE_SYNC_API_URL as string | undefined)?.trim() || DEFAULT_SYNC_ENDPOINT;
@@ -43,6 +46,43 @@ export function setStoredCloudRev(rev: number): void {
     localStorage.setItem(CLOUD_REV_KEY, String(Math.max(0, Math.floor(rev))));
   } catch {
     // Ignora
+  }
+}
+
+export function getCloudDirty(): boolean {
+  try {
+    return localStorage.getItem(CLOUD_DIRTY_STORAGE) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function setCloudDirty(dirty: boolean): void {
+  try {
+    if (dirty) {
+      localStorage.setItem(CLOUD_DIRTY_STORAGE, '1');
+    } else {
+      localStorage.removeItem(CLOUD_DIRTY_STORAGE);
+    }
+  } catch {
+    // Ignora caso localStorage esteja bloqueado
+  }
+}
+
+async function fetchWithTimeout(
+  input: string,
+  init: RequestInit,
+  timeoutMs = CLOUD_FETCH_TIMEOUT_MS,
+): Promise<Response> {
+  if (typeof AbortController !== 'function') {
+    return fetch(input, init);
+  }
+  const controller = new AbortController();
+  const timer = globalThis.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(input, { ...init, signal: controller.signal });
+  } finally {
+    globalThis.clearTimeout(timer);
   }
 }
 
@@ -89,7 +129,7 @@ export async function cloudLogin(
     return { ok: false, unavailable: true, error: 'Ambiente offline.' };
   }
   try {
-    const res = await fetch(SYNC_ENDPOINT, {
+    const res = await fetchWithTimeout(SYNC_ENDPOINT, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -111,7 +151,7 @@ export async function cloudLogin(
       };
     }
     const token = typeof data.token === 'string' ? data.token : '';
-    const rev = Number(data.rev ?? 0);
+    const rev = Number(data.activeRev ?? data.rev ?? 0);
     setCloudToken(token);
     setStoredCloudRev(rev);
     return {
@@ -146,7 +186,7 @@ export async function cloudPull(sinceRev: number): Promise<CloudPullResult | Clo
     return { ok: false, unavailable: true, error: 'Sem sessão em nuvem.' };
   }
   try {
-    const res = await fetch(`${SYNC_ENDPOINT}?sinceRev=${encodeURIComponent(String(sinceRev))}`, {
+    const res = await fetchWithTimeout(`${SYNC_ENDPOINT}?sinceRev=${encodeURIComponent(String(sinceRev))}`, {
       method: 'GET',
       headers: { Authorization: `Bearer ${token}` },
       cache: 'no-store',
@@ -167,7 +207,7 @@ export async function cloudPull(sinceRev: number): Promise<CloudPullResult | Clo
     if (!res.ok || data.ok !== true) {
       return { ok: false, error: typeof data.error === 'string' ? data.error : 'Falha ao sincronizar.' };
     }
-    const rev = Number(data.rev ?? sinceRev);
+    const rev = Number(data.activeRev ?? data.rev ?? sinceRev);
     setStoredCloudRev(rev);
     return {
       ok: true,
@@ -193,7 +233,7 @@ export async function cloudPushDb(
     return { ok: false, unavailable: true, error: 'Sem sessão em nuvem.' };
   }
   try {
-    const res = await fetch(SYNC_ENDPOINT, {
+    const res = await fetchWithTimeout(SYNC_ENDPOINT, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -216,7 +256,7 @@ export async function cloudPushDb(
     }
     if (res.status === 409) {
       const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-      const rev = Number(data.rev ?? baseRev);
+      const rev = Number(data.activeRev ?? data.rev ?? baseRev);
       setStoredCloudRev(rev);
       return {
         ok: false,
@@ -235,7 +275,7 @@ export async function cloudPushDb(
     if (!res.ok || data.ok !== true) {
       return { ok: false, error: typeof data.error === 'string' ? data.error : 'Falha ao enviar alterações.' };
     }
-    const rev = Number(data.rev ?? baseRev + 1);
+    const rev = Number(data.activeRev ?? data.rev ?? baseRev + 1);
     setStoredCloudRev(rev);
     return { ok: true, rev, updatedAt: Number(data.updatedAt ?? Date.now()) };
   } catch {
@@ -251,7 +291,7 @@ export async function cloudSyncUsers(
     return { ok: false, unavailable: true, error: 'Sem sessão em nuvem.' };
   }
   try {
-    const res = await fetch(SYNC_ENDPOINT, {
+    const res = await fetchWithTimeout(SYNC_ENDPOINT, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -269,7 +309,7 @@ export async function cloudSyncUsers(
     if (!res.ok || data.ok !== true) {
       return { ok: false, error: typeof data.error === 'string' ? data.error : 'Falha ao sincronizar usuários.' };
     }
-    const rev = Number(data.rev ?? getStoredCloudRev());
+    const rev = Number(data.activeRev ?? data.rev ?? getStoredCloudRev());
     setStoredCloudRev(rev);
     return {
       ok: true,

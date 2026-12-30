@@ -61,7 +61,7 @@ export interface InvoiceAttachmentMeta {
 
 export type VehicleSetType = 'simples' | 'articulado_2' | 'reboque_3';
 
-export type AttachmentCategory = 'foto_execucao' | 'antes' | 'depois' | 'nota_fiscal' | 'documento';
+export type AttachmentCategory = 'foto_execucao' | 'antes' | 'depois' | 'nota_fiscal' | 'os_assinada' | 'documento';
 export type MaterialCategoryType = 'consumivel' | 'insumo' | 'ferramenta';
 export type ServicePricingType = 'catalogo' | 'ad_hoc';
 
@@ -474,6 +474,11 @@ export interface Order {
   entrega?: OrderDelivery;
   nf?: FiscalNote;
   nfDispensa?: { motivo: string; user: string; ts: number };
+  semNotaJustificativa?: string;
+  semNotaAutorizadorDoc?: string;
+  semNotaAutorizadoEm?: number;
+  osAssinadaPor?: string;
+  osAssinadaAnexoId?: string;
   arquivos?: OrderAttachment[];
 }
 
@@ -545,6 +550,12 @@ export interface PurchaseOrder {
   prazoPgto: number;
   nf: string;
   anexoNf?: InvoiceAttachmentMeta;
+  osAssinadaAnexo?: InvoiceAttachmentMeta;
+  osAssinadaPor?: string;
+  osAssinadaAnexoId?: string;
+  semNotaJustificativa?: string;
+  semNotaAutorizadorDoc?: string;
+  semNotaAutorizadoEm?: number;
   recebidoEm?: number;
   totalRecebidoCents?: number;
   divergencias?: string[];

@@ -45,6 +45,8 @@ export type VaultDocCategory =
   | 'certidao'
   | 'outro';
 
+export type VaultLinkType = 'geral' | 'pedido' | 'cliente' | 'veiculo';
+
 export interface VaultDocumentRecord {
   id: string;
   nome: string;
@@ -52,7 +54,7 @@ export interface VaultDocumentRecord {
   mime: string;
   tamanho: number;
   categoria: VaultDocCategory;
-  vinculoTipo: 'geral' | 'pedido' | 'cliente';
+  vinculoTipo: VaultLinkType;
   vinculoId?: string;
   vinculoLabel?: string;
   observacao?: string;

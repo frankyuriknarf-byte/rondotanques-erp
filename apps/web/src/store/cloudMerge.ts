@@ -1,4 +1,4 @@
-import type { ErpDatabase, SeriesKey } from '../domain/types.js';
+import type { AuditEntry, ErpDatabase, SeriesKey } from '../domain/types.js';
 import { cloneDb } from './persistence.js';
 
 const COLLECTION_KEYS = [
@@ -17,24 +17,113 @@ const COLLECTION_KEYS = [
   'ativos',
   'movAtivos',
   'anomalias',
-  'audit',
 ] as const;
 
-function mergeById<T extends { id: string }>(remoteList: readonly T[], localList: readonly T[]): T[] {
+const TIMESTAMP_FIELDS = [
+  'updatedAt',
+  'alteradoEm',
+  'concluidoEm',
+  'aprovadoEm',
+  'recebidoEm',
+  'canceladoEm',
+  'pagoEm',
+  'prontoEm',
+  'inativadoEm',
+  'resolvidaEm',
+  'reconciliadoEm',
+  'verificadoEm',
+  'enviadoEm',
+  'ts',
+  'criado',
+] as const;
+
+function parseTimestampValue(value: unknown): number {
+  if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+    return value;
+  }
+  if (typeof value === 'string' && value.trim().length > 0) {
+    const parsed = Date.parse(value);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+  }
+  return 0;
+}
+
+function getRecordTimestamp(record: Record<string, unknown>): number {
+  let latest = 0;
+  for (const field of TIMESTAMP_FIELDS) {
+    latest = Math.max(latest, parseTimestampValue(record[field]));
+  }
+  const historico = record.historico;
+  if (Array.isArray(historico)) {
+    for (const entry of historico) {
+      if (entry && typeof entry === 'object') {
+        latest = Math.max(latest, parseTimestampValue((entry as Record<string, unknown>).ts));
+      }
+    }
+  }
+  const entrega = record.entrega;
+  if (entrega && typeof entrega === 'object') {
+    latest = Math.max(latest, parseTimestampValue((entrega as Record<string, unknown>).concluidoEm));
+  }
+  const pausado = record.pausado;
+  if (pausado && typeof pausado === 'object') {
+    latest = Math.max(latest, parseTimestampValue((pausado as Record<string, unknown>).ts));
+  }
+  const parado = record.parado;
+  if (parado && typeof parado === 'object') {
+    latest = Math.max(latest, parseTimestampValue((parado as Record<string, unknown>).ts));
+  }
+  return latest;
+}
+
+function mergeByIdAndTimestamp<T extends { id: string }>(
+  remoteList: readonly T[],
+  localList: readonly T[],
+): T[] {
   const byId = new Map<string, T>();
   for (const item of remoteList) {
     byId.set(item.id, item);
   }
-  // Itens locais têm prioridade sobre o mesmo ID durante conflito 409, preservando todos os itens remotos novos
   for (const item of localList) {
-    byId.set(item.id, item);
+    const existing = byId.get(item.id);
+    if (!existing) {
+      byId.set(item.id, item);
+      continue;
+    }
+    const remoteTs = getRecordTimestamp(existing);
+    const localTs = getRecordTimestamp(item);
+    // Registro estritamente mais recente vence; empate favorece a edição local pendente
+    if (localTs >= remoteTs) {
+      byId.set(item.id, item);
+    }
   }
   return Array.from(byId.values());
 }
 
+function mergeAuditEntries(
+  remoteAudit: readonly AuditEntry[],
+  localAudit: readonly AuditEntry[],
+): AuditEntry[] {
+  const byId = new Map<string, AuditEntry>();
+  for (const entry of remoteAudit) {
+    byId.set(entry.id, entry);
+  }
+  for (const entry of localAudit) {
+    if (!byId.has(entry.id)) {
+      byId.set(entry.id, entry);
+    }
+  }
+  // Ordenação determinística sem mutar hash/prev/n dos registros existentes
+  return Array.from(byId.values()).sort((a, b) => {
+    if (a.ts !== b.ts) return a.ts - b.ts;
+    if (a.n !== b.n) return a.n - b.n;
+    return a.id.localeCompare(b.id);
+  });
+}
+
 /**
  * Mescla alterações concorrentes entre o snapshot remoto e o local em caso de conflito 409,
- * garantindo que nenhum registro criado no iPhone, iPad ou Windows seja descartado.
+ * garantindo que edições simultâneas de até 3 usuários (iPhone, iPad e Windows) não se sobrescrevam.
  */
 export function mergeErpDatabases(remote: ErpDatabase, local: ErpDatabase): ErpDatabase {
   const merged = cloneDb(remote);
@@ -42,8 +131,11 @@ export function mergeErpDatabases(remote: ErpDatabase, local: ErpDatabase): ErpD
   for (const key of COLLECTION_KEYS) {
     const remoteArr = remote[key] as ReadonlyArray<{ id: string }>;
     const localArr = local[key] as ReadonlyArray<{ id: string }>;
-    (merged as unknown as Record<string, unknown>)[key] = mergeById(remoteArr, localArr);
+    (merged as unknown as Record<string, unknown>)[key] = mergeByIdAndTimestamp(remoteArr, localArr);
   }
+
+  merged.audit = mergeAuditEntries(remote.audit, local.audit);
+  merged.registro = { ...remote.registro, ...local.registro };
 
   const seqKeys = new Set<SeriesKey>([
     ...(Object.keys(remote.seq) as SeriesKey[]),

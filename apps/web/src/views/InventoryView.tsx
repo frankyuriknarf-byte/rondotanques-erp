@@ -7,13 +7,19 @@ import { buildReportHtml } from '../domain/documents.js';
 import { formatBrl, formatNum } from '../domain/money.js';
 import { computeStockValueCents, lotCoilPriceCents } from '../domain/stockService.js';
 import type { InvoiceAttachmentMeta, Material, PurchaseOrder, Supplier } from '../domain/types.js';
+import {
+  appendAudit,
+  getPurchaseEvidenceStatus,
+  receivePurchaseOrder,
+  validateMandatoryFiscalOrSignedEvidence,
+} from '../domain/workflow.js';
 import { useErp } from '../store/erpStore.js';
 import { useSecurityConfirm } from '../components/auth/SecurityConfirmModal.js';
 import { DocumentLookupInput } from '../components/clients/DocumentLookupBar.js';
 import { useContextMenu } from '../components/common/ContextMenu.js';
 import { useEntityInactivation } from '../components/common/InactivateEntityModal.js';
 import { InvoiceAttachmentAndOcrTab } from '../components/fiscal/InvoiceAttachmentAndOcrTab.js';
-import { PurchaseInvoiceModal } from '../components/fiscal/PurchaseInvoiceModal.js';
+import { PurchaseEvidenceExtras, PurchaseInvoiceModal } from '../components/fiscal/PurchaseInvoiceModal.js';
 import { AdhesiveCostCalculator } from '../components/inventory/AdhesiveCostCalculator.js';
 import {
   CoilLotModal,
@@ -24,7 +30,7 @@ import { PrintPreviewModal, type PrintDocumentPayload } from '../components/prin
 import { Modal } from '../components/ui/Overlays.js';
 
 export const InventoryView: React.FC = () => {
-  const { db, user, receivePurchase, toggleAssetUsage, saveSupplier, notify } = useErp();
+  const { db, user, mutate, toggleAssetUsage, saveSupplier, notify } = useErp();
   const ctxMenu = useContextMenu();
   const { requestInactivateOrDelete, openInactivatedInfo, inactivationModal } = useEntityInactivation();
   const { confirmWithPassword, securityModal } = useSecurityConfirm();
@@ -37,7 +43,21 @@ export const InventoryView: React.FC = () => {
   const [receiveTarget, setReceiveTarget] = useState<PurchaseOrder | null>(null);
   const [receiveNf, setReceiveNf] = useState('');
   const [receiveAnexoNf, setReceiveAnexoNf] = useState<InvoiceAttachmentMeta | null>(null);
+  const [receiveOsAnexo, setReceiveOsAnexo] = useState<InvoiceAttachmentMeta | null>(null);
+  const [receiveSemNota, setReceiveSemNota] = useState(false);
+  const [receiveJustificativa, setReceiveJustificativa] = useState('');
+  const [receiveAutorizadorDoc, setReceiveAutorizadorDoc] = useState('');
   const [invoiceTarget, setInvoiceTarget] = useState<PurchaseOrder | null>(null);
+
+  const resetReceiveModal = () => {
+    setReceiveTarget(null);
+    setReceiveNf('');
+    setReceiveAnexoNf(null);
+    setReceiveOsAnexo(null);
+    setReceiveSemNota(false);
+    setReceiveJustificativa('');
+    setReceiveAutorizadorDoc('');
+  };
 
   const [supplierModal, setSupplierModal] = useState(false);
   const [editingSupplier, setEditingSupplier] = useState<Supplier | null>(null);
@@ -582,14 +602,15 @@ export const InventoryView: React.FC = () => {
           {db.compras.map((c) => {
             const forn = db.fornecedores.find((f) => f.id === c.fornecedorId);
             const prevTotal = c.itens.reduce((a, i) => a + Math.round(i.qtd * i.custoUnitCents), 0);
+            const evidence = getPurchaseEvidenceStatus(c);
             return (
               <div key={c.id} className="flex flex-wrap items-center justify-between gap-4 rounded-[20px] border border-[var(--line)] bg-[var(--surface)] p-4 text-xs">
                 <div className="flex items-start gap-3">
                   <span className="grid h-9 w-9 place-items-center rounded-xl bg-[var(--surface-subtle)] text-[var(--ink)]">
                     <Package className="h-4 w-4" />
                   </span>
-                  <div>
-                    <div className="flex items-center gap-2">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="mono font-bold">{c.codigo}</span>
                       <span className="font-semibold text-[var(--ink)]">{forn?.nome ?? '—'}</span>
                       <span
@@ -601,10 +622,29 @@ export const InventoryView: React.FC = () => {
                       >
                         {c.status === 'recebido' ? 'Recebido' : c.status === 'cancelado' ? 'Cancelado' : 'Em aberto'}
                       </span>
+                      {c.status === 'recebido' ? (
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                            evidence.kind === 'excecao_autorizada' || evidence.kind === 'pendente'
+                              ? 'bg-[var(--amber-soft)] text-[var(--amber-ink)]'
+                              : 'bg-[var(--green-soft)] text-[var(--green-ink)]'
+                          }`}
+                        >
+                          {evidence.kind === 'excecao_autorizada' ? (
+                            <AlertTriangle className="h-3 w-3 shrink-0" />
+                          ) : null}
+                          <span>{evidence.label}</span>
+                        </span>
+                      ) : null}
                     </div>
                     <div className="mt-1 text-[var(--ink-2)]">
                       {c.itens.map((i) => `${i.descricao} (${i.qtd} ${i.unidade})`).join(' · ')}
                     </div>
+                    {c.status === 'recebido' && evidence.kind === 'excecao_autorizada' && c.semNotaJustificativa ? (
+                      <div className="mt-1 break-words text-[11px] font-medium text-[var(--amber-ink)]">
+                        Justificativa: {c.semNotaJustificativa}
+                      </div>
+                    ) : null}
                   </div>
                 </div>
                 <div className="flex items-center gap-3">
@@ -627,6 +667,10 @@ export const InventoryView: React.FC = () => {
                           setReceiveTarget(c);
                           setReceiveNf(c.nf || '');
                           setReceiveAnexoNf(c.anexoNf ?? null);
+                          setReceiveOsAnexo(c.osAssinadaAnexo ?? null);
+                          setReceiveSemNota(Boolean(c.semNotaJustificativa && !c.nf));
+                          setReceiveJustificativa(c.semNotaJustificativa ?? '');
+                          setReceiveAutorizadorDoc(c.semNotaAutorizadorDoc ?? '');
                         }}
                         className="pressable inline-flex items-center gap-1 rounded-full bg-[var(--ink)] px-3.5 py-1.5 text-xs font-semibold text-white"
                       >
@@ -844,21 +888,15 @@ export const InventoryView: React.FC = () => {
       </Modal>
       <Modal
         open={Boolean(receiveTarget)}
-        onClose={() => {
-          setReceiveTarget(null);
-          setReceiveAnexoNf(null);
-        }}
+        onClose={resetReceiveModal}
         size="sm"
         title={receiveTarget ? `Receber ${receiveTarget.codigo}` : 'Receber ordem de compra'}
-        subtitle="Informe o número real da Nota Fiscal do fornecedor para rastreio no almoxarifado"
+        subtitle="Exige NF, OS/recibo assinado ou justificativa com documento do autorizador"
         footer={
           <>
             <button
               type="button"
-              onClick={() => {
-                setReceiveTarget(null);
-                setReceiveAnexoNf(null);
-              }}
+              onClick={resetReceiveModal}
               className="pressable rounded-full border border-[var(--line)] px-4 py-2 text-xs font-medium"
             >
               Cancelar
@@ -868,8 +906,7 @@ export const InventoryView: React.FC = () => {
                 type="button"
                 onClick={() => {
                   const target = receiveTarget;
-                  setReceiveTarget(null);
-                  setReceiveAnexoNf(null);
+                  resetReceiveModal();
                   setInvoiceTarget(target);
                 }}
                 className="pressable inline-flex items-center gap-1 rounded-full bg-[var(--accent-soft)] px-3 py-2 text-xs font-semibold text-[var(--accent-text)]"
@@ -883,43 +920,84 @@ export const InventoryView: React.FC = () => {
               onClick={() => {
                 if (!receiveTarget) return;
                 const cleanNf = receiveNf.trim();
-                if (!cleanNf) {
-                  notify('Informe o número real da Nota Fiscal ou recibo do fornecedor.', 'error');
-                  return;
-                }
-                const payload = {
-                  nf: cleanNf,
-                  ...(receiveAnexoNf ? { anexoNf: receiveAnexoNf } : {}),
-                  itens: receiveTarget.itens.map((it) => ({ qtd: it.qtd, conforme: true })),
-                };
-                const dup = findDuplicateNf(db, cleanNf, {
-                  scope: 'entrada',
-                  excludePurchaseId: receiveTarget.id,
-                  fornecedorId: receiveTarget.fornecedorId,
-                  ...(receiveAnexoNf?.chaveAcesso ? { chaveNfe: receiveAnexoNf.chaveAcesso } : {}),
+                const ev = validateMandatoryFiscalOrSignedEvidence({
+                  mode: 'compra',
+                  nfNumero: cleanNf,
+                  hasNfAttachment: Boolean(receiveAnexoNf),
+                  hasSignedOs: Boolean(receiveOsAnexo),
+                  justificativa: receiveSemNota ? receiveJustificativa : '',
+                  autorizadorDoc: receiveSemNota ? receiveAutorizadorDoc : '',
                 });
-                if (dup) {
-                  const targetSnap = receiveTarget;
-                  confirmWithPassword({
-                    title: 'Nota fiscal duplicada detectada',
-                    description: `${dup.detalhe}. Para receber esta compra usando o mesmo número de nota, confirme com credenciais administrativas ou senha mestra.`,
-                    actionLabel: `Autorizar NF duplicada ${cleanNf} na compra ${targetSnap.codigo}`,
-                    confirmLabel: 'Autorizar e receber',
-                    requiredRoles: ['admin'],
-                    allowMasterKey: true,
-                    onAuthorized: (actorName) => {
-                      if (receivePurchase(targetSnap.id, payload, { authorizedBy: actorName ?? user.nome })) {
-                        setReceiveTarget(null);
-                        setReceiveAnexoNf(null);
-                      }
-                    },
-                  });
+                if (!ev.ok) {
+                  notify(ev.error, 'error');
                   return;
                 }
-                if (receivePurchase(receiveTarget.id, payload)) {
-                  setReceiveTarget(null);
-                  setReceiveAnexoNf(null);
+                const targetSnap = receiveTarget;
+                const payload = {
+                  ...(cleanNf ? { nf: cleanNf } : {}),
+                  ...(receiveAnexoNf ? { anexoNf: receiveAnexoNf } : {}),
+                  ...(receiveOsAnexo
+                    ? { osAssinadaAnexo: receiveOsAnexo, osAssinadaAnexoId: receiveOsAnexo.id }
+                    : {}),
+                  ...(receiveSemNota && ev.kind === 'excecao_autorizada'
+                    ? {
+                        semNotaJustificativa: receiveJustificativa.trim(),
+                        semNotaAutorizadorDoc: receiveAutorizadorDoc.trim(),
+                      }
+                    : {}),
+                  exigirEvidencia: true,
+                  itens: targetSnap.itens.map((it) => ({ qtd: it.qtd, conforme: true })),
+                };
+                const commit = (dupMatch: ReturnType<typeof findDuplicateNf>, authorizedBy?: string) => {
+                  const res = mutate((draft) => {
+                    const received = receivePurchaseOrder(draft, targetSnap.id, payload, user.nome);
+                    if (received.ok && dupMatch && authorizedBy) {
+                      appendAudit(
+                        draft,
+                        'DUPLICIDADE_AUTORIZADA',
+                        'compra',
+                        targetSnap.codigo,
+                        `NF duplicada ${cleanNf} autorizada por ${authorizedBy} · ${dupMatch.detalhe}`,
+                        authorizedBy,
+                        Date.now(),
+                        { refId: targetSnap.id, anteriorRef: dupMatch.refCodigo },
+                      );
+                    }
+                    return received;
+                  });
+                  if (!res.ok) {
+                    notify(res.error, 'error');
+                    return;
+                  }
+                  notify(
+                    ev.kind === 'excecao_autorizada'
+                      ? 'Compra recebida com exceção sem NF (registrada na auditoria).'
+                      : 'Compra recebida no almoxarifado',
+                    ev.kind === 'excecao_autorizada' ? 'info' : 'ok',
+                  );
+                  resetReceiveModal();
+                };
+                if (cleanNf) {
+                  const dup = findDuplicateNf(db, cleanNf, {
+                    scope: 'entrada',
+                    excludePurchaseId: targetSnap.id,
+                    fornecedorId: targetSnap.fornecedorId,
+                    ...(receiveAnexoNf?.chaveAcesso ? { chaveNfe: receiveAnexoNf.chaveAcesso } : {}),
+                  });
+                  if (dup) {
+                    confirmWithPassword({
+                      title: 'Nota fiscal duplicada detectada',
+                      description: `${dup.detalhe}. Para receber esta compra usando o mesmo número de nota, confirme com credenciais administrativas ou senha mestra.`,
+                      actionLabel: `Autorizar NF duplicada ${cleanNf} na compra ${targetSnap.codigo}`,
+                      confirmLabel: 'Autorizar e receber',
+                      requiredRoles: ['admin'],
+                      allowMasterKey: true,
+                      onAuthorized: (actorName) => commit(dup, actorName ?? user.nome),
+                    });
+                    return;
+                  }
                 }
+                commit(null);
               }}
               className="pressable rounded-full bg-[var(--ink)] px-4 py-2 text-xs font-semibold text-white"
             >
@@ -930,7 +1008,9 @@ export const InventoryView: React.FC = () => {
       >
         <div className="space-y-3 text-xs">
           <label className="block">
-            <span className="mb-1 block font-medium text-[var(--ink-2)]">Número da Nota Fiscal / Comprovante *</span>
+            <span className="mb-1 block font-medium text-[var(--ink-2)]">
+              Número da Nota Fiscal / Comprovante {!receiveOsAnexo && !receiveSemNota ? '*' : '(opcional c/ OS ou exceção)'}
+            </span>
             <input
               aria-label="Número da NF da compra"
               value={receiveNf}
@@ -946,6 +1026,19 @@ export const InventoryView: React.FC = () => {
             onApplyFields={(fields) => {
               if (fields.nfNumero) setReceiveNf(fields.nfNumero);
             }}
+          />
+          <PurchaseEvidenceExtras
+            disabled={false}
+            uploadedBy={user.nome}
+            nfAttachmentName={receiveAnexoNf?.fileName}
+            signedOs={receiveOsAnexo}
+            onSignedOsChange={setReceiveOsAnexo}
+            semNotaMode={receiveSemNota}
+            onSemNotaModeChange={setReceiveSemNota}
+            justificativa={receiveJustificativa}
+            onJustificativaChange={setReceiveJustificativa}
+            autorizadorDoc={receiveAutorizadorDoc}
+            onAutorizadorDocChange={setReceiveAutorizadorDoc}
           />
         </div>
       </Modal>

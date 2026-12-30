@@ -22,6 +22,7 @@ import {
 import { PERFIS } from '../../domain/constants.js';
 import { effectiveMaterialMinStock, isOrderActive, isOrderParked, materialSaldo } from '../../domain/calc.js';
 import { useErp } from '../../store/erpStore.js';
+import { getCloudDirty, getStoredCloudRev } from '../../store/cloudSync.js';
 import { GlassContainer, GlassView } from '../ui/ExpoGlass.js';
 import { SidebarNav, type SidebarNavItem } from './SidebarNav.js';
 import { ThemeSwitcher } from './ThemeSwitcher.js';
@@ -113,17 +114,28 @@ export const AppShell: React.FC<AppShellProps> = ({
   const hasMobileOverflow = visibleNav.length > 5;
   const mobilePrimaryNav = hasMobileOverflow ? visibleNav.slice(0, 4) : visibleNav;
   const mobileOverflowNav = hasMobileOverflow ? visibleNav.slice(4) : [];
+  const isDirty = getCloudDirty();
+  const cloudRev = getStoredCloudRev();
   const syncLabel =
     syncStatus === 'syncing'
       ? 'Sincronizando'
-      : syncStatus === 'synced'
-        ? 'Nuvem'
-        : syncStatus === 'error'
-          ? 'Erro sync'
-          : 'Local';
-  const syncTitle = lastSyncedAt
-    ? `Sincronizado às ${new Date(lastSyncedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })} — clique para atualizar`
-    : 'Clique para sincronizar com a nuvem';
+      : syncStatus === 'error'
+        ? 'Erro sync'
+        : isDirty
+          ? 'Pendente'
+          : syncStatus === 'offline'
+            ? 'Offline'
+            : syncStatus === 'synced'
+              ? cloudRev > 0
+                ? `Nuvem · r${cloudRev}`
+                : 'Nuvem'
+              : 'Local';
+  const syncTitle =
+    isDirty && syncStatus !== 'syncing'
+      ? 'Alterações locais aguardando envio para a nuvem — clique para sincronizar agora'
+      : lastSyncedAt
+        ? `Sincronizado às ${new Date(lastSyncedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })} — clique para atualizar`
+        : 'Clique para sincronizar com a nuvem';
 
   return (
     <div className="safe-area-shell studio-canvas min-h-[100dvh] w-full sm:p-2">
@@ -158,13 +170,15 @@ export const AppShell: React.FC<AppShellProps> = ({
                 title={syncTitle}
                 aria-label={`Status de sincronização: ${syncLabel}`}
                 className={`pressable inline-flex h-6 items-center gap-1 rounded-full border px-2 text-[10.5px] font-semibold transition-colors ${
-                  syncStatus === 'synced'
-                    ? 'border-[var(--green)]/30 bg-[var(--green-soft)] text-[var(--green-ink)]'
-                    : syncStatus === 'syncing'
-                      ? 'border-[var(--blue)]/30 bg-[var(--blue-soft)] text-[var(--blue-ink)]'
-                      : syncStatus === 'error'
-                        ? 'border-[var(--red)]/30 bg-[var(--red-soft)] text-[var(--red-ink)]'
-                        : 'border-[var(--line)] bg-[var(--surface-muted)] text-[var(--ink-3)]'
+                  syncStatus === 'syncing'
+                    ? 'border-[var(--blue)]/30 bg-[var(--blue-soft)] text-[var(--blue-ink)]'
+                    : syncStatus === 'error'
+                      ? 'border-[var(--red)]/30 bg-[var(--red-soft)] text-[var(--red-ink)]'
+                      : isDirty
+                        ? 'border-[var(--amber)]/35 bg-[var(--amber-soft)] text-[var(--amber-ink)]'
+                        : syncStatus === 'synced'
+                          ? 'border-[var(--green)]/30 bg-[var(--green-soft)] text-[var(--green-ink)]'
+                          : 'border-[var(--line)] bg-[var(--surface-muted)] text-[var(--ink-3)]'
                 }`}
               >
                 {syncStatus === 'syncing' ? (

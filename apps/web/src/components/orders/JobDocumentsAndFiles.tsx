@@ -31,6 +31,7 @@ import { decodeAccessKey, parseNfeXml } from '../../domain/fiscalXml.js';
 import { formatBrl, parseMoneyToCents, splitInstallments } from '../../domain/money.js';
 import { NFSE_PORTAL_URL } from '../../domain/nfse.js';
 import type { AttachmentCategory, FinancialEntry, Order, OrderAttachment } from '../../domain/types.js';
+import { getOrderEvidenceStatus } from '../../domain/workflow.js';
 import { loadAttachmentPayload } from '../../store/attachmentsStore.js';
 import { useErp } from '../../store/erpStore.js';
 import { PixQrModal, type PixAmountOption, type PixChargeDescriptor } from '../finance/PixPaymentCard.js';
@@ -523,6 +524,7 @@ const EVIDENCE_CATEGORIES: ReadonlyArray<{ id: AttachmentCategory; label: string
   { id: 'antes', label: 'Antes', badgeClass: 'bg-[var(--amber-soft)] text-[var(--amber-ink)]' },
   { id: 'depois', label: 'Depois', badgeClass: 'bg-[var(--green-soft)] text-[var(--green-ink)]' },
   { id: 'nota_fiscal', label: 'Nota fiscal / Compra', badgeClass: 'bg-[var(--accent-soft)] text-[var(--accent-text)]' },
+  { id: 'os_assinada', label: 'OS assinada / Comprovante', badgeClass: 'bg-[var(--green-soft)] text-[var(--green-ink)]' },
   { id: 'documento', label: 'Documento / Pedido', badgeClass: 'bg-[var(--surface-subtle)] text-[var(--ink-2)]' },
 ];
 
@@ -534,6 +536,11 @@ export const JobAttachmentsSection: React.FC<JobAttachmentsSectionProps> = ({ or
   const [imagePreview, setImagePreview] = useState<{ nome: string; url: string } | null>(null);
   const files = order.arquivos ?? [];
   const filteredFiles = filterCat === 'todos' ? files : files.filter((f) => f.categoria === filterCat);
+  const evidenceStatus = getOrderEvidenceStatus(order);
+  const evidenceBadgeClass =
+    evidenceStatus.kind === 'nf' || evidenceStatus.kind === 'os_assinada'
+      ? 'bg-[var(--green-soft)] text-[var(--green-ink)]'
+      : 'bg-[var(--amber-soft)] text-[var(--amber-ink)]';
 
   const handleOpen = async (att: OrderAttachment) => {
     const payload = await openOrderAttachment(att);
@@ -545,9 +552,17 @@ export const JobAttachmentsSection: React.FC<JobAttachmentsSectionProps> = ({ or
   return (
     <div>
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <h4 className="flex items-center gap-1.5 text-[11px] font-semibold tracking-wider text-[var(--ink-3)] uppercase">
-          <Paperclip className="h-3 w-3" /> Evidências e anexos ({files.length})
-        </h4>
+        <div className="flex flex-wrap items-center gap-2">
+          <h4 className="flex items-center gap-1.5 text-[11px] font-semibold tracking-wider text-[var(--ink-3)] uppercase">
+            <Paperclip className="h-3 w-3" /> Evidências e anexos ({files.length})
+          </h4>
+          <span
+            data-testid="order-evidence-badge"
+            className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold ${evidenceBadgeClass}`}
+          >
+            {evidenceStatus.label}
+          </span>
+        </div>
         <div className="flex flex-wrap items-center gap-1.5">
           <a
             href={NFSE_PORTAL_URL}

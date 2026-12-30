@@ -268,6 +268,25 @@ function isValidDbShape(candidate: unknown): candidate is Record<string, unknown
   );
 }
 
+function mapRowToEnvelope(row: {
+  version: number;
+  rev: number;
+  updated_at: number;
+  updated_by: string;
+  db: Record<string, unknown> | null;
+  users: SyncUserRecord[];
+}): CloudEnvelope | null {
+  if (!row || row.version !== 1 || !Array.isArray(row.users)) return null;
+  return {
+    version: 1,
+    rev: Number(row.rev ?? 0),
+    updatedAt: Number(row.updated_at ?? Date.now()),
+    updatedBy: String(row.updated_by ?? 'bootstrap'),
+    db: row.db ?? null,
+    users: row.users,
+  };
+}
+
 async function readEnvelope(): Promise<CloudEnvelope | null> {
   const cfg = getSupabaseConfig();
   if (!cfg) throw new Error('Supabase não configurado.');
@@ -293,19 +312,10 @@ async function readEnvelope(): Promise<CloudEnvelope | null> {
     db: Record<string, unknown> | null;
     users: SyncUserRecord[];
   }>;
-  const row = rows[0];
-  if (!row || row.version !== 1 || !Array.isArray(row.users)) return null;
-  return {
-    version: 1,
-    rev: Number(row.rev ?? 0),
-    updatedAt: Number(row.updated_at ?? Date.now()),
-    updatedBy: String(row.updated_by ?? 'bootstrap'),
-    db: row.db ?? null,
-    users: row.users,
-  };
+  return rows[0] ? mapRowToEnvelope(rows[0]) : null;
 }
 
-async function writeEnvelope(envelope: CloudEnvelope): Promise<void> {
+async function insertEnvelopeIfAbsent(envelope: CloudEnvelope): Promise<CloudEnvelope | null> {
   const cfg = getSupabaseConfig();
   if (!cfg) throw new Error('Supabase não configurado.');
   const res = await fetch(`${cfg.url}/rest/v1/erp_sync_state?on_conflict=id`, {
@@ -314,7 +324,7 @@ async function writeEnvelope(envelope: CloudEnvelope): Promise<void> {
       apikey: cfg.serviceKey,
       Authorization: `Bearer ${cfg.serviceKey}`,
       'Content-Type': 'application/json',
-      Prefer: 'resolution=merge-duplicates',
+      Prefer: 'resolution=ignore-duplicates,return=representation',
     },
     body: JSON.stringify({
       id: 'singleton',
@@ -328,7 +338,76 @@ async function writeEnvelope(envelope: CloudEnvelope): Promise<void> {
   });
   if (!res.ok) {
     const detail = await res.text().catch(() => '');
-    throw new Error(`Falha ao salvar estado no Supabase (${res.status}): ${detail}`);
+    throw new Error(`Falha ao inicializar estado no Supabase (${res.status}): ${detail}`);
+  }
+  const rows = (await res.json()) as Array<{
+    version: number;
+    rev: number;
+    updated_at: number;
+    updated_by: string;
+    db: Record<string, unknown> | null;
+    users: SyncUserRecord[];
+  }>;
+  return rows[0] ? mapRowToEnvelope(rows[0]) : null;
+}
+
+async function patchEnvelopeIfRev(expectedRev: number, envelope: CloudEnvelope): Promise<CloudEnvelope | null> {
+  const cfg = getSupabaseConfig();
+  if (!cfg) throw new Error('Supabase não configurado.');
+  const res = await fetch(
+    `${cfg.url}/rest/v1/erp_sync_state?id=eq.singleton&rev=eq.${encodeURIComponent(String(expectedRev))}`,
+    {
+      method: 'PATCH',
+      headers: {
+        apikey: cfg.serviceKey,
+        Authorization: `Bearer ${cfg.serviceKey}`,
+        'Content-Type': 'application/json',
+        Prefer: 'return=representation',
+      },
+      body: JSON.stringify({
+        version: 1,
+        rev: envelope.rev,
+        updated_at: envelope.updatedAt,
+        updated_by: envelope.updatedBy,
+        db: envelope.db,
+        users: envelope.users,
+      }),
+    },
+  );
+  if (!res.ok) {
+    const detail = await res.text().catch(() => '');
+    throw new Error(`Falha ao atualizar estado no Supabase (${res.status}): ${detail}`);
+  }
+  const rows = (await res.json()) as Array<{
+    version: number;
+    rev: number;
+    updated_at: number;
+    updated_by: string;
+    db: Record<string, unknown> | null;
+    users: SyncUserRecord[];
+  }>;
+  return rows[0] ? mapRowToEnvelope(rows[0]) : null;
+}
+
+async function patchUsersIfRev(expectedRev: number, users: SyncUserRecord[]): Promise<void> {
+  const cfg = getSupabaseConfig();
+  if (!cfg) throw new Error('Supabase não configurado.');
+  const res = await fetch(
+    `${cfg.url}/rest/v1/erp_sync_state?id=eq.singleton&rev=eq.${encodeURIComponent(String(expectedRev))}`,
+    {
+      method: 'PATCH',
+      headers: {
+        apikey: cfg.serviceKey,
+        Authorization: `Bearer ${cfg.serviceKey}`,
+        'Content-Type': 'application/json',
+        Prefer: 'return=minimal',
+      },
+      body: JSON.stringify({ users }),
+    },
+  );
+  if (!res.ok) {
+    const detail = await res.text().catch(() => '');
+    throw new Error(`Falha ao atualizar acesso do usuário (${res.status}): ${detail}`);
   }
 }
 
@@ -361,7 +440,7 @@ async function handleGet(request: Request, key: Buffer): Promise<Response> {
   try {
     const envelope = await readEnvelope();
     if (!envelope) {
-      return jsonResponse(request, { ok: true, changed: false, rev: 0, updatedAt: 0, db: null, users: [] });
+      return jsonResponse(request, { ok: true, changed: false, rev: 0, activeRev: 0, updatedAt: 0, db: null, users: [] });
     }
 
     const actor = resolveActorFromCloud(session, envelope.users);
@@ -376,6 +455,7 @@ async function handleGet(request: Request, key: Buffer): Promise<Response> {
         ok: true,
         changed: false,
         rev: envelope.rev,
+        activeRev: envelope.rev,
         updatedAt: envelope.updatedAt,
         actor: toPublicUser(actor),
       });
@@ -385,6 +465,7 @@ async function handleGet(request: Request, key: Buffer): Promise<Response> {
       ok: true,
       changed: true,
       rev: envelope.rev,
+      activeRev: envelope.rev,
       updatedAt: envelope.updatedAt,
       updatedBy: envelope.updatedBy,
       actor: toPublicUser(actor),
@@ -472,8 +553,16 @@ async function handlePost(request: Request, key: Buffer): Promise<Response> {
         actor = found;
       }
 
-      if (initialized || !usedMaster) {
-        await writeEnvelope(envelope);
+      if (initialized) {
+        const inserted = await insertEnvelopeIfAbsent(envelope);
+        if (!inserted) {
+          const existing = await readEnvelope();
+          if (existing) envelope = existing;
+        } else {
+          envelope = inserted;
+        }
+      } else if (!usedMaster) {
+        await patchUsersIfRev(envelope.rev, envelope.users);
       }
 
       const now = Date.now();
@@ -487,6 +576,7 @@ async function handlePost(request: Request, key: Buffer): Promise<Response> {
         token,
         usedMaster,
         rev: envelope.rev,
+        activeRev: envelope.rev,
         updatedAt: envelope.updatedAt,
         actor: toPublicUser(actor),
         users: envelope.users.map(toPublicUser),
@@ -515,17 +605,24 @@ async function handlePost(request: Request, key: Buffer): Promise<Response> {
         return jsonResponse(request, { ok: false, error: 'Sem permissão para revogar sessões de outro usuário.' }, 403);
       }
       const revokedAt = Date.now();
-      const nextUsers = envelope.users.map((u) =>
-        u.id === targetUserId ? { ...u, sessionRevokedBefore: revokedAt } : u,
-      );
-      await writeEnvelope({
-        ...envelope,
-        rev: envelope.rev + 1,
-        updatedAt: revokedAt,
-        updatedBy: actor.login,
-        users: nextUsers,
-      });
-      return jsonResponse(request, { ok: true, revokedAt });
+      let current: CloudEnvelope | null = envelope;
+      for (let attempt = 0; attempt < 3 && current; attempt += 1) {
+        const nextUsers = current.users.map((u) =>
+          u.id === targetUserId ? { ...u, sessionRevokedBefore: revokedAt } : u,
+        );
+        const patched = await patchEnvelopeIfRev(current.rev, {
+          ...current,
+          rev: current.rev + 1,
+          updatedAt: revokedAt,
+          updatedBy: actor.login,
+          users: nextUsers,
+        });
+        if (patched) {
+          return jsonResponse(request, { ok: true, revokedAt, rev: patched.rev, activeRev: patched.rev });
+        }
+        current = await readEnvelope();
+      }
+      return jsonResponse(request, { ok: false, code: 'CONFLICT', error: 'Conflito concorrente ao revogar sessões.' }, 409);
     }
 
     if (action === 'push') {
@@ -533,7 +630,10 @@ async function handlePost(request: Request, key: Buffer): Promise<Response> {
         return jsonResponse(request, { ok: false, error: 'Snapshot ERP inválido.' }, 400);
       }
 
-      const baseRev = typeof body.baseRev === 'number' ? body.baseRev : 0;
+      const baseRev =
+        typeof body.baseRev === 'number' && Number.isFinite(body.baseRev)
+          ? Math.max(0, Math.floor(body.baseRev))
+          : 0;
       if (envelope.rev > baseRev && envelope.db !== null) {
         return jsonResponse(
           request,
@@ -541,6 +641,7 @@ async function handlePost(request: Request, key: Buffer): Promise<Response> {
             ok: false,
             code: 'CONFLICT',
             rev: envelope.rev,
+            activeRev: envelope.rev,
             updatedAt: envelope.updatedAt,
             users: envelope.users.map(toPublicUser),
             db: sanitizeDbForRole(envelope.db, actor.perfil),
@@ -549,6 +650,7 @@ async function handlePost(request: Request, key: Buffer): Promise<Response> {
         );
       }
 
+      const expectedRev = envelope.db === null ? envelope.rev : baseRev;
       const incomingDb = { ...body.db };
       if (actor.perfil === 'operador' && envelope.db) {
         incomingDb.config = envelope.db.config;
@@ -563,18 +665,36 @@ async function handlePost(request: Request, key: Buffer): Promise<Response> {
 
       const nextEnvelope: CloudEnvelope = {
         version: 1,
-        rev: envelope.rev + 1,
+        rev: expectedRev + 1,
         updatedAt: Date.now(),
         updatedBy: actor.login,
         db: incomingDb,
         users: envelope.users,
       };
-      await writeEnvelope(nextEnvelope);
+      const patched = await patchEnvelopeIfRev(expectedRev, nextEnvelope);
+      if (!patched) {
+        const latest = await readEnvelope();
+        const latestRev = latest?.rev ?? envelope.rev;
+        return jsonResponse(
+          request,
+          {
+            ok: false,
+            code: 'CONFLICT',
+            rev: latestRev,
+            activeRev: latestRev,
+            updatedAt: latest?.updatedAt ?? Date.now(),
+            users: (latest?.users ?? envelope.users).map(toPublicUser),
+            db: sanitizeDbForRole(latest?.db ?? envelope.db, actor.perfil),
+          },
+          409,
+        );
+      }
 
       return jsonResponse(request, {
         ok: true,
-        rev: nextEnvelope.rev,
-        updatedAt: nextEnvelope.updatedAt,
+        rev: patched.rev,
+        activeRev: patched.rev,
+        updatedAt: patched.updatedAt,
       });
     }
 
@@ -584,58 +704,64 @@ async function handlePost(request: Request, key: Buffer): Promise<Response> {
         return jsonResponse(request, { ok: false, error: 'Lista de usuários inválida.' }, 400);
       }
 
-      let nextUsers: SyncUserRecord[];
-      if (actor.perfil === 'admin') {
-        const existingById = new Map(envelope.users.map((u) => [u.id, u]));
-        nextUsers = incomingUsers
-          .filter((u) => typeof u.id === 'string' && typeof u.login === 'string')
-          .map((u) => {
-            const prev = existingById.get(u.id);
-            return {
-              ...prev,
-              ...u,
-              passSalt: u.passSalt || prev?.passSalt || '',
-              passHash: u.passHash || prev?.passHash || '',
-              recoveryKeyHash: u.recoveryKeyHash !== undefined ? u.recoveryKeyHash : (prev?.recoveryKeyHash ?? null),
-              recoveryKeySalt: u.recoveryKeySalt !== undefined ? u.recoveryKeySalt : (prev?.recoveryKeySalt ?? null),
-            };
-          })
-          .filter((u) => u.passHash.length > 0 && u.passSalt.length > 0);
-        if (!nextUsers.some((u) => u.perfil === 'admin' && u.ativo)) {
-          return jsonResponse(request, { ok: false, error: 'É obrigatório manter ao menos um administrador ativo.' }, 400);
-        }
-      } else {
-        const selfUpdate = incomingUsers.find((u) => u.id === actor.id);
-        if (!selfUpdate || typeof selfUpdate.passHash !== 'string' || typeof selfUpdate.passSalt !== 'string') {
-          return jsonResponse(request, { ok: false, error: 'Sem permissão para gerenciar outros usuários.' }, 403);
-        }
-        nextUsers = envelope.users.map((u) =>
-          u.id === actor.id
-            ? {
+      let current: CloudEnvelope | null = envelope;
+      for (let attempt = 0; attempt < 3 && current; attempt += 1) {
+        let nextUsers: SyncUserRecord[];
+        if (actor.perfil === 'admin') {
+          const existingById = new Map(current.users.map((u) => [u.id, u]));
+          nextUsers = incomingUsers
+            .filter((u) => typeof u.id === 'string' && typeof u.login === 'string')
+            .map((u) => {
+              const prev = existingById.get(u.id);
+              return {
+                ...prev,
                 ...u,
-                passSalt: selfUpdate.passSalt,
-                passHash: selfUpdate.passHash,
-                senhaAtualizadaEm: selfUpdate.senhaAtualizadaEm ?? Date.now(),
-              }
-            : u,
-        );
+                passSalt: u.passSalt || prev?.passSalt || '',
+                passHash: u.passHash || prev?.passHash || '',
+                recoveryKeyHash: u.recoveryKeyHash !== undefined ? u.recoveryKeyHash : (prev?.recoveryKeyHash ?? null),
+                recoveryKeySalt: u.recoveryKeySalt !== undefined ? u.recoveryKeySalt : (prev?.recoveryKeySalt ?? null),
+              };
+            })
+            .filter((u) => u.passHash.length > 0 && u.passSalt.length > 0);
+          if (!nextUsers.some((u) => u.perfil === 'admin' && u.ativo)) {
+            return jsonResponse(request, { ok: false, error: 'É obrigatório manter ao menos um administrador ativo.' }, 400);
+          }
+        } else {
+          const selfUpdate = incomingUsers.find((u) => u.id === actor.id);
+          if (!selfUpdate || typeof selfUpdate.passHash !== 'string' || typeof selfUpdate.passSalt !== 'string') {
+            return jsonResponse(request, { ok: false, error: 'Sem permissão para gerenciar outros usuários.' }, 403);
+          }
+          nextUsers = current.users.map((u) =>
+            u.id === actor.id
+              ? {
+                  ...u,
+                  passSalt: selfUpdate.passSalt,
+                  passHash: selfUpdate.passHash,
+                  senhaAtualizadaEm: selfUpdate.senhaAtualizadaEm ?? Date.now(),
+                }
+              : u,
+          );
+        }
+
+        const patched = await patchEnvelopeIfRev(current.rev, {
+          ...current,
+          rev: current.rev + 1,
+          updatedAt: Date.now(),
+          updatedBy: actor.login,
+          users: nextUsers,
+        });
+        if (patched) {
+          return jsonResponse(request, {
+            ok: true,
+            rev: patched.rev,
+            activeRev: patched.rev,
+            updatedAt: patched.updatedAt,
+            users: patched.users.map(toPublicUser),
+          });
+        }
+        current = await readEnvelope();
       }
-
-      const nextEnvelope: CloudEnvelope = {
-        ...envelope,
-        rev: envelope.rev + 1,
-        updatedAt: Date.now(),
-        updatedBy: actor.login,
-        users: nextUsers,
-      };
-      await writeEnvelope(nextEnvelope);
-
-      return jsonResponse(request, {
-        ok: true,
-        rev: nextEnvelope.rev,
-        updatedAt: nextEnvelope.updatedAt,
-        users: nextUsers.map(toPublicUser),
-      });
+      return jsonResponse(request, { ok: false, code: 'CONFLICT', error: 'Conflito concorrente ao sincronizar usuários.' }, 409);
     }
 
     return jsonResponse(request, { ok: false, error: 'Ação desconhecida.' }, 400);

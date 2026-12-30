@@ -1,12 +1,337 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Download, Eye, FileText, Paperclip, Trash2, Upload } from 'lucide-react';
+import { appendAudit } from '../../domain/audit.js';
 import { TIPOS_VEICULO } from '../../domain/constants.js';
 import { formatDoc, formatPhone, formatPlate } from '../../domain/dates.js';
 import { findDuplicatePlate } from '../../domain/duplicateCheck.js';
 import { parseDecimal } from '../../domain/money.js';
-import type { Client, Vehicle, VehicleSetType } from '../../domain/types.js';
+import type { Client, OrderAttachment, Vehicle, VehicleSetType } from '../../domain/types.js';
+import {
+  DOCUMENT_ACCEPT_ATTR,
+  loadAttachmentPayload,
+  loadVaultDocuments,
+  prepareOrderAttachment,
+  saveAttachmentPayload,
+  saveVaultDocuments,
+  triggerAttachmentDownload,
+  type VaultDocCategory,
+  type VaultDocumentRecord,
+} from '../../store/attachmentsStore.js';
 import { useErp } from '../../store/erpStore.js';
 import { Modal } from '../ui/Overlays.js';
 import { CepLookupInput, DocumentLookupInput } from './DocumentLookupBar.js';
+
+interface QueuedVaultFile {
+  id: string;
+  meta: OrderAttachment;
+  dataUrl: string;
+  categoria: VaultDocCategory;
+}
+
+const QUICK_DOC_CATEGORIES: ReadonlyArray<{ id: VaultDocCategory; label: string }> = [
+  { id: 'contrato', label: 'Contrato' },
+  { id: 'certidao', label: 'CRLV / Laudo' },
+  { id: 'fiscal', label: 'Nota Fiscal' },
+  { id: 'comprovante', label: 'Comprovante' },
+  { id: 'arte', label: 'Foto / Arte' },
+  { id: 'outro', label: 'Outro' },
+];
+
+function quickDocCatLabel(cat: VaultDocCategory): string {
+  return QUICK_DOC_CATEGORIES.find((c) => c.id === cat)?.label ?? 'Outro';
+}
+
+function formatQuickBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function formatVehicleDocsLabel(vehicle: Vehicle, ownerName: string): string {
+  const plates = [vehicle.placa, ...(vehicle.placasAdicionais ?? [])].filter(Boolean).join(' / ');
+  const modelPart = vehicle.modelo.trim() || vehicle.tipo || 'Veículo';
+  return `${plates} · ${modelPart} · ${ownerName}`;
+}
+
+async function persistQueuedDocsForEntity(
+  queued: readonly QueuedVaultFile[],
+  vinculoTipo: 'cliente' | 'veiculo',
+  vinculoId: string,
+  vinculoLabel: string,
+  userNome: string,
+  mutate: ReturnType<typeof useErp>['mutate'],
+  notify: ReturnType<typeof useErp>['notify'],
+): Promise<number> {
+  if (queued.length === 0) return 0;
+  let nextDocs = [...loadVaultDocuments()];
+  let added = 0;
+
+  for (const item of queued) {
+    const saved = await saveAttachmentPayload(item.id, item.dataUrl);
+    if (!saved) {
+      notify(`Falha ao gravar "${item.meta.nome}" no armazenamento local.`, 'error');
+      continue;
+    }
+    const record: VaultDocumentRecord = {
+      id: item.id,
+      nome: item.meta.nome,
+      ext: item.meta.ext,
+      mime: item.meta.tipo,
+      tamanho: item.meta.tamanho,
+      categoria: item.categoria,
+      vinculoTipo,
+      vinculoId,
+      vinculoLabel,
+      ts: Date.now(),
+      user: userNome,
+    };
+    nextDocs = [record, ...nextDocs];
+    added += 1;
+    mutate((draft) => {
+      appendAudit(
+        draft,
+        'ANEXAR_DOC',
+        'documento',
+        record.nome,
+        `${quickDocCatLabel(record.categoria)} · ${record.vinculoLabel} · ${formatQuickBytes(record.tamanho)}`,
+        userNome,
+      );
+    });
+  }
+
+  if (added > 0) {
+    saveVaultDocuments(nextDocs);
+    notify(`${added} documento(s) anexado(s) ao cadastro.`);
+  }
+  return added;
+}
+
+interface EntityQuickDocsSectionProps {
+  vinculoTipo: 'cliente' | 'veiculo';
+  entityId: string | null;
+  entityLabel: string;
+  queuedDocs: readonly QueuedVaultFile[];
+  onChangeQueuedDocs: React.Dispatch<React.SetStateAction<QueuedVaultFile[]>>;
+}
+
+const EntityQuickDocsSection: React.FC<EntityQuickDocsSectionProps> = ({
+  vinculoTipo,
+  entityId,
+  entityLabel,
+  queuedDocs,
+  onChangeQueuedDocs,
+}) => {
+  const { user, mutate, notify } = useErp();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [cat, setCat] = useState<VaultDocCategory>(vinculoTipo === 'veiculo' ? 'certidao' : 'contrato');
+  const [busy, setBusy] = useState(false);
+  const [existingDocs, setExistingDocs] = useState<VaultDocumentRecord[]>([]);
+  const [previewDoc, setPreviewDoc] = useState<{ rec: VaultDocumentRecord; dataUrl: string } | null>(null);
+
+  useEffect(() => {
+    if (!entityId) {
+      setExistingDocs([]);
+      return;
+    }
+    setExistingDocs(
+      loadVaultDocuments().filter((d) => d.vinculoTipo === vinculoTipo && d.vinculoId === entityId),
+    );
+  }, [entityId, vinculoTipo]);
+
+  const handlePickFiles = async (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
+    setBusy(true);
+    try {
+      const preparedItems: QueuedVaultFile[] = [];
+      for (const file of Array.from(fileList)) {
+        const res = await prepareOrderAttachment(file, user.nome);
+        if (!res.ok) {
+          notify(res.error, 'error');
+          continue;
+        }
+        preparedItems.push({ id: res.meta.id, meta: res.meta, dataUrl: res.dataUrl, categoria: cat });
+      }
+      if (preparedItems.length === 0) return;
+
+      if (entityId) {
+        await persistQueuedDocsForEntity(preparedItems, vinculoTipo, entityId, entityLabel, user.nome, mutate, notify);
+        setExistingDocs(
+          loadVaultDocuments().filter((d) => d.vinculoTipo === vinculoTipo && d.vinculoId === entityId),
+        );
+      } else {
+        onChangeQueuedDocs((prev) => [...preparedItems, ...prev]);
+      }
+    } finally {
+      setBusy(false);
+      if (inputRef.current) inputRef.current.value = '';
+    }
+  };
+
+  const openStoredDoc = async (rec: VaultDocumentRecord, allowPreview: boolean) => {
+    const dataUrl = await loadAttachmentPayload(rec.id);
+    if (!dataUrl) {
+      notify('Conteúdo do arquivo não encontrado neste dispositivo.', 'error');
+      return;
+    }
+    const isPreviewable = rec.ext === 'pdf' || ['jpg', 'jpeg', 'png', 'webp', 'avif', 'gif'].includes(rec.ext);
+    if (allowPreview && isPreviewable) {
+      setPreviewDoc({ rec, dataUrl });
+      return;
+    }
+    triggerAttachmentDownload(rec.nome, dataUrl);
+  };
+
+  return (
+    <div
+      data-testid={`quick-docs-${vinculoTipo}`}
+      className="rounded-2xl border border-[var(--line)] bg-[var(--accent-soft)]/35 p-3 text-xs"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 font-semibold text-[var(--ink)]">
+            <Paperclip className="h-3.5 w-3.5 text-[var(--accent)]" />
+            Documentos do {vinculoTipo === 'veiculo' ? 'veículo' : 'cliente'}
+          </div>
+          <p className="mt-0.5 text-[11px] text-[var(--ink-3)]">
+            {vinculoTipo === 'veiculo'
+              ? 'CRLV, laudo de inspeção, foto do veículo…'
+              : 'Contrato social, cartão CNPJ, procuração, comprovante…'}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          <select
+            aria-label="Categoria do anexo rápido"
+            value={cat}
+            onChange={(e) => setCat(e.target.value as VaultDocCategory)}
+            className="h-8 rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 text-[11px]"
+          >
+            {QUICK_DOC_CATEGORIES.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+          <input
+            ref={inputRef}
+            data-testid={`quick-docs-input-${vinculoTipo}`}
+            type="file"
+            multiple
+            accept={DOCUMENT_ACCEPT_ATTR}
+            onChange={(e) => void handlePickFiles(e.target.files)}
+            className="hidden"
+          />
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => inputRef.current?.click()}
+            className="pressable inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-[11px] font-semibold text-[var(--ink)] disabled:opacity-50"
+          >
+            <Upload className="h-3 w-3 text-[var(--accent)]" />
+            {busy ? 'Lendo…' : 'Anexar documento'}
+          </button>
+        </div>
+      </div>
+
+      {!entityId && queuedDocs.length > 0 ? (
+        <div className="mt-2.5 space-y-1.5">
+          <div className="text-[10px] font-semibold tracking-[0.05em] text-[var(--ink-3)] uppercase">
+            Na fila (salvo ao gravar cadastro)
+          </div>
+          {queuedDocs.map((item) => (
+            <div
+              key={item.id}
+              data-testid="quick-doc-queued"
+              className="flex items-center justify-between gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1.5"
+            >
+              <div className="flex min-w-0 flex-1 items-center gap-2">
+                <FileText className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+                <span className="min-w-0 break-all font-medium text-[var(--ink)]">{item.meta.nome}</span>
+                <span className="shrink-0 rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] text-[var(--ink-2)]">
+                  {quickDocCatLabel(item.categoria)}
+                </span>
+              </div>
+              <button
+                type="button"
+                aria-label={`Remover ${item.meta.nome} da fila`}
+                onClick={() => onChangeQueuedDocs((prev) => prev.filter((q) => q.id !== item.id))}
+                className="pressable grid h-6 w-6 shrink-0 place-items-center rounded-full text-[var(--ink-3)] hover:text-[var(--red)]"
+              >
+                <Trash2 className="h-3 w-3" />
+              </button>
+            </div>
+          ))}
+        </div>
+      ) : null}
+
+      {entityId && existingDocs.length > 0 ? (
+        <div className="mt-2.5 space-y-1.5">
+          {existingDocs.map((rec) => (
+            <div
+              key={rec.id}
+              data-testid="entity-attached-doc"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1.5"
+            >
+              <div className="flex min-w-0 flex-1 items-center gap-2">
+                <FileText className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" />
+                <div className="min-w-0 flex-1">
+                  <div className="min-w-0 break-all font-medium text-[var(--ink)]">{rec.nome}</div>
+                  <div className="text-[10px] text-[var(--ink-3)]">
+                    {quickDocCatLabel(rec.categoria)} · {formatQuickBytes(rec.tamanho)}
+                  </div>
+                </div>
+              </div>
+              <div className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  aria-label={`Visualizar ${rec.nome}`}
+                  onClick={() => void openStoredDoc(rec, true)}
+                  className="pressable grid h-7 w-7 place-items-center rounded-full border border-[var(--line)] bg-[var(--surface)] text-[var(--ink-2)] hover:text-[var(--ink)]"
+                >
+                  <Eye className="h-3 w-3" />
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Baixar ${rec.nome}`}
+                  onClick={() => void openStoredDoc(rec, false)}
+                  className="pressable grid h-7 w-7 place-items-center rounded-full border border-[var(--line)] bg-[var(--surface)] text-[var(--ink-2)] hover:text-[var(--ink)]"
+                >
+                  <Download className="h-3 w-3" />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : null}
+
+      <Modal
+        open={Boolean(previewDoc)}
+        onClose={() => setPreviewDoc(null)}
+        size="wide"
+        title={previewDoc?.rec.nome ?? 'Pré-visualização'}
+        subtitle={previewDoc ? `${quickDocCatLabel(previewDoc.rec.categoria)} · ${formatQuickBytes(previewDoc.rec.tamanho)}` : ''}
+      >
+        {previewDoc ? (
+          previewDoc.rec.ext === 'pdf' ? (
+            <iframe
+              src={previewDoc.dataUrl}
+              title={previewDoc.rec.nome}
+              className="h-[68dvh] w-full rounded-xl border border-[var(--line)] bg-white"
+            />
+          ) : (
+            <div className="flex max-h-[68dvh] items-center justify-center overflow-auto rounded-xl bg-[var(--surface-recessed)] p-2">
+              <img
+                src={previewDoc.dataUrl}
+                alt={previewDoc.rec.nome}
+                className="max-h-[64dvh] w-auto rounded-lg object-contain"
+              />
+            </div>
+          )
+        ) : null}
+      </Modal>
+    </div>
+  );
+};
 
 interface ClientFormModalProps {
   open: boolean;
@@ -15,7 +340,7 @@ interface ClientFormModalProps {
 }
 
 export const ClientFormModal: React.FC<ClientFormModalProps> = ({ open, onClose, editing }) => {
-  const { saveClient, notify } = useErp();
+  const { user, mutate, saveClient, notify } = useErp();
   const [tipo, setTipo] = useState<'PJ' | 'PF'>('PJ');
   const [nome, setNome] = useState('');
   const [doc, setDoc] = useState('');
@@ -24,9 +349,13 @@ export const ClientFormModal: React.FC<ClientFormModalProps> = ({ open, onClose,
   const [cep, setCep] = useState('');
   const [cidade, setCidade] = useState('');
   const [endereco, setEndereco] = useState('');
+  const [queuedDocs, setQueuedDocs] = useState<QueuedVaultFile[]>([]);
+  const [savingDocs, setSavingDocs] = useState(false);
 
   useEffect(() => {
     if (!open) return;
+    setQueuedDocs([]);
+    setSavingDocs(false);
     if (editing) {
       setTipo(editing.tipo);
       setNome(editing.nome);
@@ -48,6 +377,41 @@ export const ClientFormModal: React.FC<ClientFormModalProps> = ({ open, onClose,
     }
   }, [editing, open]);
 
+  const handleSaveClient = async () => {
+    if (!nome.trim()) {
+      notify('Informe o nome ou razão social do cliente.', 'error');
+      return;
+    }
+    const saved = saveClient({
+      ...(editing ? { id: editing.id } : {}),
+      tipo,
+      nome: nome.trim(),
+      doc: formatDoc(doc),
+      fone: formatPhone(fone),
+      email: email.trim(),
+      cidade: cidade.trim(),
+      endereco: endereco.trim(),
+    });
+    if (queuedDocs.length > 0) {
+      setSavingDocs(true);
+      try {
+        await persistQueuedDocsForEntity(
+          queuedDocs,
+          'cliente',
+          saved.id,
+          `${saved.nome} · ${saved.codigo}`,
+          user.nome,
+          mutate,
+          notify,
+        );
+      } finally {
+        setSavingDocs(false);
+        setQueuedDocs([]);
+      }
+    }
+    onClose();
+  };
+
   return (
     <Modal
       open={open}
@@ -67,26 +431,13 @@ export const ClientFormModal: React.FC<ClientFormModalProps> = ({ open, onClose,
           </button>
           <button
             type="button"
+            disabled={savingDocs}
             onClick={() => {
-              if (!nome.trim()) {
-                notify('Informe o nome ou razão social do cliente.', 'error');
-                return;
-              }
-              saveClient({
-                ...(editing ? { id: editing.id } : {}),
-                tipo,
-                nome: nome.trim(),
-                doc: formatDoc(doc),
-                fone: formatPhone(fone),
-                email: email.trim(),
-                cidade: cidade.trim(),
-                endereco: endereco.trim(),
-              });
-              onClose();
+              void handleSaveClient();
             }}
-            className="pressable rounded-full bg-[var(--ink)] px-4 py-2 text-xs font-semibold text-white"
+            className="pressable rounded-full bg-[var(--ink)] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50"
           >
-            {editing ? 'Atualizar cliente' : 'Salvar cliente'}
+            {savingDocs ? 'Salvando…' : editing ? 'Atualizar cliente' : 'Salvar cliente'}
           </button>
         </>
       }
@@ -178,6 +529,14 @@ export const ClientFormModal: React.FC<ClientFormModalProps> = ({ open, onClose,
             className="h-9 w-full rounded-xl border border-[var(--line-strong)] px-3"
           />
         </label>
+
+        <EntityQuickDocsSection
+          vinculoTipo="cliente"
+          entityId={editing?.id ?? null}
+          entityLabel={editing ? `${editing.nome} · ${editing.codigo}` : nome.trim() || 'Cliente'}
+          queuedDocs={queuedDocs}
+          onChangeQueuedDocs={setQueuedDocs}
+        />
       </div>
     </Modal>
   );
@@ -196,7 +555,7 @@ export const VehicleFormModal: React.FC<VehicleFormModalProps> = ({
   defaultClientId,
   editing,
 }) => {
-  const { db, saveVehicle, notify } = useErp();
+  const { db, user, mutate, saveVehicle, notify } = useErp();
   const [clienteId, setClienteId] = useState(defaultClientId);
   const [tipoConjunto, setTipoConjunto] = useState<VehicleSetType>('simples');
   const [placa, setPlaca] = useState('');
@@ -207,9 +566,13 @@ export const VehicleFormModal: React.FC<VehicleFormModalProps> = ({
   const [modelo, setModelo] = useState('');
   const [ano, setAno] = useState('2024');
   const [inativo, setInativo] = useState(false);
+  const [queuedDocs, setQueuedDocs] = useState<QueuedVaultFile[]>([]);
+  const [savingDocs, setSavingDocs] = useState(false);
 
   useEffect(() => {
     if (!open) return;
+    setQueuedDocs([]);
+    setSavingDocs(false);
     if (editing) {
       setClienteId(editing.clienteId);
       const extras = editing.placasAdicionais ?? [];
@@ -236,11 +599,72 @@ export const VehicleFormModal: React.FC<VehicleFormModalProps> = ({
     }
   }, [db.clientes, defaultClientId, editing, open]);
 
+  const handleSaveVehicle = async () => {
+    const formatted = formatPlate(placa);
+    if (formatted.length < 7 || !clienteId) {
+      notify('Informe o cliente e uma placa principal válida (7 caracteres).', 'error');
+      return;
+    }
+    const adicionais: string[] = [];
+    if (tipoConjunto === 'articulado_2' || tipoConjunto === 'reboque_3') {
+      const p2 = formatPlate(placa2);
+      if (p2.length < 7) {
+        notify('Informe a 2ª placa (semirreboque / 1º reboque) válida com 7 caracteres.', 'error');
+        return;
+      }
+      adicionais.push(p2);
+    }
+    if (tipoConjunto === 'reboque_3') {
+      const p3 = formatPlate(placa3);
+      if (p3.length < 7) {
+        notify('Informe a 3ª placa (2º reboque) válida com 7 caracteres.', 'error');
+        return;
+      }
+      adicionais.push(p3);
+    }
+    const dup = findDuplicatePlate(db, [formatted, ...adicionais], editing?.id);
+    if (dup) {
+      notify(`Placa ${dup.plate} já está cadastrada no veículo ${dup.vehicleCodigo} (${dup.clienteNome}).`, 'error');
+      return;
+    }
+    const saved = saveVehicle({
+      ...(editing ? { id: editing.id } : {}),
+      clienteId,
+      placa: formatted,
+      tipoConjunto,
+      placasAdicionais: adicionais,
+      tipo,
+      comprimento: parseDecimal(comprimento),
+      modelo: modelo.trim(),
+      ano: Math.max(1980, Math.round(parseDecimal(ano) || 2024)),
+      inativo,
+    });
+    if (queuedDocs.length > 0) {
+      setSavingDocs(true);
+      try {
+        const ownerName = db.clientes.find((c) => c.id === saved.clienteId)?.nome ?? 'Cliente não informado';
+        await persistQueuedDocsForEntity(
+          queuedDocs,
+          'veiculo',
+          saved.id,
+          formatVehicleDocsLabel(saved, ownerName),
+          user.nome,
+          mutate,
+          notify,
+        );
+      } finally {
+        setSavingDocs(false);
+        setQueuedDocs([]);
+      }
+    }
+    onClose();
+  };
+
   return (
     <Modal
       open={open}
       onClose={onClose}
-      size="sm"
+      size="md"
       title={editing ? `Editar veículo · ${editing.placa}` : 'Adicionar veículo / unidade do conjunto'}
       footer={
         <>
@@ -254,51 +678,13 @@ export const VehicleFormModal: React.FC<VehicleFormModalProps> = ({
           </button>
           <button
             type="button"
+            disabled={savingDocs}
             onClick={() => {
-              const formatted = formatPlate(placa);
-              if (formatted.length < 7 || !clienteId) {
-                notify('Informe o cliente e uma placa principal válida (7 caracteres).', 'error');
-                return;
-              }
-              const adicionais: string[] = [];
-              if (tipoConjunto === 'articulado_2' || tipoConjunto === 'reboque_3') {
-                const p2 = formatPlate(placa2);
-                if (p2.length < 7) {
-                  notify('Informe a 2ª placa (semirreboque / 1º reboque) válida com 7 caracteres.', 'error');
-                  return;
-                }
-                adicionais.push(p2);
-              }
-              if (tipoConjunto === 'reboque_3') {
-                const p3 = formatPlate(placa3);
-                if (p3.length < 7) {
-                  notify('Informe a 3ª placa (2º reboque) válida com 7 caracteres.', 'error');
-                  return;
-                }
-                adicionais.push(p3);
-              }
-              const dup = findDuplicatePlate(db, [formatted, ...adicionais], editing?.id);
-              if (dup) {
-                notify(`Placa ${dup.plate} já está cadastrada no veículo ${dup.vehicleCodigo} (${dup.clienteNome}).`, 'error');
-                return;
-              }
-              saveVehicle({
-                ...(editing ? { id: editing.id } : {}),
-                clienteId,
-                placa: formatted,
-                tipoConjunto,
-                placasAdicionais: adicionais,
-                tipo,
-                comprimento: parseDecimal(comprimento),
-                modelo: modelo.trim(),
-                ano: Math.max(1980, Math.round(parseDecimal(ano) || 2024)),
-                inativo,
-              });
-              onClose();
+              void handleSaveVehicle();
             }}
-            className="pressable rounded-full bg-[var(--ink)] px-4 py-2 text-xs font-semibold text-white"
+            className="pressable rounded-full bg-[var(--ink)] px-4 py-2 text-xs font-semibold text-white disabled:opacity-50"
           >
-            {editing ? 'Atualizar veículo' : 'Salvar veículo'}
+            {savingDocs ? 'Salvando…' : editing ? 'Atualizar veículo' : 'Salvar veículo'}
           </button>
         </>
       }
@@ -439,6 +825,21 @@ export const VehicleFormModal: React.FC<VehicleFormModalProps> = ({
             <span className="text-[var(--ink-2)]">Marcar veículo como inativo no catálogo</span>
           </label>
         ) : null}
+
+        <EntityQuickDocsSection
+          vinculoTipo="veiculo"
+          entityId={editing?.id ?? null}
+          entityLabel={
+            editing
+              ? formatVehicleDocsLabel(
+                  editing,
+                  db.clientes.find((c) => c.id === editing.clienteId)?.nome ?? 'Cliente não informado',
+                )
+              : placa || 'Veículo'
+          }
+          queuedDocs={queuedDocs}
+          onChangeQueuedDocs={setQueuedDocs}
+        />
       </div>
     </Modal>
   );

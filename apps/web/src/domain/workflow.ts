@@ -40,6 +40,7 @@ import type {
   OrderPhase,
   PaymentConditionKey,
   PaymentModality,
+  PurchaseOrder,
   ServiceMaterialSpec,
 } from './types.js';
 export { appendAudit, verifyAuditChain } from './audit.js';
@@ -818,19 +819,205 @@ export function scheduleOrderDelivery(
   appendAudit(db, 'AGENDAR', 'pedido', p.codigo, `${ENTREGA_TIPOS[data.tipo]} em ${data.data}`, user, ts, { refId: p.id });
 }
 
+export const MIN_EVIDENCE_JUSTIFICATION_LEN = 10;
+export const MIN_AUTHORIZER_DOC_LEN = 5;
+
+export interface MandatoryEvidenceInput {
+  nfNumero?: string | undefined;
+  nfStatus?: 'conferida' | 'divergente' | 'dispensada' | undefined;
+  hasNfAttachment?: boolean | undefined;
+  hasSignedOs?: boolean | undefined;
+  justificativa?: string | undefined;
+  autorizadorDoc?: string | undefined;
+  mode: 'compra' | 'pedido';
+}
+
+export type MandatoryEvidenceResult =
+  | {
+      ok: true;
+      kind: 'nf' | 'os_assinada' | 'excecao_autorizada';
+      note: string;
+    }
+  | {
+      ok: false;
+      error: string;
+    };
+
+/** Valida obrigatoriedade de NF, OS assinada pelo comprador ou exceção com justificativa e doc. do autorizador. */
+export function validateMandatoryFiscalOrSignedEvidence(
+  input: MandatoryEvidenceInput,
+): MandatoryEvidenceResult {
+  const cleanNf = (input.nfNumero ?? '').trim();
+  const validNf = cleanNf.length >= 1 && (input.mode === 'compra' || input.nfStatus !== 'dispensada');
+  if (validNf) {
+    return {
+      ok: true,
+      kind: 'nf',
+      note: input.hasNfAttachment
+        ? `NF ${cleanNf} vinculada com arquivo XML/PDF/foto anexado.`
+        : `NF ${cleanNf} vinculada.`,
+    };
+  }
+  if (input.hasSignedOs === true) {
+    return {
+      ok: true,
+      kind: 'os_assinada',
+      note:
+        input.mode === 'compra'
+          ? 'OS / recibo assinado anexado como comprovante.'
+          : 'OS assinada pelo comprador anexada como comprovante.',
+    };
+  }
+  const cleanJust = (input.justificativa ?? '').trim();
+  const cleanDoc = (input.autorizadorDoc ?? '').trim();
+  const justOk = cleanJust.length >= MIN_EVIDENCE_JUSTIFICATION_LEN;
+  const docOk = cleanDoc.length >= MIN_AUTHORIZER_DOC_LEN;
+  if (justOk && docOk) {
+    return {
+      ok: true,
+      kind: 'excecao_autorizada',
+      note: `Exceção sem NF autorizada (doc. autorizador ${cleanDoc}).`,
+    };
+  }
+  if (cleanJust.length > 0 || cleanDoc.length > 0) {
+    const missing: string[] = [];
+    if (!justOk) {
+      missing.push(`justificativa com pelo menos ${MIN_EVIDENCE_JUSTIFICATION_LEN} caracteres`);
+    }
+    if (!docOk) {
+      missing.push(`documento do autorizador com pelo menos ${MIN_AUTHORIZER_DOC_LEN} caracteres (CPF/CNPJ/RG/matrícula)`);
+    }
+    return { ok: false, error: `Exceção sem NF incompleta: informe ${missing.join(' e ')}.` };
+  }
+  const targetLabel = input.mode === 'compra' ? 'finalizar o recebimento' : 'concluir a entrega';
+  return {
+    ok: false,
+    error: `Para ${targetLabel}, informe a Nota Fiscal, anexe a OS assinada pelo comprador ou preencha justificativa (>= ${MIN_EVIDENCE_JUSTIFICATION_LEN} caracteres) e documento do autorizador (>= ${MIN_AUTHORIZER_DOC_LEN} caracteres).`,
+  };
+}
+
+/** Resume o status de comprovação fiscal / OS assinada para exibição em badges na UI. */
+export function getOrderEvidenceStatus(
+  order: Pick<
+    Order,
+    'nf' | 'arquivos' | 'osAssinadaAnexoId' | 'osAssinadaPor' | 'semNotaJustificativa' | 'semNotaAutorizadorDoc'
+  >,
+): { kind: 'nf' | 'os_assinada' | 'excecao_autorizada' | 'pendente'; label: string } {
+  if (order.nf && order.nf.numero.trim().length > 0 && order.nf.status !== 'dispensada') {
+    return { kind: 'nf', label: `NF vinculada · ${order.nf.numero.trim()}` };
+  }
+  const hasSignedFile =
+    Boolean(order.osAssinadaAnexoId) || Boolean(order.arquivos?.some((a) => a.categoria === 'os_assinada'));
+  if (hasSignedFile) {
+    return {
+      kind: 'os_assinada',
+      label: order.osAssinadaPor?.trim() ? `OS assinada · ${order.osAssinadaPor.trim()}` : 'OS assinada',
+    };
+  }
+  if (
+    (order.semNotaJustificativa ?? '').trim().length >= MIN_EVIDENCE_JUSTIFICATION_LEN &&
+    (order.semNotaAutorizadorDoc ?? '').trim().length >= MIN_AUTHORIZER_DOC_LEN
+  ) {
+    return {
+      kind: 'excecao_autorizada',
+      label: `Exceção autorizada · Doc. ${order.semNotaAutorizadorDoc?.trim() ?? ''}`,
+    };
+  }
+  return { kind: 'pendente', label: 'Pendente evidência' };
+}
+
+/** Resume o status de comprovação fiscal / recibo assinado de uma ordem de compra. */
+export function getPurchaseEvidenceStatus(
+  purchase: Pick<
+    PurchaseOrder,
+    'nf' | 'anexoNf' | 'osAssinadaAnexo' | 'osAssinadaAnexoId' | 'semNotaJustificativa' | 'semNotaAutorizadorDoc'
+  >,
+): { kind: 'nf' | 'os_assinada' | 'excecao_autorizada' | 'pendente'; label: string } {
+  if (purchase.nf.trim().length > 0) {
+    return {
+      kind: 'nf',
+      label: purchase.anexoNf ? `NF ${purchase.nf.trim()} · Anexo` : `NF ${purchase.nf.trim()}`,
+    };
+  }
+  if (purchase.osAssinadaAnexo || purchase.osAssinadaAnexoId) {
+    return { kind: 'os_assinada', label: 'OS / Recibo assinado' };
+  }
+  if (
+    (purchase.semNotaJustificativa ?? '').trim().length >= MIN_EVIDENCE_JUSTIFICATION_LEN &&
+    (purchase.semNotaAutorizadorDoc ?? '').trim().length >= MIN_AUTHORIZER_DOC_LEN
+  ) {
+    return {
+      kind: 'excecao_autorizada',
+      label: `Sem NF · Doc. autorizador ${purchase.semNotaAutorizadorDoc?.trim() ?? ''}`,
+    };
+  }
+  return { kind: 'pendente', label: 'Pendente evidência' };
+}
+
+export interface ConcludeOrderData {
+  recebedor: string;
+  recebedorDoc?: string;
+  checklist: boolean[];
+  obs?: string;
+  exigirEvidencia?: boolean;
+  hasSignedOs?: boolean;
+  osAssinadaPor?: string;
+  osAssinadaAnexoId?: string;
+  semNotaJustificativa?: string;
+  semNotaAutorizadorDoc?: string;
+}
+
 export function concludeOrder(
   db: ErpDatabase,
   orderId: string,
-  data: { recebedor: string; recebedorDoc?: string; checklist: boolean[]; obs?: string },
+  data: ConcludeOrderData,
   user = 'Sistema',
   ts = Date.now(),
-): void {
+): { ok: true } | { ok: false; error: string } {
   const p = db.pedidos.find((x) => x.id === orderId);
-  if (!p) return;
+  if (!p) return { ok: false, error: 'Pedido não encontrado.' };
+
+  const hasSignedOs =
+    data.hasSignedOs === true ||
+    Boolean(data.osAssinadaAnexoId?.trim()) ||
+    Boolean(p.osAssinadaAnexoId) ||
+    Boolean(p.arquivos?.some((a) => a.categoria === 'os_assinada'));
+  const ev = validateMandatoryFiscalOrSignedEvidence({
+    mode: 'pedido',
+    nfNumero: p.nf?.numero,
+    nfStatus: p.nf?.status,
+    hasNfAttachment: Boolean(p.nf?.anexoNf),
+    hasSignedOs,
+    justificativa: data.semNotaJustificativa,
+    autorizadorDoc: data.semNotaAutorizadorDoc,
+  });
+  if (data.exigirEvidencia === true && !ev.ok) {
+    return { ok: false, error: ev.error };
+  }
+
+  const cleanJust = (data.semNotaJustificativa ?? '').trim();
+  const cleanDoc = (data.semNotaAutorizadorDoc ?? '').trim();
+  const isException = ev.ok && ev.kind === 'excecao_autorizada';
+  const isSignedOs = ev.ok && ev.kind === 'os_assinada';
+  if (isSignedOs) {
+    const signedBy = (data.osAssinadaPor ?? data.recebedor).trim();
+    if (signedBy) p.osAssinadaPor = signedBy;
+    const matchedAnexo =
+      data.osAssinadaAnexoId?.trim() || p.arquivos?.find((a) => a.categoria === 'os_assinada')?.id;
+    if (matchedAnexo) p.osAssinadaAnexoId = matchedAnexo;
+  } else if (isException) {
+    p.semNotaJustificativa = cleanJust;
+    p.semNotaAutorizadorDoc = cleanDoc;
+    p.semNotaAutorizadoEm = ts;
+  }
+
   p.postExecutionLockedAt = p.postExecutionLockedAt ?? ts;
   p.entrega = {
     ...(p.entrega ?? { tipo: p.entregaTipo }),
-    ...data,
+    recebedor: data.recebedor,
+    ...(data.recebedorDoc !== undefined ? { recebedorDoc: data.recebedorDoc } : {}),
+    checklist: data.checklist,
+    ...(data.obs !== undefined ? { obs: data.obs } : {}),
     status: 'concluido',
     concluidoEm: ts,
   };
@@ -847,9 +1034,28 @@ export function concludeOrder(
   p.garantiaAnos = round2(meses / 12);
   p.garantiaAte = addDaysIso(emissaoIso, diasGarantia);
 
+  if (isException) {
+    addAnomaly(
+      db,
+      'ENTREGA_SEM_NF',
+      'Entrega concluída sem NF',
+      `${p.codigo}: ${cleanJust} · Autorizador doc. ${cleanDoc}`,
+      p.id,
+      'atencao',
+      p.codigo,
+      user,
+      ts,
+    );
+  }
+
+  const evidenceSuffix = isException
+    ? ` · Exceção sem NF (doc. autorizador ${cleanDoc})`
+    : isSignedOs
+      ? ' · OS assinada anexada'
+      : '';
   logOrder(
     p,
-    `${ENTREGA_TIPOS[p.entrega.tipo]} concluída · recebido por ${data.recebedor || '—'} · garantia ${meses} ${meses === 1 ? 'mês' : 'meses'}`,
+    `${ENTREGA_TIPOS[p.entrega.tipo]} concluída · recebido por ${data.recebedor || '—'} · garantia ${meses} ${meses === 1 ? 'mês' : 'meses'}${evidenceSuffix}`,
     user,
     ts,
     'ok',
@@ -859,13 +1065,19 @@ export function concludeOrder(
     'CONCLUIR',
     'pedido',
     p.codigo,
-    `Recebedor ${data.recebedor || '—'} · garantia ${meses} meses (até ${p.garantiaAte})`,
+    `Recebedor ${data.recebedor || '—'} · garantia ${meses} meses (até ${p.garantiaAte})${evidenceSuffix}`,
     user,
     ts,
     {
       refId: p.id,
+      ...(isException
+        ? { semNota: true, justificativa: cleanJust, autorizadorDoc: cleanDoc }
+        : isSignedOs && p.osAssinadaAnexoId
+          ? { osAssinadaAnexoId: p.osAssinadaAnexoId }
+          : {}),
     },
   );
+  return { ok: true };
 }
 
 export function loseOrder(
@@ -936,24 +1148,73 @@ export function reviveOrder(
   return { ok: true };
 }
 
+export interface ReceivePurchasePayload {
+  nf?: string;
+  anexoNf?: InvoiceAttachmentMeta;
+  osAssinadaAnexo?: InvoiceAttachmentMeta;
+  osAssinadaPor?: string;
+  osAssinadaAnexoId?: string;
+  semNotaJustificativa?: string;
+  semNotaAutorizadorDoc?: string;
+  exigirEvidencia?: boolean;
+  itens: Array<{ qtd: number; conforme: boolean; obs?: string; lote?: string; validade?: string }>;
+}
+
 export function receivePurchaseOrder(
   db: ErpDatabase,
   purchaseId: string,
-  payload: {
-    nf?: string;
-    anexoNf?: InvoiceAttachmentMeta;
-    itens: Array<{ qtd: number; conforme: boolean; obs?: string; lote?: string; validade?: string }>;
-  },
+  payload: ReceivePurchasePayload,
   user = 'Sistema',
   ts = Date.now(),
-): void {
+): { ok: true } | { ok: false; error: string } {
   const c = db.compras.find((x) => x.id === purchaseId);
-  if (!c || c.status === 'recebido') return;
+  if (!c) return { ok: false, error: 'Ordem de compra não encontrada.' };
+  if (c.status === 'recebido') return { ok: false, error: 'Ordem de compra já recebida.' };
+
+  const effectiveNf = (payload.nf ?? c.nf).trim();
+  const hasSignedOs = Boolean(
+    payload.osAssinadaAnexo || payload.osAssinadaAnexoId || c.osAssinadaAnexo || c.osAssinadaAnexoId,
+  );
+  const ev = validateMandatoryFiscalOrSignedEvidence({
+    mode: 'compra',
+    nfNumero: effectiveNf,
+    hasNfAttachment: Boolean(payload.anexoNf || c.anexoNf),
+    hasSignedOs,
+    justificativa: payload.semNotaJustificativa,
+    autorizadorDoc: payload.semNotaAutorizadorDoc,
+  });
+  if (payload.exigirEvidencia === true && !ev.ok) {
+    return { ok: false, error: ev.error };
+  }
+
+  const cleanJust = (payload.semNotaJustificativa ?? '').trim();
+  const cleanDoc = (payload.semNotaAutorizadorDoc ?? '').trim();
+  const isException = ev.ok && ev.kind === 'excecao_autorizada';
+  const isSignedOs = ev.ok && ev.kind === 'os_assinada';
 
   c.status = 'recebido';
   c.recebidoEm = ts;
-  c.nf = payload.nf || c.nf || '';
+  c.nf = effectiveNf;
   if (payload.anexoNf) c.anexoNf = payload.anexoNf;
+  if (payload.osAssinadaAnexo) {
+    c.osAssinadaAnexo = payload.osAssinadaAnexo;
+    c.osAssinadaAnexoId = payload.osAssinadaAnexoId ?? payload.osAssinadaAnexo.id;
+  } else if (payload.osAssinadaAnexoId) {
+    c.osAssinadaAnexoId = payload.osAssinadaAnexoId;
+  }
+  if (payload.osAssinadaPor?.trim()) c.osAssinadaPor = payload.osAssinadaPor.trim();
+  if (isException) {
+    c.semNotaJustificativa = cleanJust;
+    c.semNotaAutorizadorDoc = cleanDoc;
+    c.semNotaAutorizadoEm = ts;
+  }
+  const evLabel = c.nf
+    ? `NF ${c.nf}`
+    : isSignedOs
+      ? 'OS/Recibo assinado'
+      : isException
+        ? `Sem NF · Doc. ${cleanDoc}`
+        : '—';
   let totalCents = 0;
   const div: string[] = [];
 
@@ -988,7 +1249,7 @@ export function receivePurchaseOrder(
           validade: r.validade || addDaysIso(isoDate(new Date(ts)), 730),
           fornecedorId: c.fornecedorId,
           updateMaterialCost: true,
-          refObs: `Compra ${c.codigo} · NF ${c.nf || '—'}`,
+          refObs: `Compra ${c.codigo} · ${evLabel}`,
         },
         user,
         ts,
@@ -1020,7 +1281,7 @@ export function receivePurchaseOrder(
           tipo: 'entrada',
           ts,
           user,
-          obs: `${c.codigo} · NF ${c.nf || '—'}`,
+          obs: `${c.codigo} · ${evLabel}`,
         });
       }
     }
@@ -1045,17 +1306,43 @@ export function receivePurchaseOrder(
       ref: c.id,
       refCodigo: c.codigo,
       fornecedorId: c.fornecedorId,
-      documento: c.nf ? `NF ${c.nf}` : '',
+      documento: c.nf ? `NF ${c.nf}` : isSignedOs ? 'OS assinada' : isException ? `Sem NF · Doc ${cleanDoc}` : '',
       criado: ts,
     };
     takeSeriesNumber(db, 'fin', fin, user, ts);
     db.financeiro.push(fin);
   }
 
+  if (isException) {
+    addAnomaly(
+      db,
+      'COMPRA_SEM_NF',
+      'Compra recebida sem NF',
+      `${c.codigo}: ${cleanJust} · Autorizador doc. ${cleanDoc}`,
+      c.id,
+      'atencao',
+      c.codigo,
+      user,
+      ts,
+    );
+  }
   if (div.length > 0) {
     addAnomaly(db, 'compra', 'Divergência no recebimento', `${c.codigo}: ${div.join(' · ')}`, c.id, 'atencao', c.codigo, user, ts);
   }
-  appendAudit(db, 'RECEBER', 'compra', c.codigo, `NF ${c.nf || '—'} · ${formatBrl(totalCents)}`, user, ts, { refId: c.id });
+  const auditDetail = isException
+    ? `Sem NF (doc. autorizador ${cleanDoc}) · ${formatBrl(totalCents)} · ${cleanJust}`
+    : isSignedOs
+      ? `OS/Recibo assinado · ${formatBrl(totalCents)}`
+      : `NF ${c.nf || '—'} · ${formatBrl(totalCents)}`;
+  appendAudit(db, 'RECEBER', 'compra', c.codigo, auditDetail, user, ts, {
+    refId: c.id,
+    ...(isException
+      ? { semNota: true, justificativa: cleanJust, autorizadorDoc: cleanDoc }
+      : isSignedOs && c.osAssinadaAnexoId
+        ? { osAssinadaAnexoId: c.osAssinadaAnexoId }
+        : {}),
+  });
+  return { ok: true };
 }
 
 export function settleFinancialEntry(
