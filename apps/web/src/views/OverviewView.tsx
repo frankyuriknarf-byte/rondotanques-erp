@@ -471,9 +471,10 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           <span className="text-[13px] capitalize text-[var(--ink-3)]">{todayLabel}</span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex max-w-full flex-wrap items-center gap-2">
           {/* Zoom de datas em Expo Glass Container com pílula deslizante */}
-          <GlassContainer spacing="tight">
+          <div data-scroll-x="true" className="max-w-full overflow-x-auto [scrollbar-width:none]">
+          <GlassContainer spacing="tight" className="flex-nowrap whitespace-nowrap">
             {(['today', '7d', '15d', '30d', '365d', 'custom'] as const).map((p) => (
               <button
                 key={p}
@@ -483,7 +484,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   setPeriod(p);
                   setAccountingOpen(true);
                 }}
-                className={`pressable relative rounded-full px-3 py-1 text-xs font-medium transition-colors duration-150 ${
+                className={`pressable relative shrink-0 rounded-full px-3 py-1 text-xs font-medium whitespace-nowrap transition-colors duration-150 ${
                   period === p
                     ? 'font-semibold text-[var(--ink)]'
                     : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
@@ -501,6 +502,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               </button>
             ))}
           </GlassContainer>
+          </div>
 
           <GlassView
             glassEffectStyle={accountingOpen ? 'dark' : 'regular'}

@@ -469,7 +469,7 @@ export const RadialCommandHub: React.FC<RadialCommandHubProps> = ({
             ) : null}
 
             <div className="mt-4 flex flex-wrap items-center justify-center gap-3 sm:mt-5">
-              {onOpenCalendar ? (
+              {onOpenCalendar && !focusedItem?.subActions.some((sub) => sub.action === 'calendar') ? (
                 <button
                   type="button"
                   data-testid="radial-hub-open-calendar"

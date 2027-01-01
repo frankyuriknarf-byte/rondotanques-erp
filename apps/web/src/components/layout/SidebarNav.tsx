@@ -4,7 +4,9 @@ import {
   ChevronLeft,
   ChevronRight,
   DollarSign,
+  FileSpreadsheet,
   Kanban,
+  LayoutDashboard,
   LogOut,
   Package,
   Settings,
@@ -113,9 +115,19 @@ interface SummaryRow {
 
 function buildSummaryRows(
   summary: SidebarQuickSummary,
+  counts: SidebarLiveCounts,
   allowedIds: Set<string>,
 ): SummaryRow[] {
   const rows: SummaryRow[] = [
+    {
+      id: 'overview',
+      tab: 'overview',
+      label: 'Visão Geral',
+      detail: `${counts.activeOrders} ativo(s) · ${counts.alertCount} alerta(s) no painel`,
+      badge: counts.criticalCount > 0 ? String(counts.criticalCount) : String(counts.activeOrders),
+      tone: counts.criticalCount > 0 ? 'critical' : 'neutral',
+      icon: LayoutDashboard,
+    },
     {
       id: 'financeiro',
       tab: 'financeiro',
@@ -187,6 +199,15 @@ function buildSummaryRows(
       tone: summary.quotesCount > 0 ? 'neutral' : 'ok',
       icon: Kanban,
     },
+    {
+      id: 'relatorios',
+      tab: 'relatorios',
+      label: 'Relatórios',
+      detail: 'Resultados, custos, compras e fiscal',
+      badge: 'Ver',
+      tone: 'neutral',
+      icon: FileSpreadsheet,
+    },
   ];
   return rows.filter((row) => allowedIds.has(row.tab));
 }
@@ -250,8 +271,8 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
 
   const summaryRows = useMemo(() => {
     const allowedIds = new Set(visibleNav.map((n) => n.id));
-    return buildSummaryRows(effectiveSummary, allowedIds);
-  }, [effectiveSummary, visibleNav]);
+    return buildSummaryRows(effectiveSummary, counts, allowedIds);
+  }, [counts, effectiveSummary, visibleNav]);
 
   useEffect(() => {
     if (!summaryOpen) return;
@@ -408,7 +429,10 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
             <div key={item.id} className="relative flex w-full shrink-0 items-center justify-center">
               <button
                 type="button"
-                onClick={() => onSelectTab(item.id)}
+                onClick={() => {
+                  setHoveredTip(null);
+                  onSelectTab(item.id);
+                }}
                 onMouseEnter={(e) => showTooltipFor(item.id, e.currentTarget, item.label)}
                 onFocus={(e) => showTooltipFor(item.id, e.currentTarget, item.label, true)}
                 onBlur={() => setHoveredTip(null)}
@@ -469,15 +493,12 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
         })}
 
         <div className="mt-auto hidden shrink-0 flex-col items-center pt-2 [@media(min-height:820px)]:flex">
-          <button
-            type="button"
-            onClick={() => onSelectTab('overview')}
-            aria-label={`${companyName} · Visão Geral`}
-            title={`${companyName} · Visão Geral`}
-            className="cursor-pointer [writing-mode:vertical-rl] rotate-180 text-[8px] font-semibold tracking-[0.2em] text-[var(--ink-mark)] uppercase transition-colors hover:text-[var(--ink)]"
+          <span
+            aria-hidden="true"
+            className="select-none [writing-mode:vertical-rl] rotate-180 text-[8px] font-semibold tracking-[0.2em] text-[var(--ink-mark)] uppercase"
           >
             {companyName.toUpperCase()}
-          </button>
+          </span>
         </div>
       </nav>
 
@@ -514,7 +535,7 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
         </button>
         {userPopover}
 
-        <div ref={summaryWrapRef} className="hidden md:block">
+        <div ref={summaryWrapRef} className="contents">
           <button
             type="button"
             data-testid="rail-quick-summary-toggle"
@@ -531,7 +552,7 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
               setUserMenuOpen(false);
               setSummaryOpen((v) => !v);
             }}
-            className="rail-sector-peek-btn hit-target-44 absolute top-1/2 left-[calc(100%+8px)] z-[55] grid h-6 w-6 -translate-y-1/2 place-items-center rounded-full"
+            className="rail-sector-peek-btn mr-2 -order-1 grid h-7 w-7 shrink-0 place-items-center rounded-full md:order-none md:mr-0 md:absolute md:top-1/2 md:left-[calc(100%+8px)] md:z-[55] md:-translate-y-1/2"
           >
             {summaryOpen ? (
               <ChevronLeft className="h-3.5 w-3.5" strokeWidth={2.2} />
@@ -546,7 +567,7 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
               role="region"
               aria-label="Resumo de Pendências"
               data-testid="rail-quick-summary-popover"
-              className="rail-sector-popover rail-quick-summary-popover z-[62] max-h-[calc(100dvh-4.5rem)] w-72 overflow-y-auto rounded-2xl p-3.5 text-[var(--ink)]"
+              className="rail-sector-popover rail-quick-summary-popover fixed top-16 right-3 left-auto z-[62] max-h-[calc(100dvh-6rem)] w-[min(18rem,calc(100vw-1.5rem))] overflow-y-auto rounded-2xl p-3.5 text-[var(--ink)] md:absolute md:top-auto md:right-auto md:bottom-0 md:left-[calc(100%+44px)] md:max-h-[calc(100dvh-4.5rem)] md:w-72"
             >
               <div className="flex items-start justify-between gap-2 border-b border-[var(--line)] pb-2.5">
                 <div className="min-w-0">

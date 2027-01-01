@@ -1749,7 +1749,7 @@ export const FinanceView: React.FC = () => {
                 aria-label="Comprovante da liquidação"
                 value={settleProof}
                 onChange={(e) => setSettleProof(e.target.value)}
-                placeholder="Ex: E2E123456 ou NSU 889911 (opcional se anexar arquivo)"
+                placeholder="E2E/NSU (opcional com anexo)"
                 className="mono h-9 w-full rounded-xl border border-[var(--line-strong)] px-3"
               />
             </label>

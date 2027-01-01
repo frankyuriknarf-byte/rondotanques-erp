@@ -446,12 +446,13 @@ export const KanbanView: React.FC<KanbanViewProps> = ({ onNewQuote, onOpenOrder 
       {/* Filtro de período mensal (fecha às 23:59:59 do último dia do mês) */}
       <div
         data-testid="kanban-period-bar"
-        className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-3 py-2"
+        className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-2.5 py-2 sm:px-3"
       >
         <div
           role="group"
           aria-label="Filtrar quadro por período"
-          className="inline-flex max-w-full flex-wrap items-center gap-1"
+          data-scroll-x="true"
+          className="flex max-w-full flex-nowrap items-center gap-1 overflow-x-auto [scrollbar-width:none] sm:flex-wrap"
         >
           {PERIOD_MODE_OPTIONS.map(([mode, label]) => {
             const active = periodMode === mode;
@@ -462,7 +463,7 @@ export const KanbanView: React.FC<KanbanViewProps> = ({ onNewQuote, onOpenOrder 
                 aria-pressed={active}
                 data-testid={`kanban-period-${mode}`}
                 onClick={() => setPeriodMode(mode)}
-                className={`pressable h-9 rounded-full px-3 text-xs font-medium transition-colors duration-150 sm:h-8 ${
+                className={`pressable h-8 shrink-0 rounded-full px-2.5 text-xs font-medium whitespace-nowrap transition-colors duration-150 sm:px-3 ${
                   active
                     ? 'bg-[var(--ink)] font-semibold text-white'
                     : 'text-[var(--ink-2)] hover:bg-[var(--surface-muted)] hover:text-[var(--ink)]'
@@ -524,7 +525,10 @@ export const KanbanView: React.FC<KanbanViewProps> = ({ onNewQuote, onOpenOrder 
                 data-testid="kanban-include-prev-open"
                 className="h-3.5 w-3.5 accent-[var(--accent)]"
               />
-              <span>Incluir abertos de meses anteriores</span>
+              <span>
+                <span className="sm:hidden">Abertos de meses ant.</span>
+                <span className="hidden sm:inline">Incluir abertos de meses anteriores</span>
+              </span>
             </label>
           ) : null}
           <span className="hidden text-[11px] text-[var(--ink-3)] sm:inline">
@@ -535,7 +539,10 @@ export const KanbanView: React.FC<KanbanViewProps> = ({ onNewQuote, onOpenOrder 
 
       {/* Filtros horizontais com alerta visual de atrasos */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex max-w-full flex-wrap items-center rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-1 sm:rounded-full">
+        <div
+          data-scroll-x="true"
+          className="flex max-w-full flex-nowrap items-center overflow-x-auto rounded-full border border-[var(--line)] bg-[var(--surface)] p-1 [scrollbar-width:none] sm:flex-wrap"
+        >
           {(
             [
               ['todos', 'Todos'],
@@ -551,7 +558,7 @@ export const KanbanView: React.FC<KanbanViewProps> = ({ onNewQuote, onOpenOrder 
               type="button"
               aria-pressed={filter === k}
               onClick={() => setFilter(k)}
-              className={`pressable relative inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors duration-150 ${
+              className={`pressable relative inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium whitespace-nowrap transition-colors duration-150 ${
                 filter === k ? 'text-white' : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
               }`}
             >
@@ -590,18 +597,18 @@ export const KanbanView: React.FC<KanbanViewProps> = ({ onNewQuote, onOpenOrder 
               <span>{delayStats.total === 1 ? 'atraso' : 'atrasos'}</span>
             </button>
           ) : null}
-          <div className="relative flex w-full max-w-[360px] items-center gap-1.5" ref={legendRef}>
+          <div className="relative flex w-full max-w-[400px] items-center gap-1.5" ref={legendRef}>
             <input
               aria-label="Filtrar cards no quadro"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Filtrar cliente, placa, OV ou orçamento…"
-              className="h-9 min-w-0 flex-1 rounded-full border border-[var(--line)] bg-[var(--surface)] px-4 text-xs outline-none focus:border-[var(--ink)]"
+              placeholder="Cliente, placa, OV ou orç."
+              className="h-9 min-w-0 flex-1 rounded-full border border-[var(--line)] bg-[var(--surface)] px-3.5 text-xs outline-none focus:border-[var(--ink)]"
             />
 
             {/* 4 bolinhas compactas de prioridade Manchester + janela tátil Apple Liquid Glass */}
             <div
-              className="flex shrink-0 items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--surface)] px-2 py-1.5"
+              className="flex shrink-0 items-center gap-0.5 rounded-full border border-[var(--line)] bg-[var(--surface)] px-1 py-0.5"
               onMouseEnter={() => setLegendOpen(true)}
             >
               {(['azul', 'amarelo', 'vermelho', 'verde'] as const).map((colorKey) => {
@@ -617,10 +624,15 @@ export const KanbanView: React.FC<KanbanViewProps> = ({ onNewQuote, onOpenOrder 
                       setManchesterFilter((prev) => (prev === colorKey ? null : colorKey));
                       setLegendOpen(true);
                     }}
-                    className={`pressable relative h-4 w-4 rounded-full border border-black/15 transition-transform before:absolute before:-inset-2 before:content-[''] ${MANCHESTER_DOT_STYLES[colorKey].dotClass} ${
-                      active ? `scale-115 ring-3 ${MANCHESTER_DOT_STYLES[colorKey].ringClass}` : 'opacity-85 hover:scale-110 hover:opacity-100'
-                    }`}
-                  />
+                    className="pressable grid h-7 w-7 place-items-center rounded-full"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`h-3.5 w-3.5 rounded-full border border-black/15 transition-transform ${MANCHESTER_DOT_STYLES[colorKey].dotClass} ${
+                        active ? `scale-115 ring-3 ${MANCHESTER_DOT_STYLES[colorKey].ringClass}` : 'opacity-85 hover:scale-110 hover:opacity-100'
+                      }`}
+                    />
+                  </button>
                 );
               })}
             </div>
