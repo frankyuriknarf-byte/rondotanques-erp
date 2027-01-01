@@ -18,12 +18,14 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { verifyAuditChain } from '../../domain/audit.js';
 import { PERFIS } from '../../domain/constants.js';
 import { effectiveMaterialMinStock, isOrderActive, isOrderParked, materialSaldo } from '../../domain/calc.js';
+import { todayIso } from '../../domain/dates.js';
 import { useErp } from '../../store/erpStore.js';
 import { getCloudDirty, getStoredCloudRev } from '../../store/cloudSync.js';
 import { GlassContainer, GlassView } from '../ui/ExpoGlass.js';
-import { SidebarNav, type SidebarNavItem } from './SidebarNav.js';
+import { SidebarNav, type SidebarNavItem, type SidebarQuickSummary } from './SidebarNav.js';
 import { ThemeSwitcher } from './ThemeSwitcher.js';
 
 export const NAV_ITEMS: readonly SidebarNavItem[] = [
@@ -52,7 +54,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   onNewQuote,
   children,
 }) => {
-  const { db, user, users, alerts, logout, syncStatus, lastSyncedAt, syncNow } = useErp();
+  const { db, user, users, authUsers, alerts, logout, syncStatus, lastSyncedAt, syncNow } = useErp();
   const reduceMotion = useReducedMotion();
   const springTab = reduceMotion
     ? { duration: 0 }
@@ -88,6 +90,41 @@ export const AppShell: React.FC<AppShellProps> = ({
     }),
     [alerts, db],
   );
+
+  const quickSummary = useMemo<SidebarQuickSummary>(() => {
+    const today = todayIso();
+    const chain = verifyAuditChain(db);
+    const financeOverdueCount = db.financeiro.filter(
+      (f) => !f.pago && !f.cancelado && Boolean(f.vencimento) && f.vencimento.slice(0, 10) < today,
+    ).length;
+    const financePayableOpenCount = db.financeiro.filter(
+      (f) => f.tipo === 'pagar' && !f.pago && !f.cancelado,
+    ).length;
+    const usersPendingCount = authUsers.filter(
+      (u) =>
+        u.ativo &&
+        (u.senhaAtualizadaEm === null ||
+          u.senhaAtualizadaEm === undefined ||
+          (u.criadoEm !== undefined && u.senhaAtualizadaEm <= u.criadoEm) ||
+          u.recoveryKeyIssuedAt === null ||
+          u.recoveryKeyIssuedAt === undefined),
+    ).length;
+    const clientsIncompleteCount = db.clientes.filter(
+      (c) => !c.inativo && (!c.doc.trim() || !c.endereco.trim()),
+    ).length;
+    return {
+      financeOverdueCount,
+      financePayableOpenCount,
+      financeReceivableOpenCount: counts.receivableOpen,
+      auditIntegrityOk: chain.ok,
+      auditAlertCount: counts.criticalCount,
+      usersPendingCount,
+      clientsIncompleteCount,
+      lowStockCount: counts.lowStock,
+      quotesCount: counts.quotes,
+      inProdCount: counts.inProd,
+    };
+  }, [authUsers, counts, db]);
 
   useEffect(() => {
     if (!userMenuOpen) return;
@@ -151,6 +188,7 @@ export const AppShell: React.FC<AppShellProps> = ({
           onSelectTab={handleSelectTab}
           visibleNav={visibleNav}
           counts={counts}
+          quickSummary={quickSummary}
           companyName={db.config.empresa}
           user={user}
           onLogout={logout}

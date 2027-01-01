@@ -167,7 +167,7 @@ describe('lookupCep com fallback de 3 provedores e mensagens PT-BR', () => {
 });
 
 describe('buildGoogleMapsUrl e CepLookupInput', () => {
-  it('monta URL com coordenadas válidas, fallback por endereço ou null se vazio', () => {
+  it('monta URL com coordenadas verificadas, ignora centroide não verificado e normaliza endereço', () => {
     expect(
       buildGoogleMapsUrl({
         endereco: 'Rua 624',
@@ -175,8 +175,21 @@ describe('buildGoogleMapsUrl e CepLookupInput', () => {
         cep: '76987-318',
         lat: -12.7405,
         lng: -60.1458,
+        verifiedCoords: true,
       }),
     ).toBe('https://www.google.com/maps/search/?api=1&query=-12.7405,-60.1458');
+
+    expect(
+      buildGoogleMapsUrl({
+        endereco: 'Rua 624 · São Paulo',
+        cidade: 'Vilhena/RO',
+        cep: '76987-318',
+        lat: -12.7405,
+        lng: -60.1458,
+      }),
+    ).toBe(
+      `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent('Rua 624, São Paulo, Vilhena - RO, 76987-318, Brasil')}`,
+    );
 
     expect(
       buildGoogleMapsUrl({
@@ -187,7 +200,7 @@ describe('buildGoogleMapsUrl e CepLookupInput', () => {
         lng: 0,
       }),
     ).toBe(
-      `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent('Rua 624 · São Paulo, Vilhena/RO, 76987-318')}`,
+      `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent('Rua 624, São Paulo, Vilhena - RO, 76987-318, Brasil')}`,
     );
 
     expect(buildGoogleMapsUrl({ endereco: '   ', cidade: '', cep: '' })).toBeNull();

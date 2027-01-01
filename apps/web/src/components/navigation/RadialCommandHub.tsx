@@ -221,15 +221,15 @@ export const RadialCommandHub: React.FC<RadialCommandHubProps> = ({
             setHoveredSubId(null);
             setOpen(true);
           }}
-          className="cadillac-capsule fixed bottom-[max(4.75rem,calc(env(safe-area-inset-bottom)+4.35rem))] left-1/2 z-40 inline-flex h-11 -translate-x-1/2 items-center gap-2.5 rounded-full py-1 pr-2.5 pl-1.5 text-xs font-semibold md:bottom-4"
+          className="cadillac-capsule fixed right-3 bottom-[max(5.25rem,calc(env(safe-area-inset-bottom)+4.85rem))] z-40 inline-flex h-11 w-11 items-center justify-center gap-2 rounded-full p-1.5 text-xs font-semibold md:right-auto md:bottom-4 md:left-1/2 md:w-auto md:-translate-x-1/2 md:justify-start md:gap-2.5 md:py-1 md:pr-2.5 md:pl-1.5"
         >
           <span className="aura-glow-ring grid h-8 w-8 shrink-0 place-items-center" aria-hidden="true">
             <span className="aura-glow-ring-inner h-full w-full">
               <Compass className="h-3.5 w-3.5" strokeWidth={1.9} />
             </span>
           </span>
-          <span className="tracking-[-0.01em] text-white">Atalho</span>
-          <kbd className="rounded-full border border-white/14 bg-white/8 px-2 py-0.5 font-sans text-[10px] font-semibold tracking-wide text-white/82">
+          <span className="hidden tracking-[-0.01em] text-white md:inline">Atalho</span>
+          <kbd className="hidden rounded-full border border-white/14 bg-white/8 px-2 py-0.5 font-sans text-[10px] font-semibold tracking-wide text-white/82 md:inline">
             Shift+Tab
           </kbd>
         </button>
@@ -343,18 +343,20 @@ export const RadialCommandHub: React.FC<RadialCommandHubProps> = ({
                       />
                       {isActive ? (
                         <foreignObject
-                          x={iconPos.x - 46}
+                          x={iconPos.x - 42}
                           y={iconPos.y - 16}
-                          width={92}
+                          width={84}
                           height={32}
                           className="pointer-events-none overflow-visible"
                         >
                           <div
                             style={{ transform: `rotate(${textRotation}deg)` }}
-                            className="radial-active-label flex h-full w-full items-center justify-center gap-1.5 text-[11px] font-semibold tracking-tight whitespace-nowrap"
+                            className="radial-active-label flex h-full w-full items-center justify-center gap-1 overflow-hidden text-[10px] font-semibold tracking-tight whitespace-nowrap sm:text-[11px]"
                           >
-                            <Icon className="h-3.5 w-3.5 shrink-0" />
-                            <span>{item.label.split(' ')[0]}</span>
+                            <Icon className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" />
+                            <span className="max-w-[68px] truncate" style={{ maxWidth: 68 }}>
+                              {item.label.split(' ')[0]}
+                            </span>
                           </div>
                         </foreignObject>
                       ) : (
@@ -412,7 +414,7 @@ export const RadialCommandHub: React.FC<RadialCommandHubProps> = ({
                             '--sub-rot': `${subRot}deg`,
                           } as React.CSSProperties
                         }
-                        className="radial-sub-pill absolute z-20 rounded-full px-3.5 py-1.5 text-[11px] font-semibold whitespace-nowrap"
+                        className="radial-sub-pill absolute z-20 hidden rounded-full px-3.5 py-1.5 text-[11px] font-semibold whitespace-nowrap sm:block"
                       >
                         {sub.label}
                       </button>
@@ -439,7 +441,34 @@ export const RadialCommandHub: React.FC<RadialCommandHubProps> = ({
               </div>
             </div>
 
-            <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+            {focusedItem && focusedItem.subActions.length > 0 ? (
+              <div
+                data-testid="radial-mobile-subactions"
+                className="mt-4 flex flex-wrap items-center justify-center gap-2 sm:hidden"
+              >
+                {focusedItem.subActions.map((sub) => {
+                  const isSelecting = selectingSubId === sub.id;
+                  return (
+                    <button
+                      key={sub.id}
+                      type="button"
+                      data-testid={`radial-mobile-subaction-${sub.id}`}
+                      data-selecting={isSelecting ? 'true' : 'false'}
+                      onClick={() => executeSubAction(sub)}
+                      className={`pressable inline-flex h-10 items-center justify-center rounded-full border px-4 text-xs font-semibold whitespace-nowrap transition-colors ${
+                        isSelecting
+                          ? 'border-[var(--accent)] bg-[var(--ink)] text-[var(--bg-canvas)]'
+                          : 'clay-nav-active-pill border-[var(--line-strong)] text-[var(--ink)]'
+                      }`}
+                    >
+                      {sub.label}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-3 sm:mt-5">
               {onOpenCalendar ? (
                 <button
                   type="button"
@@ -454,7 +483,7 @@ export const RadialCommandHub: React.FC<RadialCommandHubProps> = ({
                   Calendário
                 </button>
               ) : null}
-              <p className="text-[11px] text-[var(--ink-3)]">
+              <p className="hidden text-[11px] text-[var(--ink-3)] sm:inline">
                 Passe ou use as setas · <kbd className="font-semibold text-[var(--ink)]">Enter</kbd> abre ·{' '}
                 <kbd className="font-semibold text-[var(--ink)]">Esc</kbd> fecha
               </p>

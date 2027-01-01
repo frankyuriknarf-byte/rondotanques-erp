@@ -2,9 +2,9 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import {
   AlertTriangle,
+  ArrowRight,
   Calculator,
   Calendar,
-  Check,
   ChevronDown,
   Clock,
   FileText,
@@ -71,6 +71,83 @@ interface KanbanViewProps {
 }
 
 type ColId = 'orc' | 'exec' | 'ent' | 'park';
+type BoardColId = 'orc' | 'exec' | 'ent';
+type KanbanPeriodMode = 'currentMonth' | 'prevMonth' | 'year' | 'custom' | 'all';
+
+interface PeriodBounds {
+  startMs: number;
+  endMs: number;
+  label: string;
+}
+
+const PERIOD_MODE_OPTIONS: ReadonlyArray<readonly [KanbanPeriodMode, string]> = [
+  ['currentMonth', 'Mês atual'],
+  ['prevMonth', 'Mês anterior'],
+  ['year', 'Ano'],
+  ['custom', 'Período'],
+  ['all', 'Todos'],
+];
+
+function getMonthBounds(year: number, monthIndex0: number): PeriodBounds {
+  const start = new Date(year, monthIndex0, 1, 0, 0, 0, 0);
+  const end = new Date(year, monthIndex0 + 1, 0, 23, 59, 59, 999);
+  const label = start
+    .toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' })
+    .replace('.', '');
+  return { startMs: start.getTime(), endMs: end.getTime(), label };
+}
+
+function parseIsoBoundaryMs(iso: string, edge: 'start' | 'end'): number | null {
+  const parts = iso.slice(0, 10).split('-').map(Number);
+  const y = parts[0];
+  const m = parts[1];
+  const d = parts[2];
+  if (!y || !m || !d) return null;
+  return edge === 'start'
+    ? new Date(y, m - 1, d, 0, 0, 0, 0).getTime()
+    : new Date(y, m - 1, d, 23, 59, 59, 999).getTime();
+}
+
+function getOrderReferenceTs(p: Order): number {
+  if (p.fase === 'concluido') return p.concluidoEm ?? p.criado;
+  if (p.fase === 'cancelado' || p.fase === 'perdido') return p.canceladoEm ?? lastOrderMove(p);
+  return p.criado;
+}
+
+function isOrderClosedPhase(p: Order): boolean {
+  return p.fase === 'concluido' || p.fase === 'cancelado' || p.fase === 'perdido';
+}
+
+function matchesKanbanPeriod(
+  p: Order,
+  mode: KanbanPeriodMode,
+  bounds: PeriodBounds | null,
+  includePrevOpen: boolean,
+): boolean {
+  if (mode === 'all' || !bounds) return true;
+  const ts = getOrderReferenceTs(p);
+  if (ts >= bounds.startMs && ts <= bounds.endMs) return true;
+  if (mode === 'currentMonth' && includePrevOpen && !isOrderClosedPhase(p) && ts < bounds.startMs) {
+    return true;
+  }
+  return false;
+}
+
+function getAdvanceActionMeta(order: Order): { ariaLabel: string; shortHint: string } {
+  if (order.fase === 'orcamento') {
+    return { ariaLabel: `Avançar ${orderCode(order)} para Execução`, shortHint: 'Aprovar' };
+  }
+  if (order.fase === 'producao') {
+    return { ariaLabel: `Avançar ${orderCode(order)} para Qualidade`, shortHint: 'Qualidade' };
+  }
+  if (order.fase === 'qualidade') {
+    return { ariaLabel: `Avançar ${orderCode(order)} — abrir conferência`, shortHint: 'Conferir' };
+  }
+  if (order.fase === 'expedicao') {
+    return { ariaLabel: `Avançar ${orderCode(order)} — concluir entrega`, shortHint: 'Concluir' };
+  }
+  return { ariaLabel: `Avançar ${orderCode(order)} — abrir quitação`, shortHint: 'Quitar' };
+}
 
 function colOfOrder(p: Order, db: ErpDatabase, includeExecuted = false): ColId | null {
   const manchester = classifyOrderManchester(p, db);
@@ -113,6 +190,16 @@ export const KanbanView: React.FC<KanbanViewProps> = ({ onNewQuote, onOpenOrder 
   const { confirmWithPassword, securityModal } = useSecurityConfirm();
   const { requestAuthorization, authorizerModal } = useApprovalAuthorizer();
   const [filter, setFilter] = useState<'todos' | 'atrasados' | 'prioridade' | 'pausados' | 'hoje' | 'nf'>('todos');
+  const [periodMode, setPeriodMode] = useState<KanbanPeriodMode>('currentMonth');
+  const [periodYear, setPeriodYear] = useState(() => String(new Date().getFullYear()));
+  const [periodFrom, setPeriodFrom] = useState(() => `${todayIso().slice(0, 7)}-01`);
+  const [periodTo, setPeriodTo] = useState(() => {
+    const now = new Date();
+    const last = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    return `${todayIso().slice(0, 7)}-${String(last).padStart(2, '0')}`;
+  });
+  const [includePrevOpen, setIncludePrevOpen] = useState(true);
+  const [mobileCol, setMobileCol] = useState<BoardColId>('orc');
   const reduceMotion = useReducedMotion();
   const [manchesterFilter, setManchesterFilter] = useState<ManchesterColor | null>(null);
   const [legendOpen, setLegendOpen] = useState(false);
@@ -154,17 +241,56 @@ export const KanbanView: React.FC<KanbanViewProps> = ({ onNewQuote, onOpenOrder 
     };
   }, [legendOpen]);
 
+  const periodYears = useMemo(() => {
+    const curYr = new Date().getFullYear();
+    const years = new Set<string>([String(curYr - 1), String(curYr), String(curYr + 1)]);
+    for (const p of db.pedidos) {
+      years.add(String(new Date(getOrderReferenceTs(p)).getFullYear()));
+    }
+    return [...years].sort((a, b) => b.localeCompare(a));
+  }, [db.pedidos]);
+
+  const periodBounds = useMemo<PeriodBounds | null>(() => {
+    const now = new Date();
+    if (periodMode === 'all') return null;
+    if (periodMode === 'currentMonth') return getMonthBounds(now.getFullYear(), now.getMonth());
+    if (periodMode === 'prevMonth') return getMonthBounds(now.getFullYear(), now.getMonth() - 1);
+    if (periodMode === 'year') {
+      const yr = Number(periodYear) || now.getFullYear();
+      return {
+        startMs: new Date(yr, 0, 1, 0, 0, 0, 0).getTime(),
+        endMs: new Date(yr, 11, 31, 23, 59, 59, 999).getTime(),
+        label: `Ano ${yr}`,
+      };
+    }
+    const loIso = periodFrom <= periodTo ? periodFrom : periodTo;
+    const hiIso = periodFrom <= periodTo ? periodTo : periodFrom;
+    const startMs = parseIsoBoundaryMs(loIso, 'start');
+    const endMs = parseIsoBoundaryMs(hiIso, 'end');
+    if (startMs === null || endMs === null) return null;
+    return {
+      startMs,
+      endMs,
+      label: `${formatDateBr(loIso)} a ${formatDateBr(hiIso)}`,
+    };
+  }, [periodMode, periodYear, periodFrom, periodTo]);
+
+  const periodScopedOrders = useMemo(
+    () => db.pedidos.filter((p) => matchesKanbanPeriod(p, periodMode, periodBounds, includePrevOpen)),
+    [db.pedidos, periodMode, periodBounds, includePrevOpen],
+  );
+
   const manchesterCounts = useMemo(() => {
     const counts: Record<ManchesterColor, number> = { azul: 0, amarelo: 0, vermelho: 0, verde: 0 };
-    for (const p of db.pedidos) {
+    for (const p of periodScopedOrders) {
       counts[classifyOrderManchester(p, db).color] += 1;
     }
     return counts;
-  }, [db]);
+  }, [db, periodScopedOrders]);
 
   const delayStats = useMemo(() => {
-    const byCol: Record<'orc' | 'exec' | 'ent', number> = { orc: 0, exec: 0, ent: 0 };
-    for (const p of db.pedidos) {
+    const byCol: Record<BoardColId, number> = { orc: 0, exec: 0, ent: 0 };
+    for (const p of periodScopedOrders) {
       const col = colOfOrder(p, db);
       if (col !== 'orc' && col !== 'exec' && col !== 'ent') continue;
       if (getOrderDelayLabel(p, db) !== null) {
@@ -172,10 +298,10 @@ export const KanbanView: React.FC<KanbanViewProps> = ({ onNewQuote, onOpenOrder 
       }
     }
     return { byCol, total: byCol.orc + byCol.exec + byCol.ent };
-  }, [db]);
+  }, [db, periodScopedOrders]);
 
   const rankByOrderId = useMemo(() => {
-    const sorted = db.pedidos
+    const sorted = periodScopedOrders
       .filter((p) => p.fase !== 'cancelado' && p.fase !== 'perdido')
       .slice()
       .sort((a, b) => b.criado - a.criado);
@@ -183,7 +309,7 @@ export const KanbanView: React.FC<KanbanViewProps> = ({ onNewQuote, onOpenOrder 
     if (sorted[0]) map.set(sorted[0].id, 1);
     if (sorted[1]) map.set(sorted[1].id, 2);
     return map;
-  }, [db.pedidos]);
+  }, [periodScopedOrders]);
 
   const paidByOrderId = useMemo(() => {
     const map = new Map<string, { paidCents: number; openCents: number; fullyPaid: boolean }>();
@@ -201,7 +327,7 @@ export const KanbanView: React.FC<KanbanViewProps> = ({ onNewQuote, onOpenOrder 
   const filteredBoard = useMemo(() => {
     const q = normText(query);
     const includeGreen = manchesterFilter === 'verde';
-    return db.pedidos
+    return periodScopedOrders
       .filter((p) => {
         const col = colOfOrder(p, db, includeGreen);
         if (col !== 'orc' && col !== 'exec' && col !== 'ent') return false;
@@ -226,29 +352,65 @@ export const KanbanView: React.FC<KanbanViewProps> = ({ onNewQuote, onOpenOrder 
         return true;
       })
       .sort((a, b) => b.criado - a.criado);
-  }, [db, filter, manchesterFilter, query]);
+  }, [db, filter, manchesterFilter, periodScopedOrders, query]);
 
   const parkedOrders = useMemo(
     () =>
-      db.pedidos
+      periodScopedOrders
         .filter((p) => colOfOrder(p, db) === 'park')
         .sort((a, b) => lastOrderMove(b) - lastOrderMove(a)),
-    [db],
+    [db, periodScopedOrders],
   );
 
   const executedOrders = useMemo(
     () =>
-      db.pedidos
+      periodScopedOrders
         .filter((p) => classifyOrderManchester(p, db).isExecutedArchive)
         .sort((a, b) => (b.concluidoEm ?? b.criado) - (a.concluidoEm ?? a.criado)),
-    [db],
+    [db, periodScopedOrders],
   );
 
-  const cols: Array<{ id: 'orc' | 'exec' | 'ent'; nome: string; desc: string; Icon: typeof FileText }> = [
-    { id: 'orc', nome: 'Orçamentos', desc: 'Propostas em análise (Azul)', Icon: FileText },
-    { id: 'exec', nome: 'Execução', desc: `${db.config.etapas.join(' · ')} · Qualidade`, Icon: Layers },
-    { id: 'ent', nome: 'Entrega & Quitação', desc: 'Agendar, concluir, NF e quitação', Icon: Truck },
+  const handleAdvanceCard = (order: Order): void => {
+    if (order.fase === 'orcamento') {
+      requestAuthorization({
+        order,
+        initialDescontarEstoque: true,
+        onConfirm: (payload) => approve(order.id, payload),
+      });
+      return;
+    }
+    if (order.fase === 'producao') {
+      toQuality(order.id);
+      return;
+    }
+    if (order.fase === 'qualidade') {
+      notify('Abra a conferência de qualidade e entrega para avançar.', 'info');
+      onOpenOrder(order.id);
+      return;
+    }
+    if (order.fase === 'expedicao') {
+      notify('Confira a NF ou OS assinada para concluir a entrega.', 'info');
+      onOpenOrder(order.id);
+      return;
+    }
+    onOpenOrder(order.id);
+  };
+
+  const cols: Array<{ id: BoardColId; nome: string; shortNome: string; desc: string; Icon: typeof FileText }> = [
+    { id: 'orc', nome: 'Orçamentos', shortNome: 'Orçamentos', desc: 'Propostas em análise (Azul)', Icon: FileText },
+    { id: 'exec', nome: 'Execução', shortNome: 'Execução', desc: `${db.config.etapas.join(' · ')} · Qualidade`, Icon: Layers },
+    { id: 'ent', nome: 'Entrega & Quitação', shortNome: 'Entrega', desc: 'Agendar, concluir, NF e quitação', Icon: Truck },
   ];
+
+  const colCounts = useMemo(() => {
+    const counts: Record<BoardColId, number> = { orc: 0, exec: 0, ent: 0 };
+    const includeGreen = manchesterFilter === 'verde';
+    for (const p of filteredBoard) {
+      const c = colOfOrder(p, db, includeGreen);
+      if (c === 'orc' || c === 'exec' || c === 'ent') counts[c] += 1;
+    }
+    return counts;
+  }, [db, filteredBoard, manchesterFilter]);
 
   return (
     <div className="space-y-4">
@@ -281,9 +443,99 @@ export const KanbanView: React.FC<KanbanViewProps> = ({ onNewQuote, onOpenOrder 
         </div>
       </div>
 
+      {/* Filtro de período mensal (fecha às 23:59:59 do último dia do mês) */}
+      <div
+        data-testid="kanban-period-bar"
+        className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-3 py-2"
+      >
+        <div
+          role="group"
+          aria-label="Filtrar quadro por período"
+          className="inline-flex max-w-full flex-wrap items-center gap-1"
+        >
+          {PERIOD_MODE_OPTIONS.map(([mode, label]) => {
+            const active = periodMode === mode;
+            return (
+              <button
+                key={mode}
+                type="button"
+                aria-pressed={active}
+                data-testid={`kanban-period-${mode}`}
+                onClick={() => setPeriodMode(mode)}
+                className={`pressable h-9 rounded-full px-3 text-xs font-medium transition-colors duration-150 sm:h-8 ${
+                  active
+                    ? 'bg-[var(--ink)] font-semibold text-white'
+                    : 'text-[var(--ink-2)] hover:bg-[var(--surface-muted)] hover:text-[var(--ink)]'
+                }`}
+              >
+                {label}
+              </button>
+            );
+          })}
+
+          {periodMode === 'year' ? (
+            <select
+              aria-label="Ano do quadro"
+              value={periodYear}
+              onChange={(e) => setPeriodYear(e.target.value)}
+              className="h-9 rounded-full border border-[var(--line-strong)] bg-[var(--surface-muted)] px-3 text-xs font-medium text-[var(--ink)] outline-none focus:border-[var(--accent)] sm:h-8"
+            >
+              {periodYears.map((yr) => (
+                <option key={yr} value={yr}>
+                  {yr}
+                </option>
+              ))}
+            </select>
+          ) : null}
+
+          {periodMode === 'custom' ? (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <label className="inline-flex items-center gap-1 text-[11px] text-[var(--ink-3)]">
+                De
+                <input
+                  type="date"
+                  aria-label="Data inicial do quadro"
+                  value={periodFrom}
+                  onChange={(e) => setPeriodFrom(e.target.value)}
+                  className="h-9 rounded-full border border-[var(--line-strong)] bg-[var(--surface-muted)] px-2.5 text-xs text-[var(--ink)] outline-none focus:border-[var(--accent)] sm:h-8"
+                />
+              </label>
+              <label className="inline-flex items-center gap-1 text-[11px] text-[var(--ink-3)]">
+                Até
+                <input
+                  type="date"
+                  aria-label="Data final do quadro"
+                  value={periodTo}
+                  onChange={(e) => setPeriodTo(e.target.value)}
+                  className="h-9 rounded-full border border-[var(--line-strong)] bg-[var(--surface-muted)] px-2.5 text-xs text-[var(--ink)] outline-none focus:border-[var(--accent)] sm:h-8"
+                />
+              </label>
+            </div>
+          ) : null}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          {periodMode === 'currentMonth' ? (
+            <label className="inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--surface-muted)] px-3 py-1 text-[11.5px] font-medium text-[var(--ink-2)] select-none">
+              <input
+                type="checkbox"
+                checked={includePrevOpen}
+                onChange={(e) => setIncludePrevOpen(e.target.checked)}
+                data-testid="kanban-include-prev-open"
+                className="h-3.5 w-3.5 accent-[var(--accent)]"
+              />
+              <span>Incluir abertos de meses anteriores</span>
+            </label>
+          ) : null}
+          <span className="hidden text-[11px] text-[var(--ink-3)] sm:inline">
+            {periodBounds ? `Janela: ${periodBounds.label} (até 23:59:59)` : 'Todo o histórico'}
+          </span>
+        </div>
+      </div>
+
       {/* Filtros horizontais com alerta visual de atrasos */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex flex-wrap items-center rounded-full border border-[var(--line)] bg-[var(--surface)] p-1">
+        <div className="inline-flex max-w-full flex-wrap items-center rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-1 sm:rounded-full">
           {(
             [
               ['todos', 'Todos'],
@@ -429,8 +681,49 @@ export const KanbanView: React.FC<KanbanViewProps> = ({ onNewQuote, onOpenOrder 
         </div>
       </div>
 
-      {/* 3 Colunas do Quadro (aceitam arrastar serviços pré-estabelecidos e cards) */}
-      <div className="grid gap-4 @[620px]/main:grid-cols-2 @[920px]/main:grid-cols-3">
+      {/* Seletor de etapa exclusivo para telas verticais / celulares (< md) */}
+      <div
+        role="tablist"
+        aria-label="Etapas do quadro operacional"
+        data-testid="kanban-mobile-tabs"
+        className="flex items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--surface)] p-1 md:hidden"
+      >
+        {cols.map((col) => {
+          const active = mobileCol === col.id;
+          const colDelays = delayStats.byCol[col.id];
+          return (
+            <button
+              key={col.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              data-testid={`kanban-mobile-tab-${col.id}`}
+              onClick={() => setMobileCol(col.id)}
+              className={`pressable relative inline-flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full px-2 text-xs font-semibold transition-colors duration-150 ${
+                active ? 'bg-[var(--ink)] text-white shadow-xs' : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
+              }`}
+            >
+              <span className="truncate">{col.shortNome}</span>
+              <span
+                className={`num grid h-5 min-w-5 shrink-0 place-items-center rounded-full px-1 text-[10.5px] font-bold ${
+                  active ? 'bg-white/20 text-white' : 'bg-[var(--surface-subtle)] text-[var(--ink)]'
+                }`}
+              >
+                {colCounts[col.id]}
+              </span>
+              {colDelays > 0 ? (
+                <span
+                  aria-label={`${colDelays} atraso(s)`}
+                  className="h-2 w-2 shrink-0 rounded-full bg-[var(--red)]"
+                />
+              ) : null}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* 3 Colunas do Quadro (1 coluna vertical no celular, grade responsiva em tablet/desktop) */}
+      <div className="grid min-w-0 gap-4 md:grid-cols-2 @[920px]/main:grid-cols-3">
         {cols.map((col) => {
           const items = filteredBoard.filter((p) => colOfOrder(p, db, manchesterFilter === 'verde') === col.id);
           const colDelays = delayStats.byCol[col.id];
@@ -440,10 +733,12 @@ export const KanbanView: React.FC<KanbanViewProps> = ({ onNewQuote, onOpenOrder 
           );
           const Icon = col.Icon;
           const isDropHot = dragCol === col.id;
+          const isMobileActive = mobileCol === col.id;
 
           return (
             <section
               key={col.id}
+              data-testid={`kanban-col-${col.id}`}
               onDragOver={(e) => {
                 e.preventDefault();
                 setDragCol(col.id);
@@ -496,9 +791,9 @@ export const KanbanView: React.FC<KanbanViewProps> = ({ onNewQuote, onOpenOrder 
                     (fromCol === 'ent' && col.id === 'orc'),
                 });
               }}
-              className={`studio-panel flex min-h-[380px] flex-col rounded-[26px] p-4 transition-colors md:max-h-[calc(100dvh-270px)] ${
-                isDropHot ? 'ring-2 ring-[var(--ink)]' : ''
-              }`}
+              className={`studio-panel min-h-[280px] min-w-0 flex-col rounded-[22px] p-3.5 transition-colors sm:rounded-[26px] sm:p-4 md:flex md:min-h-[380px] md:max-h-[calc(100dvh-270px)] ${
+                isMobileActive ? 'flex' : 'hidden'
+              } ${isDropHot ? 'ring-2 ring-[var(--ink)]' : ''}`}
             >
               <div className="mb-3 shrink-0 border-b border-[var(--line)] pb-3">
                 <div className="flex items-center gap-2">
@@ -530,12 +825,15 @@ export const KanbanView: React.FC<KanbanViewProps> = ({ onNewQuote, onOpenOrder 
                 </div>
               </div>
 
-              <div className="ios-scroll max-h-[62dvh] min-h-0 flex-1 space-y-2.5 overflow-y-auto pr-1 md:max-h-none">
+              <div className="ios-scroll min-h-0 flex-1 space-y-2.5 overflow-y-auto pr-0.5 md:pr-1">
                 {items.length === 0 ? (
-                  <div className="py-12 text-center text-xs text-[var(--ink-3)]">
-                    {col.id === 'ent'
-                      ? 'Nenhum pedido nesta coluna.'
-                      : 'Solte aqui um serviço pré-estabelecido para lançar ao cliente.'}
+                  <div className="py-10 text-center text-xs text-[var(--ink-3)] md:py-12">
+                    <span className="md:hidden">Nenhum pedido nesta etapa para o período selecionado.</span>
+                    <span className="hidden md:inline">
+                      {col.id === 'ent'
+                        ? 'Nenhum pedido nesta coluna.'
+                        : 'Solte aqui um serviço pré-estabelecido para lançar ao cliente.'}
+                    </span>
                   </div>
                 ) : (
                   items.map((p) => {
@@ -615,32 +913,32 @@ export const KanbanView: React.FC<KanbanViewProps> = ({ onNewQuote, onOpenOrder 
                         }`}
                       >
                         <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs">
-                          <div className="flex flex-wrap items-center gap-1.5">
+                          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                             <span className="mono font-semibold text-[var(--ink)]">{orderCode(p)}</span>
-                            <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${manchMeta.badgeClass}`}>
+                            <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${manchMeta.badgeClass}`}>
                               {manchester.reason}
                             </span>
                             {rank === 1 ? (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-[var(--ink)] px-2 py-0.5 text-xs font-bold text-[var(--accent-ink)]">
+                              <span className="hidden items-center gap-1 rounded-full bg-[var(--ink)] px-2 py-0.5 text-xs font-bold text-[var(--accent-ink)] md:inline-flex">
                                 <Clock className="h-3.5 w-3.5" /> Último · {timeStr}
                               </span>
                             ) : rank === 2 ? (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-[var(--blue-soft)] px-2 py-0.5 text-xs font-bold text-[var(--blue)]">
+                              <span className="hidden items-center gap-1 rounded-full bg-[var(--blue-soft)] px-2 py-0.5 text-xs font-bold text-[var(--blue)] md:inline-flex">
                                 <Clock className="h-3.5 w-3.5" /> Penúltimo · {timeStr}
                               </span>
                             ) : null}
                           </div>
                           {late ? (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--red-soft)] px-2 py-0.5 font-semibold text-[var(--red-ink)]">
+                            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--red-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--red-ink)]">
                               <span className="kanban-alert-pulse h-1.5 w-1.5 rounded-full bg-[var(--red)]" />
                               {delayLabel}
                             </span>
                           ) : p.fase === 'qualidade' ? (
-                            <span className="rounded-full bg-[var(--lime)] px-2 py-0.5 font-semibold text-[var(--lime-ink)]">
+                            <span className="shrink-0 rounded-full bg-[var(--lime)] px-2 py-0.5 text-[11px] font-semibold text-[var(--lime-ink)]">
                               Qualidade
                             </span>
                           ) : (
-                            <span className="text-[var(--ink-3)]">
+                            <span className="hidden text-[var(--ink-3)] md:inline">
                               {p.fase === 'orcamento'
                                 ? `Val. ${formatDateBr(p.validade)}`
                                 : `Prazo ${formatDateBr(p.prazo)}`}
@@ -648,13 +946,13 @@ export const KanbanView: React.FC<KanbanViewProps> = ({ onNewQuote, onOpenOrder 
                           )}
                         </div>
 
-                        <div className="mt-1.5 font-semibold text-[var(--ink)]">{cli}</div>
-                        <div className="mono mt-0.5 text-[10px] text-[var(--ink-3)]">
+                        <div className="mt-1.5 truncate font-semibold text-[var(--ink)]">{cli}</div>
+                        <div className="mono mt-0.5 hidden text-[10px] text-[var(--ink-3)] md:block">
                           Inserido em {formatDateTimeBr(p.criado)}
                         </div>
 
                         {p.itens.length > 0 ? (
-                          <div className="mt-1.5 truncate text-[11px] text-[var(--ink-2)]">
+                          <div className="mt-1 truncate text-[11.5px] text-[var(--ink-2)]">
                             {p.itens
                               .slice(0, 2)
                               .map((it) => it.desc)
@@ -664,7 +962,7 @@ export const KanbanView: React.FC<KanbanViewProps> = ({ onNewQuote, onOpenOrder 
                         ) : null}
 
                         {p.expectativaEntrega ? (
-                          <div className="mt-1 text-[10.5px] font-medium text-[var(--blue)]">
+                          <div className="mt-1 hidden text-[10.5px] font-medium text-[var(--blue)] md:block">
                             Expectativa entrega: {formatDateBr(p.expectativaEntrega)}
                           </div>
                         ) : null}
@@ -679,22 +977,27 @@ export const KanbanView: React.FC<KanbanViewProps> = ({ onNewQuote, onOpenOrder 
                         ) : null}
 
                         {p.fase === 'producao' ? (
-                          <div className="mt-2.5 grid grid-cols-3 gap-1">
-                            {db.config.etapas.map((etapa, idx) => (
-                              <span
-                                key={etapa}
-                                className={`truncate rounded-md px-1.5 py-0.5 text-center text-[10px] font-semibold ${
-                                  idx === p.prodEtapa
-                                    ? 'bg-[var(--ink)] text-[var(--accent-ink)]'
-                                    : idx < p.prodEtapa
-                                      ? 'border border-[var(--line-strong)] bg-[var(--surface-subtle)] text-[var(--ink)]'
-                                      : 'bg-[var(--surface-muted)] text-[var(--ink-3)]'
-                                }`}
-                              >
-                                {etapa}
-                              </span>
-                            ))}
-                          </div>
+                          <>
+                            <div className="mt-2 text-[11px] font-medium text-[var(--ink-2)] md:hidden">
+                              Etapa atual: <b className="text-[var(--ink)]">{db.config.etapas[p.prodEtapa] ?? 'Execução'}</b> ({p.prodEtapa + 1}/3)
+                            </div>
+                            <div className="mt-2.5 hidden grid-cols-3 gap-1 md:grid">
+                              {db.config.etapas.map((etapa, idx) => (
+                                <span
+                                  key={etapa}
+                                  className={`truncate rounded-md px-1.5 py-0.5 text-center text-[10px] font-semibold ${
+                                    idx === p.prodEtapa
+                                      ? 'bg-[var(--ink)] text-[var(--accent-ink)]'
+                                      : idx < p.prodEtapa
+                                        ? 'border border-[var(--line-strong)] bg-[var(--surface-subtle)] text-[var(--ink)]'
+                                        : 'bg-[var(--surface-muted)] text-[var(--ink-3)]'
+                                  }`}
+                                >
+                                  {etapa}
+                                </span>
+                              ))}
+                            </div>
+                          </>
                         ) : null}
 
                         {p.pausado ? (
@@ -703,42 +1006,60 @@ export const KanbanView: React.FC<KanbanViewProps> = ({ onNewQuote, onOpenOrder 
                           </div>
                         ) : null}
 
-                        <div className="mt-3 flex flex-wrap items-center justify-between gap-1.5 border-t border-[var(--line)] pt-2 text-xs">
-                          <div>
-                            <span className="num font-bold text-[var(--ink)]">{formatBrl(total)}</span>
-                            <div className="text-[10px] text-[var(--ink-3)]">
+                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-2 text-xs">
+                          <div className="min-w-0">
+                            <span className="num text-sm font-bold text-[var(--ink)] md:text-xs">{formatBrl(total)}</span>
+                            <div className="hidden text-[10px] text-[var(--ink-3)] md:block">
                               {CONDICOES[p.condicao].nome}
                               {p.formaPagamento ? ` · ${p.formaPagamento}` : ''}
                             </div>
                           </div>
                           {finSummary && finSummary.paidCents > 0 ? (
-                            <span className="rounded-full bg-[var(--green-soft)] px-2 py-0.5 text-[10px] font-bold text-[var(--green-ink)]">
+                            <span className="rounded-full bg-[var(--green-soft)] px-2 py-0.5 text-[10.5px] font-bold text-[var(--green-ink)]">
                               {finSummary.fullyPaid ? '✓ Pago' : `Pago ${formatBrl(finSummary.paidCents)}`}
                             </span>
-                          ) : p.fase === 'orcamento' ? (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                requestAuthorization({
-                                  order: p,
-                                  initialDescontarEstoque: true,
-                                  onConfirm: (payload) => approve(p.id, payload),
-                                });
-                              }}
-                              className="pressable inline-flex items-center gap-1 rounded-full bg-[var(--ink)] px-3 py-1 text-xs font-semibold text-white"
-                            >
-                              <Check className="h-3.5 w-3.5 text-[var(--accent-ink)]" /> Aprovar
-                            </button>
                           ) : p.fase === 'expedicao' && p.entrega?.status === 'agendado' ? (
                             <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--blue)]">
                               <Calendar className="h-3.5 w-3.5" /> {formatDateBr(p.entrega.data)}
                             </span>
                           ) : (
-                            <span className="text-xs text-[var(--ink-3)]">
+                            <span className="text-[11px] font-medium text-[var(--ink-3)]">
                               {p.fase === 'concluido' ? 'Aguardando quitação' : formatOrderPhase(p.fase)}
                             </span>
                           )}
+                        </div>
+
+                        <div className="mt-2.5 flex items-center gap-2">
+                          {(() => {
+                            const adv = getAdvanceActionMeta(p);
+                            return (
+                              <button
+                                type="button"
+                                data-testid="kanban-advance-btn"
+                                aria-label={adv.ariaLabel}
+                                title={adv.ariaLabel}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleAdvanceCard(p);
+                                }}
+                                className="pressable inline-flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full bg-[var(--ink)] px-3 text-xs font-semibold text-white md:h-8"
+                              >
+                                <span>Avançar</span>
+                                <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[var(--accent-ink)]" />
+                              </button>
+                            );
+                          })()}
+                          <button
+                            type="button"
+                            data-testid="kanban-open-btn"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onOpenOrder(p.id);
+                            }}
+                            className="pressable inline-flex h-11 shrink-0 items-center justify-center rounded-full border border-[var(--line-strong)] bg-[var(--surface-muted)] px-4 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--surface)] md:h-8 md:px-3"
+                          >
+                            Abrir
+                          </button>
                         </div>
 
                         {col.id === 'ent' && evaluateNfseEligibility(p).eligible ? (

@@ -61,7 +61,7 @@ export const ThemeSwitcher: React.FC = () => {
       {open ? (
         <div
           data-testid="accent-picker-popover"
-          className="ui-glass-popover absolute top-full right-0 z-50 mt-2 w-[min(15.5rem,calc(100vw-1.5rem))] rounded-2xl border border-[var(--line-strong)] bg-[var(--surface)] p-3 shadow-xl [transform-origin:top_right]"
+          className="ui-glass-popover absolute top-full left-0 z-50 mt-2 w-[min(15.5rem,calc(100vw-1.5rem))] max-w-[calc(100vw-1.5rem)] rounded-2xl border border-[var(--line-strong)] bg-[var(--surface)] p-3 shadow-xl [transform-origin:top_left] sm:right-0 sm:left-auto sm:[transform-origin:top_right]"
         >
           <div className="text-[11px] font-semibold tracking-[0.06em] text-[var(--ink-3)] uppercase">
             Paleta dinâmica

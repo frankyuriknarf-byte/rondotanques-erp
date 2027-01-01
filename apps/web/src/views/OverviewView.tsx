@@ -169,7 +169,26 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   const [listTab, setListTab] = useState<'ativos' | 'pausados' | 'orcamentos'>('ativos');
   const [approvingIds, setApprovingIds] = useState<ReadonlySet<string>>(() => new Set());
   const [spinning, setSpinning] = useState(false);
+  const [readyAnimKey, setReadyAnimKey] = useState<string>(() => (shouldReduceMotion ? 'init' : ''));
   const timersRef = useRef<number[]>([]);
+
+  const pipelineAnimKey = `${period}:${customFrom}:${customTo}`;
+  const barsReady = Boolean(shouldReduceMotion) || readyAnimKey === pipelineAnimKey;
+
+  useEffect(() => {
+    if (shouldReduceMotion) return;
+    let raf1 = 0;
+    let raf2 = 0;
+    raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(() => {
+        setReadyAnimKey(pipelineAnimKey);
+      });
+    });
+    return () => {
+      window.cancelAnimationFrame(raf1);
+      window.cancelAnimationFrame(raf2);
+    };
+  }, [pipelineAnimKey, shouldReduceMotion]);
 
   const customRange: CustomDateRange | undefined = useMemo(
     () => (period === 'custom' ? { fromIso: customFrom, toIso: customTo } : undefined),
@@ -225,6 +244,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       0,
     );
 
+    const parkedQuotesCount = db.pedidos.filter((p) => p.fase === 'orcamento' && isOrderParked(p, db)).length;
     const pipelineStages = [
       { key: 'orc', label: 'Orçam.', count: quotes.length, highlight: false },
       { key: 'prod', label: 'Execução', count: db.pedidos.filter((p) => p.fase === 'producao').length, highlight: false },
@@ -236,12 +256,14 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         highlight: true,
       },
     ];
+    const pipelineCycleTotal = pipelineStages.reduce((acc, st) => acc + st.count, 0);
 
     return {
       validOrders,
       approvedOrders,
       activeOrders,
       quotes,
+      parkedQuotesCount,
       paused,
       lateCount,
       nfPendCount,
@@ -249,6 +271,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       avgMargin,
       totalRevenueCents,
       pipelineStages,
+      pipelineCycleTotal,
     };
   }, [db]);
 
@@ -322,7 +345,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       },
       {
         id: 'pendencias',
-        title: 'Assertividade & pendências',
+        title: 'Prazos e pendências',
         percent: onTimePct,
         valueLabel: `${onTimePct}%`,
         caption: 'no prazo',
@@ -890,21 +913,31 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       </section>
       </div>
 
-      {/* Faixa horizontal compacta "Precisa de você" (sem ocupar altura vertical excessiva) */}
+      {/* Faixa horizontal compacta "Precisa de você" (sem truncar FIN-... em telas estreitas) */}
       <section
         data-testid="needs-you-strip"
         aria-label="Precisa de você"
-        className="studio-panel rounded-[22px] px-4 py-2.5"
+        className="studio-panel rounded-[22px] px-3.5 py-2.5 sm:px-4"
       >
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="flex shrink-0 items-center gap-2 pr-1">
-            <h2 className="text-xs font-bold tracking-wide text-[var(--ink)] uppercase">Precisa de você</h2>
-            <span className="expo-glass-lime num grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-bold">
-              {queueItems.length}
-            </span>
+        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-2.5">
+          <div className="flex items-center justify-between gap-2 sm:contents">
+            <div className="flex shrink-0 items-center gap-2 pr-1">
+              <h2 className="text-xs font-bold tracking-wide text-[var(--ink)] uppercase">Precisa de você</h2>
+              <span className="expo-glass-lime num grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-bold">
+                {queueItems.length}
+              </span>
+            </div>
+
+            <GlassView
+              glassEffectStyle="clear"
+              onClick={() => onNavigate('alertas')}
+              className="inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold text-[var(--ink-2)] hover:text-[var(--ink)] sm:order-3"
+            >
+              Abrir fila <ArrowRight className="h-3 w-3" />
+            </GlassView>
           </div>
 
-          <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto py-0.5">
+          <div className="flex min-w-0 flex-1 flex-col gap-2 py-0.5 sm:order-2 sm:flex-row sm:items-center sm:overflow-x-auto">
             <AnimatePresence mode="popLayout" initial={false}>
               {queueItems.length === 0 ? (
                 <motion.span
@@ -926,7 +959,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                       animate={{ opacity: 1, scale: 1 }}
                       exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.95 }}
                       transition={{ duration: 0.16, ease: [0.23, 1, 0.32, 1] }}
-                      className={`flex shrink-0 items-center gap-2 rounded-full border px-2.5 py-1 text-xs ${
+                      className={`flex w-full min-w-0 flex-wrap items-center justify-between gap-2 rounded-2xl border px-3 py-2 text-xs sm:w-auto sm:shrink-0 sm:flex-nowrap sm:justify-start sm:rounded-full sm:px-2.5 sm:py-1 ${
                         isApproving
                           ? 'accent-flash border-[var(--accent)] bg-[var(--accent-soft)]'
                           : item.age === 'Crítico'
@@ -934,61 +967,68 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                             : 'border-[var(--line)] bg-[var(--surface-muted)]'
                       }`}
                     >
-                      <Clock className="h-3 w-3 shrink-0 text-[var(--ink-3)]" />
-                      <span className="mono font-bold text-[var(--ink)]">{item.code}</span>
-                      <span className="max-w-[180px] truncate text-[var(--ink-2)]" title={`${item.title} — ${item.subtitle}`}>
-                        {item.title}
-                      </span>
-                      <button
-                        type="button"
-                        disabled={isApproving}
-                        onClick={() => handleQuickApprove(item)}
-                        className="pressable inline-flex h-6 items-center gap-1 rounded-full bg-[var(--rail-bg)] px-2.5 text-[11px] font-semibold text-white disabled:opacity-50"
-                      >
-                        {item.kind === 'approve-quote' ? 'Aprovar' : (
-                          <>
-                            <Check className="h-2.5 w-2.5 text-white" /> Ciente
-                          </>
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleSnooze(item)}
-                        title={item.kind === 'approve-quote' ? 'Abrir e revisar orçamento' : 'Adiar 1 dia (Esc)'}
-                        className="pressable rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-2 py-0.5 text-[10.5px] font-medium text-[var(--ink-2)] hover:text-[var(--ink)]"
-                      >
-                        {item.kind === 'approve-quote' ? 'Revisar' : 'Adiar'}
-                      </button>
+                      <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:flex-none">
+                        <Clock className="h-3 w-3 shrink-0 text-[var(--ink-3)]" />
+                        <span className="mono shrink-0 font-bold text-[var(--ink)]">{item.code}</span>
+                        <span
+                          className="min-w-0 flex-1 truncate text-[var(--ink-2)] sm:max-w-[180px] sm:flex-none"
+                          title={`${item.title} — ${item.subtitle}`}
+                        >
+                          {item.title}
+                        </span>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={isApproving}
+                          onClick={() => handleQuickApprove(item)}
+                          className="pressable inline-flex h-7 items-center gap-1 rounded-full bg-[var(--rail-bg)] px-2.5 text-[11px] font-semibold text-white disabled:opacity-50 sm:h-6"
+                        >
+                          {item.kind === 'approve-quote' ? 'Aprovar' : (
+                            <>
+                              <Check className="h-2.5 w-2.5 text-white" /> Ciente
+                            </>
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleSnooze(item)}
+                          title={item.kind === 'approve-quote' ? 'Abrir e revisar orçamento' : 'Adiar 1 dia (Esc)'}
+                          className="pressable h-7 rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 text-[10.5px] font-medium text-[var(--ink-2)] hover:text-[var(--ink)] sm:h-auto sm:px-2 sm:py-0.5"
+                        >
+                          {item.kind === 'approve-quote' ? 'Revisar' : 'Adiar'}
+                        </button>
+                      </div>
                     </motion.div>
                   );
                 })
               )}
             </AnimatePresence>
           </div>
-
-          <GlassView
-            glassEffectStyle="clear"
-            onClick={() => onNavigate('alertas')}
-            className="inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1 text-[11px] font-semibold text-[var(--ink-2)] hover:text-[var(--ink)]"
-          >
-            Abrir fila <ArrowRight className="h-3 w-3" />
-          </GlassView>
         </div>
       </section>
 
-      {/* Pipeline do fluxo em largura integral (Taxa de aprovação subiu para o carrossel do Hero) */}
+      {/* Andamento dos serviços em largura integral (soma exata das 4 barras + animação rAF) */}
       <section
         data-testid="clay-pipeline-card"
-        aria-label="Pipeline do fluxo operacional"
+        aria-label="Andamento dos serviços"
         className="studio-panel flex flex-col justify-between rounded-[26px] p-5"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-[13px] font-medium text-[var(--ink-2)]">Pipeline</h2>
-            <p className="text-[11px] text-[var(--ink-3)]">Distribuição instantânea das ordens por etapa</p>
+            <h2 className="text-[13px] font-medium text-[var(--ink-2)]">Andamento dos serviços</h2>
+            <p className="text-[11px] text-[var(--ink-3)]">
+              Distribuição instantânea das ordens por etapa
+              {metrics.parkedQuotesCount > 0
+                ? ` · ${metrics.parkedQuotesCount} orçamento(s) parado(s) fora do quadro ativo`
+                : ''}
+            </p>
           </div>
-          <span className="clay-nav-active-pill num rounded-full px-2.5 py-1 text-[11px] font-semibold text-[var(--ink)]">
-            {metrics.validOrders.length} no ciclo
+          <span
+            data-testid="pipeline-cycle-total"
+            className="clay-nav-active-pill num rounded-full px-2.5 py-1 text-[11px] font-semibold text-[var(--ink)]"
+          >
+            {metrics.pipelineCycleTotal} no ciclo
           </span>
         </div>
 
@@ -998,6 +1038,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             <div className="mt-4 grid grid-cols-4 items-end gap-3 sm:gap-8">
               {metrics.pipelineStages.map((stage) => {
                 const pct = stage.count <= 0 ? 0.08 : Math.max(0.18, stage.count / maxStage);
+                const scaleVal = barsReady ? pct : 0.06;
                 return (
                   <button
                     key={stage.key}
@@ -1005,12 +1046,17 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     onClick={() => onNavigate('kanban')}
                     className="pressable group flex flex-col items-center gap-2 text-center outline-none"
                   >
-                    <span className="num text-base font-medium text-[var(--ink)]">{stage.count}</span>
+                    <span
+                      data-testid={`pipeline-stage-count-${stage.key}`}
+                      className="num text-base font-medium text-[var(--ink)]"
+                    >
+                      {stage.count}
+                    </span>
                     <span className="clay-pipeline-track relative flex h-[92px] w-7 items-end overflow-hidden rounded-full p-1 sm:w-9">
                       <span
                         data-highlight={stage.highlight ? 'true' : 'false'}
                         className="clay-pipeline-fill block h-full w-full origin-bottom rounded-full"
-                        style={{ transform: `scaleY(${pct})` }}
+                        style={{ transform: `scaleY(${scaleVal})` }}
                       />
                     </span>
                     <span className="text-[11px] font-medium text-[var(--ink-3)] transition-colors group-hover:text-[var(--ink)]">

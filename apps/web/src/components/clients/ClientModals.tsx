@@ -325,6 +325,43 @@ const EntityQuickDocsSection: React.FC<EntityQuickDocsSectionProps> = ({
   );
 };
 
+function composeClientAddress(street: string, numero: string, bairro: string): string {
+  const tokens = [street, numero, bairro]
+    .flatMap((part) => part.replace(/\s*·\s*/g, ', ').split(','))
+    .map((part) => part.replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
+  const seen = new Set<string>();
+  const unique: string[] = [];
+  for (const token of tokens) {
+    const key = token.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    unique.push(token);
+  }
+  return unique.join(', ');
+}
+
+function extractStreetFromClient(editing: Client): string {
+  const raw = editing.endereco.trim();
+  const savedNum = editing.numero?.trim().toLowerCase() ?? '';
+  const savedBairro = editing.bairro?.trim().toLowerCase() ?? '';
+  if (!savedNum && !savedBairro) return raw;
+  const parts = raw
+    .replace(/\s*·\s*/g, ', ')
+    .split(',')
+    .map((p) => p.replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
+  while (parts.length > 1) {
+    const last = (parts[parts.length - 1] ?? '').toLowerCase();
+    if ((savedBairro && last === savedBairro) || (savedNum && last === savedNum)) {
+      parts.pop();
+      continue;
+    }
+    break;
+  }
+  return parts.join(', ');
+}
+
 interface ClientFormModalProps {
   open: boolean;
   onClose: () => void;
@@ -341,31 +378,34 @@ export const ClientFormModal: React.FC<ClientFormModalProps> = ({ open, onClose,
   const [cep, setCep] = useState('');
   const [cidade, setCidade] = useState('');
   const [endereco, setEndereco] = useState('');
-  const [geoCoords, setGeoCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [numero, setNumero] = useState('');
+  const [bairro, setBairro] = useState('');
   const [queuedDocs, setQueuedDocs] = useState<QueuedVaultFile[]>([]);
   const [savingDocs, setSavingDocs] = useState(false);
 
   const mapsUrl = buildGoogleMapsUrl({
     endereco,
+    numero,
+    bairro,
     cidade,
     cep,
-    ...(geoCoords ? { lat: geoCoords.lat, lng: geoCoords.lng } : {}),
   });
 
   useEffect(() => {
     if (!open) return;
     setQueuedDocs([]);
     setSavingDocs(false);
-    setGeoCoords(null);
     if (editing) {
       setTipo(editing.tipo);
       setNome(editing.nome);
       setDoc(editing.doc);
       setFone(editing.fone);
       setEmail(editing.email);
-      setCep('');
+      setCep(editing.cep ?? '');
       setCidade(editing.cidade);
-      setEndereco(editing.endereco);
+      setEndereco(extractStreetFromClient(editing));
+      setNumero(editing.numero ?? '');
+      setBairro(editing.bairro ?? '');
     } else {
       setTipo('PJ');
       setNome('');
@@ -375,6 +415,8 @@ export const ClientFormModal: React.FC<ClientFormModalProps> = ({ open, onClose,
       setCep('');
       setCidade('Vilhena/RO');
       setEndereco('');
+      setNumero('');
+      setBairro('');
     }
   }, [editing, open]);
 
@@ -383,6 +425,10 @@ export const ClientFormModal: React.FC<ClientFormModalProps> = ({ open, onClose,
       notify('Informe o nome ou razão social do cliente.', 'error');
       return;
     }
+    const cleanNum = numero.trim();
+    const cleanBairro = bairro.trim();
+    const cleanCep = cep.trim();
+    const composedEndereco = composeClientAddress(endereco, cleanNum, cleanBairro);
     const saved = saveClient({
       ...(editing ? { id: editing.id } : {}),
       tipo,
@@ -391,7 +437,10 @@ export const ClientFormModal: React.FC<ClientFormModalProps> = ({ open, onClose,
       fone: formatPhone(fone),
       email: email.trim(),
       cidade: cidade.trim(),
-      endereco: endereco.trim(),
+      endereco: composedEndereco,
+      ...(cleanNum ? { numero: cleanNum } : {}),
+      ...(cleanBairro ? { bairro: cleanBairro } : {}),
+      ...(cleanCep ? { cep: cleanCep } : {}),
     });
     if (queuedDocs.length > 0) {
       setSavingDocs(true);
@@ -457,8 +506,10 @@ export const ClientFormModal: React.FC<ClientFormModalProps> = ({ open, onClose,
                 if (data.email) setEmail(data.email);
                 if (data.cep) setCep(data.cep);
                 if (data.cidade) setCidade(data.cidade);
-                if (data.endereco) setEndereco(data.endereco);
-                setGeoCoords(null);
+                const street = [data.logradouro, data.complemento].filter(Boolean).join(', ');
+                if (street || data.endereco) setEndereco(street || data.endereco);
+                if (data.numero) setNumero(data.numero);
+                if (data.bairro) setBairro(data.bairro);
               }}
             />
           </div>
@@ -508,18 +559,13 @@ export const ClientFormModal: React.FC<ClientFormModalProps> = ({ open, onClose,
             value={cep}
             onChange={(nextCep) => {
               setCep(nextCep);
-              setGeoCoords(null);
             }}
             onNotify={notify}
             onResolved={(res) => {
               setCep(res.cep);
               setCidade(res.cidade);
-              setEndereco([res.logradouro, res.bairro].filter(Boolean).join(' · '));
-              setGeoCoords(
-                typeof res.lat === 'number' && typeof res.lng === 'number'
-                  ? { lat: res.lat, lng: res.lng }
-                  : null,
-              );
+              if (res.logradouro) setEndereco(res.logradouro);
+              if (res.bairro) setBairro(res.bairro);
             }}
           />
           <label className="block">
@@ -528,23 +574,43 @@ export const ClientFormModal: React.FC<ClientFormModalProps> = ({ open, onClose,
               value={cidade}
               onChange={(e) => {
                 setCidade(e.target.value);
-                setGeoCoords(null);
               }}
               className="h-9 w-full rounded-xl border border-[var(--line-strong)] px-3"
             />
           </label>
         </div>
 
+        <div className="grid gap-2 sm:grid-cols-4">
+          <label className="block sm:col-span-3">
+            <span className="mb-1 block font-medium text-[var(--ink-2)]">Logradouro / Rua</span>
+            <input
+              aria-label="Logradouro / Rua"
+              value={endereco}
+              onChange={(e) => setEndereco(e.target.value)}
+              placeholder="Ex: Avenida Juraci Correia Muller"
+              className="h-9 w-full rounded-xl border border-[var(--line-strong)] px-3"
+            />
+          </label>
+          <label className="block sm:col-span-1">
+            <span className="mb-1 block font-medium text-[var(--ink-2)]">Número</span>
+            <input
+              aria-label="Número"
+              value={numero}
+              onChange={(e) => setNumero(e.target.value)}
+              placeholder="Nº ou S/N"
+              className="h-9 w-full rounded-xl border border-[var(--line-strong)] px-3"
+            />
+          </label>
+        </div>
+
         <div>
-          <span className="mb-1 block font-medium text-[var(--ink-2)]">Endereço completo</span>
+          <span className="mb-1 block font-medium text-[var(--ink-2)]">Bairro</span>
           <div className="flex flex-wrap items-center gap-2">
             <input
-              aria-label="Endereço completo"
-              value={endereco}
-              onChange={(e) => {
-                setEndereco(e.target.value);
-                setGeoCoords(null);
-              }}
+              aria-label="Bairro"
+              value={bairro}
+              onChange={(e) => setBairro(e.target.value)}
+              placeholder="Ex: São Paulo"
               className="h-9 min-w-0 flex-1 rounded-xl border border-[var(--line-strong)] px-3"
             />
             {mapsUrl ? (

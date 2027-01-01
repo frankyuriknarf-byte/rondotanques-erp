@@ -404,7 +404,7 @@ export const AdhesiveCostCalculator: React.FC = () => {
           <div className="num text-[10.5px] text-[var(--ink-3)]">{formatNum(summary.metrosTotais, 2)} m totais</div>
         </div>
         <div>
-          <span className="text-[11px] text-[var(--ink-3)]">MO + Box + Rateio RKW</span>
+          <span className="text-[11px] text-[var(--ink-3)]">Mão de obra + espaço + custos fixos</span>
           <div className="num mt-0.5 text-base font-bold text-[var(--ink)]">
             {formatBrl(rkw.laborCostCents + rkw.boxCostCents + rkw.overheadCostCents)}
           </div>
@@ -422,7 +422,7 @@ export const AdhesiveCostCalculator: React.FC = () => {
           />
         </label>
         <div>
-          <span className="text-[11px] text-[var(--ink-3)]">Margem líquida RKW</span>
+          <span className="text-[11px] text-[var(--ink-3)]">Lucro líquido real</span>
           <div
             className={`num mt-0.5 text-base font-bold ${
               rkw.belowMinMargin

@@ -135,6 +135,9 @@ export interface Client {
   email: string;
   cidade: string;
   endereco: string;
+  numero?: string;
+  bairro?: string;
+  cep?: string;
   inativo?: boolean;
   inativadoEm?: number | null;
   inativadoPor?: string;
@@ -517,6 +520,10 @@ export interface FinancialEntry {
   origem?: 'principal' | 'suplemento_execucao';
   verificadoEm?: number;
   verificacaoRef?: string;
+  comprovanteAnexoId?: string;
+  comprovanteNome?: string;
+  gatewayChargeId?: string;
+  gatewayStatus?: 'pendente' | 'pago' | 'expirado';
   cancelado?: boolean;
   canceladoEm?: number;
   motivoCancel?: string;

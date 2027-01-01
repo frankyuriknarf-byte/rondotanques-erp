@@ -200,7 +200,26 @@
 .clay-pipeline-fill {
   background: linear-gradient(180deg, rgba(130, 136, 146, 0.62), rgba(102, 108, 118, 0.78));
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 2px 6px -2px rgba(14, 14, 16, 0.18);
-  transition: transform 340ms var(--ease-clay);
+  transform-origin: bottom center;
+  transition: transform 420ms var(--ease-clay), filter 180ms ease;
+}
+
+@starting-style {
+  .clay-pipeline-fill {
+    transform: scaleY(0.06);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .clay-pipeline-fill:hover {
+    filter: brightness(1.08);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .clay-pipeline-fill {
+    transition-duration: 0ms !important;
+  }
 }
 
 :root[data-theme='graphite'] .clay-pipeline-fill {
@@ -246,9 +265,6 @@
 }
 
 .rail-sector-peek-btn {
-  position: absolute;
-  left: calc(100% + 5px);
-  transform: translateY(-50%);
   background: linear-gradient(145deg, #f9fafb, #e7eaef);
   border: 1px solid var(--accent-ring);
   color: var(--accent-text);
@@ -277,7 +293,7 @@
 @media (hover: hover) and (pointer: fine) {
   .rail-sector-peek-btn:hover {
     border-color: var(--accent);
-    transform: translateY(-50%) scale(1.08);
+    transform: scale(1.08);
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.96),
       0 6px 16px -4px var(--accent-glow);
@@ -290,7 +306,7 @@
 }
 
 .rail-sector-peek-btn:active {
-  transform: translateY(-50%) scale(0.92);
+  transform: scale(0.92);
 }
 
 .rail-sector-peek-btn[aria-expanded='true'] {
@@ -337,6 +353,24 @@
   }
 }
 
+.rail-quick-summary-popover {
+  left: calc(100% + 40px);
+  bottom: 0;
+  transform-origin: bottom left;
+  animation: rail-summary-enter 180ms var(--ease-clay) both;
+}
+
+@keyframes rail-summary-enter {
+  from {
+    opacity: 0;
+    transform: translateX(-6px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
 .rail-sector-popover-positioned {
   transform: translateY(-50%);
 }
@@ -344,7 +378,8 @@
 @media (prefers-reduced-motion: reduce) {
   .rail-sector-ring,
   .rail-sector-peek-btn,
-  .rail-sector-popover {
+  .rail-sector-popover,
+  .rail-quick-summary-popover {
     animation: none !important;
     transition-duration: 0ms !important;
   }

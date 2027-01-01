@@ -94,19 +94,99 @@ export function isOrderApprovedForPayment(
   return order.fase !== 'orcamento' && order.fase !== 'cancelado' && order.fase !== 'perdido';
 }
 
-/** Verifica a integridade da cadeia encadeada de auditoria. */
-export function verifyAuditChain(db: ErpDatabase): { ok: boolean; count: number; brokenAt?: number } {
-  let prev = 'GENESIS';
-  for (let i = 0; i < db.audit.length; i++) {
+export type AuditChainIssueKind = 'hash_mismatch' | 'sync_branch' | 'sequence_gap';
+
+export interface AuditChainVerification {
+  ok: boolean;
+  count: number;
+  brokenAt?: number;
+  issueKind?: AuditChainIssueKind;
+  duplicateSequences?: number[];
+  message?: string;
+}
+
+/** Verifica a integridade da cadeia encadeada de auditoria distinguindo adulteração real, divergência multi-dispositivo e lacunas. */
+export function verifyAuditChain(db: ErpDatabase): AuditChainVerification {
+  const count = db.audit.length;
+  const seqCounts = new Map<number, number>();
+  let firstNullAt: number | undefined;
+
+  // Passo 1: verifica o hash individual de cada registro antes de qualquer checagem estrutural,
+  // garantindo que adulteração real nunca seja mascarada por divergência de sincronização.
+  for (let i = 0; i < count; i++) {
     const e = db.audit[i];
-    if (!e || e.n !== i + 1) {
-      return { ok: false, count: db.audit.length, brokenAt: i };
+    if (!e) {
+      if (firstNullAt === undefined) firstNullAt = i;
+      continue;
     }
     const expected = hashFnv(auditKey(e));
-    if (e.prev !== prev || e.hash !== expected) {
-      return { ok: false, count: db.audit.length, brokenAt: i };
+    if (e.hash !== expected) {
+      return {
+        ok: false,
+        count,
+        brokenAt: i,
+        issueKind: 'hash_mismatch',
+        message: `Adulteração de hash detectada no evento #${e.n || i + 1}.`,
+      };
     }
+    seqCounts.set(e.n, (seqCounts.get(e.n) ?? 0) + 1);
+  }
+
+  const duplicateSequences = [...seqCounts.entries()]
+    .filter(([, freq]) => freq > 1)
+    .map(([seq]) => seq)
+    .sort((a, b) => a - b);
+
+  // Passo 2: identifica forks legítimos de escrita offline simultânea em múltiplos dispositivos.
+  const seenHashes = new Set<string>(['GENESIS']);
+  const seenSeqs = new Set<number>();
+  let prev = 'GENESIS';
+  let firstBranchAt: number | undefined;
+  let firstGapAt: number | undefined = firstNullAt;
+
+  for (let i = 0; i < count; i++) {
+    const e = db.audit[i];
+    if (!e) continue;
+
+    const isDuplicateSeq = seenSeqs.has(e.n);
+    const isForkPrev = e.prev !== prev && seenHashes.has(e.prev);
+
+    if ((isDuplicateSeq || isForkPrev) && firstBranchAt === undefined) {
+      firstBranchAt = i;
+    }
+    if ((e.n !== i + 1 || e.prev !== prev) && firstGapAt === undefined) {
+      firstGapAt = i;
+    }
+
+    seenSeqs.add(e.n);
+    seenHashes.add(e.hash);
     prev = e.hash;
   }
-  return { ok: true, count: db.audit.length };
+
+  if (duplicateSequences.length > 0 || firstBranchAt !== undefined) {
+    const dupLabel =
+      duplicateSequences.length > 0
+        ? ` (sequência(s) duplicada(s): ${duplicateSequences.map((n) => `#${n}`).join(', ')})`
+        : '';
+    return {
+      ok: false,
+      count,
+      brokenAt: firstBranchAt ?? 0,
+      issueKind: 'sync_branch',
+      duplicateSequences,
+      message: `Divergência de sincronização entre dispositivos detectada${dupLabel}. Hashes individuais permanecem íntegros.`,
+    };
+  }
+
+  if (firstGapAt !== undefined) {
+    return {
+      ok: false,
+      count,
+      brokenAt: firstGapAt,
+      issueKind: 'sequence_gap',
+      message: `Lacuna ou evento fora de ordem detectado na posição #${firstGapAt + 1}. Hashes individuais permanecem íntegros.`,
+    };
+  }
+
+  return { ok: true, count };
 }

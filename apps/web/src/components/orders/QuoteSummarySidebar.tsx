@@ -76,10 +76,10 @@ export const QuoteSummarySidebar: React.FC<QuoteSummarySidebarProps> = ({
   <aside className="studio-panel min-w-0 space-y-3 rounded-[22px] p-4 pb-8">
     <div className="lunar-dot-display rounded-2xl p-3">
       <div className="flex items-center justify-between text-[9.5px] font-semibold tracking-[0.14em] text-[var(--ink-3)] uppercase">
-        <span className="mono">TELEMETRIA · PROPOSTA</span>
+        <span className="mono">RESUMO · PROPOSTA</span>
         <span className="inline-flex items-center gap-1 text-[var(--accent-text)]">
           <span className="cadillac-led" data-active="true" aria-hidden="true" />
-          LIVE
+          AO VIVO
         </span>
       </div>
       <div className="studio-display-num mt-1 text-[30px] font-light tracking-[-0.03em] text-[var(--ink)]">
@@ -98,12 +98,12 @@ export const QuoteSummarySidebar: React.FC<QuoteSummarySidebarProps> = ({
             onClick={() => setShowRkwInternal((v) => !v)}
             className="text-[11px] font-semibold text-[var(--ink-2)] underline decoration-dotted underline-offset-2 hover:text-[var(--ink)]"
           >
-            {showRkwInternal ? 'Ocultar análise RKW interna' : 'Análise RKW interna'}
+            {showRkwInternal ? 'Ocultar análise de custo e lucro interno' : 'Análise de custo e lucro interno'}
           </button>
           {showRkwInternal ? (
             <div className="mt-1.5 space-y-1 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-2 text-[11px]">
               <div className="flex justify-between">
-                <span className="text-[var(--ink-3)]">Ponto de equilíbrio RKW</span>
+                <span className="text-[var(--ink-3)]">Preço mínimo (sem prejuízo)</span>
                 <span className="num font-semibold">{formatBrl(rkwPreview.breakevenPriceCents)}</span>
               </div>
               <div className="flex justify-between">

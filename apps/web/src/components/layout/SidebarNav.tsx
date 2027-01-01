@@ -1,6 +1,17 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import { ChevronLeft, ChevronRight, LogOut, Pin } from 'lucide-react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  DollarSign,
+  Kanban,
+  LogOut,
+  Package,
+  Settings,
+  ShieldCheck,
+  Users,
+  X,
+} from 'lucide-react';
 import { ORBITAL_EMBLEM_PATH_DS, ORBITAL_EMBLEM_VIEWBOX } from '../../domain/brandLogo.js';
 import { PERFIS } from '../../domain/constants.js';
 import type { ErpUser } from '../../domain/types.js';
@@ -25,11 +36,25 @@ export interface SidebarLiveCounts {
   auditCount: number;
 }
 
+export interface SidebarQuickSummary {
+  financeOverdueCount: number;
+  financePayableOpenCount: number;
+  financeReceivableOpenCount: number;
+  auditIntegrityOk: boolean;
+  auditAlertCount: number;
+  usersPendingCount: number;
+  clientsIncompleteCount: number;
+  lowStockCount: number;
+  quotesCount: number;
+  inProdCount: number;
+}
+
 interface SidebarNavProps {
   activeTab: string;
   onSelectTab: (tab: string) => void;
   visibleNav: readonly SidebarNavItem[];
   counts: SidebarLiveCounts;
+  quickSummary?: SidebarQuickSummary;
   companyName: string;
   user: ErpUser;
   onLogout: () => void;
@@ -47,123 +72,144 @@ function initials(name: string): string {
     .toUpperCase();
 }
 
-interface SectorMetricMeta {
-  subtitle: string;
-  primaryLabel: string;
-  primaryValue: string;
-  secondaryLabel: string;
-  secondaryValue: string;
-  progressPct: number;
-}
-
-function getSectorMetrics(tabId: string, counts: SidebarLiveCounts, roleLabel: string): SectorMetricMeta {
+function getActiveRingPct(tabId: string, counts: SidebarLiveCounts): number {
   switch (tabId) {
     case 'overview': {
       const pct = counts.activeOrders > 0 ? Math.min(100, Math.round((counts.inProd / counts.activeOrders) * 100)) : 0;
-      return {
-        subtitle: 'Pulso operacional',
-        primaryLabel: 'Ativos',
-        primaryValue: String(counts.activeOrders),
-        secondaryLabel: 'Críticos',
-        secondaryValue: String(counts.criticalCount),
-        progressPct: pct || (counts.activeOrders > 0 ? 100 : 18),
-      };
+      return pct || (counts.activeOrders > 0 ? 100 : 18);
     }
     case 'kanban': {
       const total = Math.max(1, counts.quotes + counts.inProd);
-      return {
-        subtitle: 'Fluxo tripartite',
-        primaryLabel: 'Orçam.',
-        primaryValue: String(counts.quotes),
-        secondaryLabel: 'Produção',
-        secondaryValue: String(counts.inProd),
-        progressPct: Math.min(100, Math.max(18, Math.round((counts.inProd / total) * 100))),
-      };
+      return Math.min(100, Math.max(18, Math.round((counts.inProd / total) * 100)));
     }
-    case 'financeiro': {
-      const alertRatio = counts.receivableOpen > 0 ? Math.min(100, Math.max(24, counts.receivableOpen * 8)) : 16;
-      return {
-        subtitle: 'Cobrança e caixa',
-        primaryLabel: 'Em aberto',
-        primaryValue: String(counts.receivableOpen),
-        secondaryLabel: 'Alertas',
-        secondaryValue: String(counts.alertCount),
-        progressPct: alertRatio,
-      };
-    }
+    case 'financeiro':
+      return counts.receivableOpen > 0 ? Math.min(100, Math.max(24, counts.receivableOpen * 8)) : 16;
     case 'clientes':
-      return {
-        subtitle: 'Relacionamento e frotas',
-        primaryLabel: 'Clientes',
-        primaryValue: String(counts.clients),
-        secondaryLabel: 'Ativos OS',
-        secondaryValue: String(counts.activeOrders),
-        progressPct: counts.clients > 0 ? 78 : 14,
-      };
-    case 'almox': {
-      const lowRatio =
-        counts.materials > 0
-          ? Math.max(16, Math.round(((counts.materials - counts.lowStock) / counts.materials) * 100))
-          : 16;
-      return {
-        subtitle: 'Estoque e compras',
-        primaryLabel: 'Insumos',
-        primaryValue: String(counts.materials),
-        secondaryLabel: 'Abaixo mín.',
-        secondaryValue: String(counts.lowStock),
-        progressPct: lowRatio,
-      };
-    }
+      return counts.clients > 0 ? 78 : 14;
+    case 'almox':
+      return counts.materials > 0
+        ? Math.max(16, Math.round(((counts.materials - counts.lowStock) / counts.materials) * 100))
+        : 16;
     case 'relatorios':
-      return {
-        subtitle: 'Análises e exportação',
-        primaryLabel: 'Ordens',
-        primaryValue: String(counts.activeOrders),
-        secondaryLabel: 'Auditoria',
-        secondaryValue: String(counts.auditCount),
-        progressPct: 64,
-      };
+      return 64;
     case 'auditoria':
-      return {
-        subtitle: 'Trilha imutável',
-        primaryLabel: 'Eventos',
-        primaryValue: String(counts.auditCount),
-        secondaryLabel: 'Críticos',
-        secondaryValue: String(counts.criticalCount),
-        progressPct: counts.auditCount > 0 ? 86 : 16,
-      };
+      return counts.auditCount > 0 ? 86 : 16;
     case 'ajustes':
-      return {
-        subtitle: roleLabel,
-        primaryLabel: 'Alertas',
-        primaryValue: String(counts.alertCount),
-        secondaryLabel: 'Críticos',
-        secondaryValue: String(counts.criticalCount),
-        progressPct: 58,
-      };
+      return 58;
     default:
-      return {
-        subtitle: 'Setor ativo',
-        primaryLabel: 'Ativos',
-        primaryValue: String(counts.activeOrders),
-        secondaryLabel: 'Alertas',
-        secondaryValue: String(counts.alertCount),
-        progressPct: 50,
-      };
+      return 50;
   }
 }
 
+interface SummaryRow {
+  id: string;
+  tab: string;
+  label: string;
+  detail: string;
+  badge: string;
+  tone: 'critical' | 'warn' | 'ok' | 'neutral';
+  icon: React.ComponentType<{ className?: string }>;
+}
+
+function buildSummaryRows(
+  summary: SidebarQuickSummary,
+  allowedIds: Set<string>,
+): SummaryRow[] {
+  const rows: SummaryRow[] = [
+    {
+      id: 'financeiro',
+      tab: 'financeiro',
+      label: 'Financeiro',
+      detail: `${summary.financeOverdueCount} vencido(s) · ${summary.financePayableOpenCount} a pagar · ${summary.financeReceivableOpenCount} em aberto`,
+      badge:
+        summary.financeOverdueCount > 0
+          ? String(summary.financeOverdueCount)
+          : String(summary.financePayableOpenCount + summary.financeReceivableOpenCount),
+      tone:
+        summary.financeOverdueCount > 0
+          ? 'critical'
+          : summary.financePayableOpenCount > 0
+            ? 'warn'
+            : 'ok',
+      icon: DollarSign,
+    },
+    {
+      id: 'auditoria',
+      tab: 'auditoria',
+      label: 'Auditoria',
+      detail: `${summary.auditIntegrityOk ? 'Integridade íntegra' : 'Divergência na cadeia'} · ${summary.auditAlertCount} alerta(s) crítico(s)`,
+      badge: summary.auditIntegrityOk && summary.auditAlertCount === 0 ? 'OK' : String(Math.max(1, summary.auditAlertCount)),
+      tone: !summary.auditIntegrityOk || summary.auditAlertCount > 0 ? 'critical' : 'ok',
+      icon: ShieldCheck,
+    },
+    {
+      id: 'ajustes',
+      tab: 'ajustes',
+      label: 'Usuários e acesso',
+      detail:
+        summary.usersPendingCount > 0
+          ? `${summary.usersPendingCount} com pendência / senha inicial`
+          : 'Senhas e acessos em dia',
+      badge: summary.usersPendingCount > 0 ? String(summary.usersPendingCount) : 'OK',
+      tone: summary.usersPendingCount > 0 ? 'warn' : 'ok',
+      icon: Settings,
+    },
+    {
+      id: 'clientes',
+      tab: 'clientes',
+      label: 'Clientes',
+      detail:
+        summary.clientsIncompleteCount > 0
+          ? `${summary.clientsIncompleteCount} cadastro(s) incompleto(s)`
+          : 'Cadastros completos',
+      badge: summary.clientsIncompleteCount > 0 ? String(summary.clientsIncompleteCount) : 'OK',
+      tone: summary.clientsIncompleteCount > 0 ? 'warn' : 'ok',
+      icon: Users,
+    },
+    {
+      id: 'almox',
+      tab: 'almox',
+      label: 'Almoxarifado',
+      detail:
+        summary.lowStockCount > 0
+          ? `${summary.lowStockCount} item(ns) abaixo do mínimo`
+          : 'Estoque acima do mínimo',
+      badge: summary.lowStockCount > 0 ? String(summary.lowStockCount) : 'OK',
+      tone: summary.lowStockCount > 0 ? 'warn' : 'ok',
+      icon: Package,
+    },
+    {
+      id: 'kanban',
+      tab: 'kanban',
+      label: 'Fluxo e orçamentos',
+      detail: `${summary.quotesCount} orçamento(s) · ${summary.inProdCount} em execução`,
+      badge: String(summary.quotesCount + summary.inProdCount),
+      tone: summary.quotesCount > 0 ? 'neutral' : 'ok',
+      icon: Kanban,
+    },
+  ];
+  return rows.filter((row) => allowedIds.has(row.tab));
+}
+
+const BADGE_CLASS_BY_TONE: Record<SummaryRow['tone'], string> = {
+  critical: 'bg-[var(--red)] text-white',
+  warn: 'bg-[var(--accent-soft)] text-[var(--accent-text)]',
+  ok: 'bg-[var(--surface-recessed)] text-[var(--ink-2)]',
+  neutral: 'bg-[var(--surface-recessed)] text-[var(--ink)]',
+};
+
 /**
- * Barra lateral fixa compacta (One Clay slim rail) — sem expansão de todos os setores.
- * Apenas o setor selecionado exibe um pequeno botão lateral opcional (ref. SaveInta...AQN556Y6)
- * que abre o cartão compacto SOMENTE daquele setor.
- * Legendas e cartão contextual são renderizados FORA da área com scroll para nunca serem cortados.
+ * Barra lateral fixa compacta (One Clay slim rail).
+ * O botão circular `>` permanece ancorado diretamente ao lado do avatar do usuário
+ * e abre o Resumo de Pendências clicável de todos os setores permitidos.
+ * Legendas hover continuam renderizadas FORA da área com scroll para nunca serem cortadas.
  */
 export const SidebarNav: React.FC<SidebarNavProps> = ({
   activeTab,
   onSelectTab,
   visibleNav,
   counts,
+  quickSummary,
   companyName,
   user,
   onLogout,
@@ -172,15 +218,11 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
   menuRef,
 }) => {
   const asideRef = useRef<HTMLElement>(null);
-  const navRef = useRef<HTMLElement>(null);
-  const itemBtnRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
-  const peekWrapRef = useRef<HTMLDivElement>(null);
+  const summaryWrapRef = useRef<HTMLDivElement>(null);
 
   const [railWarm, setRailWarm] = useState(false);
   const [hoveredTip, setHoveredTip] = useState<{ label: string; top: number; id: string } | null>(null);
-  const [activeTop, setActiveTop] = useState<number | null>(null);
-  const [expandedSectorId, setExpandedSectorId] = useState<string | null>(null);
-  const [pinnedSectorId, setPinnedSectorId] = useState<string | null>(null);
+  const [summaryOpen, setSummaryOpen] = useState(false);
 
   const warmTimerRef = useRef<number | null>(null);
   const tipDelayRef = useRef<number | null>(null);
@@ -189,63 +231,38 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
     ? { duration: 0 }
     : { type: 'spring' as const, duration: 0.3, bounce: 0.1 };
 
-  const activeItem = visibleNav.find((n) => n.id === activeTab) ?? null;
-  const isSelectedExpanded = activeItem !== null && expandedSectorId === activeItem.id;
-  const isSelectedPinned = activeItem !== null && pinnedSectorId === activeItem.id;
-  const activeMetrics = activeItem
-    ? getSectorMetrics(activeItem.id, counts, PERFIS[user.perfil].nome)
-    : null;
+  const effectiveSummary = useMemo<SidebarQuickSummary>(
+    () =>
+      quickSummary ?? {
+        financeOverdueCount: 0,
+        financePayableOpenCount: 0,
+        financeReceivableOpenCount: counts.receivableOpen,
+        auditIntegrityOk: true,
+        auditAlertCount: counts.criticalCount,
+        usersPendingCount: 0,
+        clientsIncompleteCount: 0,
+        lowStockCount: counts.lowStock,
+        quotesCount: counts.quotes,
+        inProdCount: counts.inProd,
+      },
+    [counts, quickSummary],
+  );
 
-  const measureActiveButtonTop = useCallback(() => {
-    const asideEl = asideRef.current;
-    const btnEl = itemBtnRefs.current.get(activeTab);
-    if (!asideEl || !btnEl) {
-      setActiveTop(null);
-      return;
-    }
-    const asideRect = asideEl.getBoundingClientRect();
-    const btnRect = btnEl.getBoundingClientRect();
-    const rawCenter = btnRect.top - asideRect.top + btnRect.height / 2;
-    if (asideRect.height > 0) {
-      const clamped = Math.min(asideRect.height - 56, Math.max(48, rawCenter));
-      setActiveTop(clamped);
-    } else {
-      setActiveTop(rawCenter);
-    }
-  }, [activeTab]);
+  const summaryRows = useMemo(() => {
+    const allowedIds = new Set(visibleNav.map((n) => n.id));
+    return buildSummaryRows(effectiveSummary, allowedIds);
+  }, [effectiveSummary, visibleNav]);
 
   useEffect(() => {
-    measureActiveButtonTop();
-    const navEl = navRef.current;
-    const onResize = () => measureActiveButtonTop();
-    window.addEventListener('resize', onResize);
-    navEl?.addEventListener('scroll', onResize, { passive: true });
-    return () => {
-      window.removeEventListener('resize', onResize);
-      navEl?.removeEventListener('scroll', onResize);
-    };
-  }, [measureActiveButtonTop, visibleNav.length]);
-
-  // Ao trocar de setor, recolhe expansão não fixada
-  useEffect(() => {
-    setExpandedSectorId((prev) => (prev && prev === pinnedSectorId ? prev : null));
-  }, [activeTab, pinnedSectorId]);
-
-  useEffect(() => {
-    if (!isSelectedExpanded) return;
+    if (!summaryOpen) return;
     const onOutside = (e: MouseEvent) => {
-      if (isSelectedPinned) return;
-      const target = e.target as Node;
-      if (peekWrapRef.current?.contains(target)) return;
-      const activeBtn = itemBtnRefs.current.get(activeTab);
-      if (activeBtn?.contains(target)) return;
-      setExpandedSectorId(null);
+      if (summaryWrapRef.current && !summaryWrapRef.current.contains(e.target as Node)) {
+        setSummaryOpen(false);
+      }
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setExpandedSectorId(null);
-        setPinnedSectorId(null);
-      }
+      if (document.querySelector('[data-idle-lock]') !== null) return;
+      if (e.key === 'Escape') setSummaryOpen(false);
     };
     window.addEventListener('mousedown', onOutside);
     window.addEventListener('keydown', onKey);
@@ -253,7 +270,7 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
       window.removeEventListener('mousedown', onOutside);
       window.removeEventListener('keydown', onKey);
     };
-  }, [activeTab, isSelectedExpanded, isSelectedPinned]);
+  }, [summaryOpen]);
 
   useEffect(() => {
     return () => {
@@ -282,10 +299,6 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
 
   const showTooltipFor = (id: string, el: HTMLElement, label: string, instant = false) => {
     if (tipDelayRef.current !== null) window.clearTimeout(tipDelayRef.current);
-    if (isSelectedExpanded && id === activeTab) {
-      setHoveredTip(null);
-      return;
-    }
     const compute = () => {
       const asideRect = asideRef.current?.getBoundingClientRect();
       const btnRect = el.getBoundingClientRect();
@@ -300,27 +313,6 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
       compute();
       tipDelayRef.current = null;
     }, 120);
-  };
-
-  const toggleSelectedSectorExpand = () => {
-    if (!activeItem) return;
-    setHoveredTip(null);
-    if (expandedSectorId === activeItem.id) {
-      setExpandedSectorId(null);
-      if (pinnedSectorId === activeItem.id) setPinnedSectorId(null);
-    } else {
-      setExpandedSectorId(activeItem.id);
-    }
-  };
-
-  const togglePinSelectedSector = () => {
-    if (!activeItem) return;
-    if (pinnedSectorId === activeItem.id) {
-      setPinnedSectorId(null);
-    } else {
-      setPinnedSectorId(activeItem.id);
-      setExpandedSectorId(activeItem.id);
-    }
   };
 
   const userPopover = userMenuOpen ? (
@@ -371,7 +363,7 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
       data-sidebar-state="collapsed"
       aria-label="Barra lateral de navegação"
       className={`sidebar-shell studio-rail relative flex shrink-0 flex-row items-center justify-between gap-2 rounded-[20px] px-3 py-2 text-[var(--ink)] sm:rounded-[24px] sm:py-2.5 md:my-2.5 md:ml-2.5 md:h-[calc(100dvh-2.25rem)] md:w-[68px] md:flex-col md:rounded-[28px] md:px-2 md:py-3 ${
-        userMenuOpen ? 'z-50' : 'z-30'
+        userMenuOpen || summaryOpen ? 'z-50' : 'z-30'
       }`}
     >
       {/* Logo superior */}
@@ -400,7 +392,6 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
 
       {/* Navegação rolável dentro da cápsula — impede que o avatar Y saia para fora */}
       <nav
-        ref={navRef}
         aria-label="Navegação principal"
         onMouseEnter={handleRailEnter}
         onMouseLeave={handleRailLeave}
@@ -410,16 +401,12 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
           const Icon = item.icon;
           const active = activeTab === item.id;
           const showPipe = item.id === 'kanban' && counts.quotes > 0;
-          const ringPct = active && activeMetrics ? activeMetrics.progressPct : 0;
+          const ringPct = active ? getActiveRingPct(item.id, counts) : 0;
           const ringCircumference = 2 * Math.PI * 19;
           const ringDashOffset = ringCircumference * (1 - Math.max(0, Math.min(100, ringPct)) / 100);
           return (
             <div key={item.id} className="relative flex w-full shrink-0 items-center justify-center">
               <button
-                ref={(el) => {
-                  if (el) itemBtnRefs.current.set(item.id, el);
-                  else itemBtnRefs.current.delete(item.id);
-                }}
                 type="button"
                 onClick={() => onSelectTab(item.id)}
                 onMouseEnter={(e) => showTooltipFor(item.id, e.currentTarget, item.label)}
@@ -494,103 +481,14 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
         </div>
       </nav>
 
-      {/* Botão lateral discreto + expansão contextual SOMENTE do setor selecionado (ref. SaveInta...AQN556Y6) */}
-      {activeItem && activeMetrics && activeTop !== null ? (
-        <div ref={peekWrapRef} className="hidden md:block">
-          <button
-            type="button"
-            data-testid="rail-sector-peek-toggle"
-            aria-expanded={isSelectedExpanded}
-            aria-controls={`rail-sector-panel-${activeItem.id}`}
-            aria-label={
-              isSelectedExpanded
-                ? `Recolher detalhes de ${activeItem.label}`
-                : `Expandir somente ${activeItem.label}`
-            }
-            title={
-              isSelectedExpanded
-                ? `Recolher ${activeItem.label}`
-                : `Expandir apenas ${activeItem.label}`
-            }
-            onClick={toggleSelectedSectorExpand}
-            style={{ top: `${activeTop}px` }}
-            className="rail-sector-peek-btn hit-target-44 z-[55] grid h-5.5 w-5.5 place-items-center rounded-full"
-          >
-            {isSelectedExpanded ? (
-              <ChevronLeft className="h-3 w-3" strokeWidth={2.2} />
-            ) : (
-              <ChevronRight className="h-3 w-3" strokeWidth={2.2} />
-            )}
-          </button>
-
-          {isSelectedExpanded ? (
-            <div
-              id={`rail-sector-panel-${activeItem.id}`}
-              role="region"
-              aria-label={`Resumo de ${activeItem.label}`}
-              data-testid="rail-sector-popover"
-              data-sector-id={activeItem.id}
-              data-pinned={isSelectedPinned ? 'true' : 'false'}
-              style={{ top: `${activeTop}px` }}
-              className="rail-sector-popover rail-sector-popover-positioned z-[62] ml-4 w-56 rounded-2xl p-3.5 text-[var(--ink)]"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="truncate text-[13px] font-semibold tracking-[-0.015em] text-[var(--ink)]">
-                    {activeItem.label}
-                  </div>
-                  <div className="truncate text-[10.5px] text-[var(--ink-3)]">
-                    {activeMetrics.subtitle}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  data-testid="rail-sector-pin-btn"
-                  aria-pressed={isSelectedPinned}
-                  aria-label={isSelectedPinned ? 'Desafixar setor' : 'Fixar setor expandido'}
-                  title={isSelectedPinned ? 'Desafixar' : 'Fixar este setor'}
-                  onClick={togglePinSelectedSector}
-                  className={`pressable grid h-6.5 w-6.5 shrink-0 place-items-center rounded-full border transition-colors ${
-                    isSelectedPinned
-                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
-                      : 'border-[var(--line)] bg-[var(--surface)]/70 text-[var(--ink-3)] hover:text-[var(--ink)]'
-                  }`}
-                >
-                  <Pin className="h-3 w-3" />
-                </button>
-              </div>
-
-              <div className="mt-3 grid grid-cols-2 gap-3 border-t border-[var(--line)] pt-2.5">
-                <div className="min-w-0">
-                  <div className="num text-[20px] leading-none font-semibold tracking-[-0.02em] text-[var(--ink)]">
-                    {activeMetrics.primaryValue}
-                  </div>
-                  <div className="mt-1 truncate text-[10.5px] font-medium text-[var(--ink-3)]">
-                    {activeMetrics.primaryLabel}
-                  </div>
-                </div>
-                <div className="min-w-0">
-                  <div className="num text-[20px] leading-none font-semibold tracking-[-0.02em] text-[var(--accent-text)]">
-                    {activeMetrics.secondaryValue}
-                  </div>
-                  <div className="mt-1 truncate text-[10.5px] font-medium text-[var(--ink-3)]">
-                    {activeMetrics.secondaryLabel}
-                  </div>
-                </div>
-              </div>
-            </div>
-          ) : null}
-        </div>
-      ) : null}
-
       {/* Legenda flutuante renderizada FORA do container com overflow-y-auto (zero recorte!) */}
-      {hoveredTip && !(isSelectedExpanded && hoveredTip.id === activeTab) ? (
+      {hoveredTip ? (
         <div
           role="tooltip"
           data-testid="rail-hover-tooltip"
           style={{
             top: `${hoveredTip.top}px`,
-            marginLeft: hoveredTip.id === activeTab ? '2.25rem' : '0.75rem',
+            marginLeft: '0.75rem',
           }}
           data-instant={railWarm ? 'true' : 'false'}
           className="clay-nav-active-pill pointer-events-none absolute left-full z-[60] hidden -translate-y-1/2 rounded-xl px-3 py-1.5 text-[11.5px] font-semibold whitespace-nowrap text-[var(--ink)] shadow-[0_12px_26px_-10px_rgba(14,14,16,0.34)] md:block"
@@ -599,11 +497,14 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
         </div>
       ) : null}
 
-      {/* Avatar Y fixo e centralizado confortavelmente dentro da borda arredondada inferior */}
-      <div className="relative flex shrink-0 items-center justify-center md:w-full md:pt-2" ref={menuRef}>
+      {/* Avatar Y fixo + botão circular > ancorado diretamente ao lado */}
+      <div className="relative flex shrink-0 items-center justify-center md:mt-2 md:w-full" ref={menuRef}>
         <button
           type="button"
-          onClick={() => setUserMenuOpen((v) => !v)}
+          onClick={() => {
+            setSummaryOpen(false);
+            setUserMenuOpen((v) => !v);
+          }}
           aria-label={user.nome}
           aria-expanded={userMenuOpen}
           title={`${user.nome} · ${PERFIS[user.perfil].nome}`}
@@ -612,6 +513,100 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
           {initials(user.nome)}
         </button>
         {userPopover}
+
+        <div ref={summaryWrapRef} className="hidden md:block">
+          <button
+            type="button"
+            data-testid="rail-quick-summary-toggle"
+            aria-expanded={summaryOpen}
+            aria-controls="rail-quick-summary-panel"
+            aria-label={
+              summaryOpen ? 'Recolher resumo de pendências' : 'Expandir resumo de pendências'
+            }
+            title={
+              summaryOpen ? 'Recolher resumo de pendências' : 'Resumo de pendências por setor'
+            }
+            onClick={() => {
+              setHoveredTip(null);
+              setUserMenuOpen(false);
+              setSummaryOpen((v) => !v);
+            }}
+            className="rail-sector-peek-btn hit-target-44 absolute top-1/2 left-[calc(100%+8px)] z-[55] grid h-6 w-6 -translate-y-1/2 place-items-center rounded-full"
+          >
+            {summaryOpen ? (
+              <ChevronLeft className="h-3.5 w-3.5" strokeWidth={2.2} />
+            ) : (
+              <ChevronRight className="h-3.5 w-3.5" strokeWidth={2.2} />
+            )}
+          </button>
+
+          {summaryOpen ? (
+            <div
+              id="rail-quick-summary-panel"
+              role="region"
+              aria-label="Resumo de Pendências"
+              data-testid="rail-quick-summary-popover"
+              className="rail-sector-popover rail-quick-summary-popover z-[62] max-h-[calc(100dvh-4.5rem)] w-72 overflow-y-auto rounded-2xl p-3.5 text-[var(--ink)]"
+            >
+              <div className="flex items-start justify-between gap-2 border-b border-[var(--line)] pb-2.5">
+                <div className="min-w-0">
+                  <div className="truncate text-[13px] font-semibold tracking-[-0.015em] text-[var(--ink)]">
+                    Resumo de Pendências
+                  </div>
+                  <div className="truncate text-[10.5px] text-[var(--ink-3)]">
+                    Clique em um setor para abrir
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Fechar resumo de pendências"
+                  onClick={() => setSummaryOpen(false)}
+                  className="pressable grid h-6.5 w-6.5 shrink-0 place-items-center rounded-full border border-[var(--line)] bg-[var(--surface)]/70 text-[var(--ink-3)] hover:text-[var(--ink)]"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+
+              <div className="mt-2.5 space-y-1.5">
+                {summaryRows.map((row) => {
+                  const Icon = row.icon;
+                  return (
+                    <button
+                      key={row.id}
+                      type="button"
+                      data-testid={`rail-summary-item-${row.id}`}
+                      onClick={() => {
+                        setSummaryOpen(false);
+                        onSelectTab(row.tab);
+                      }}
+                      className="pressable flex w-full items-center gap-2.5 rounded-xl border border-[var(--line)] bg-[var(--surface)]/75 px-2.5 py-2 text-left transition-colors hover:border-[var(--accent)] hover:bg-[var(--surface)]"
+                    >
+                      <span
+                        className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[var(--surface-recessed)] text-[var(--ink-2)]"
+                        aria-hidden="true"
+                      >
+                        <Icon className="h-3.5 w-3.5" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-xs font-semibold text-[var(--ink)]">
+                          {row.label}
+                        </span>
+                        <span className="block text-[10.5px] leading-snug text-[var(--ink-3)]">
+                          {row.detail}
+                        </span>
+                      </span>
+                      <span
+                        className={`num shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${BADGE_CLASS_BY_TONE[row.tone]}`}
+                      >
+                        {row.badge}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+        </div>
       </div>
     </aside>
   );

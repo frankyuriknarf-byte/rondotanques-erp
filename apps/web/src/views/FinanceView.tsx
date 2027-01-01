@@ -1,35 +1,54 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import {
   AlertTriangle,
   Ban,
+  Calendar,
+  CalendarClock,
   Check,
+  Clock,
   Eye,
   EyeOff,
   FileText,
   Landmark,
+  Paperclip,
   Plus,
   QrCode,
   RotateCcw,
   Search,
+  Trash2,
+  Upload,
   X,
 } from 'lucide-react';
 import { CAT_DESPESA, FORMAS } from '../domain/constants.js';
-import { addDaysIso, daysToIso, formatDateBr, monthNamePt, monthOfIso, todayIso } from '../domain/dates.js';
+import { addDaysIso, daysToIso, formatDateBr, monthNamePt, todayIso } from '../domain/dates.js';
 import { buildReceiptHtml } from '../domain/documents.js';
 import { filterFinancialEntries } from '../domain/financialSearch.js';
 import { formatBrl, formatInstallmentLabel, formatNum, parseMoneyToCents } from '../domain/money.js';
-import type { FinancialCancelReason, FinancialEntry } from '../domain/types.js';
+import { isPaymentGatewayConfigured, UNCONFIGURED_GATEWAY_MESSAGE } from '../domain/paymentGateway.js';
+import type { FinancialCancelReason, FinancialEntry, OrderAttachment } from '../domain/types.js';
 import { FINANCIAL_CANCEL_REASONS, type CancelFinancialEntryOptions } from '../domain/workflow.js';
 import { resolveCompanyPaymentProfile } from '../domain/pix.js';
+import {
+  deleteAttachmentPayload,
+  loadAttachmentPayload,
+  prepareOrderAttachment,
+  saveAttachmentPayload,
+} from '../store/attachmentsStore.js';
 import { useErp } from '../store/erpStore.js';
 import { PixQrModal, type PixChargeDescriptor } from '../components/finance/PixPaymentCard.js';
 import { useSecurityConfirm } from '../components/auth/SecurityConfirmModal.js';
 import { useContextMenu } from '../components/common/ContextMenu.js';
+import { DocumentPreviewFrame } from '../components/common/DocumentPreviewFrame.js';
 import { Modal } from '../components/ui/Overlays.js';
 import { PrintPreviewModal, type PrintDocumentPayload } from '../components/print/PrintPreviewModal.js';
 
 type ForecastMode = 'month' | 'year' | 'custom';
+type LedgerPeriodMode = 'todos' | 'dia' | 'mes' | 'ano' | 'periodo';
+type CarryoverFilterKind = 'prior_overdue_receber' | 'prior_open_pagar' | 'due_soon_pagar' | null;
+
+const RECEIPT_ACCEPT_ATTR = '.pdf,.jpg,.jpeg,.png,.webp,.avif,.gif';
+const RECEIPT_ALLOWED_EXTS = new Set(['pdf', 'jpg', 'jpeg', 'png', 'webp', 'avif', 'gif']);
 
 const FORECAST_MODE_LABELS: ReadonlyArray<readonly [ForecastMode, string]> = [
   ['month', 'Mês'],
@@ -37,13 +56,91 @@ const FORECAST_MODE_LABELS: ReadonlyArray<readonly [ForecastMode, string]> = [
   ['custom', 'Período'],
 ];
 
-function getMonthRange(ym: string): { fromIso: string; toIso: string } {
+const LEDGER_PERIOD_LABELS: ReadonlyArray<readonly [LedgerPeriodMode, string]> = [
+  ['todos', 'Todos'],
+  ['dia', 'Dia'],
+  ['mes', 'Mês'],
+  ['ano', 'Ano'],
+  ['periodo', 'Período'],
+];
+
+const CARRYOVER_FILTER_LABELS: Record<Exclude<CarryoverFilterKind, null>, string> = {
+  prior_overdue_receber: 'Recebimentos atrasados (meses anteriores)',
+  prior_open_pagar: 'Custos/contas anteriores em aberto',
+  due_soon_pagar: 'Contas a pagar vencendo em 7 dias',
+};
+
+interface PendingReceiptFile {
+  meta: OrderAttachment;
+  dataUrl: string;
+}
+
+function extractFileExt(filename: string | undefined): string {
+  if (!filename) return '';
+  const idx = filename.lastIndexOf('.');
+  return idx >= 0 ? filename.slice(idx + 1).toLowerCase() : '';
+}
+
+function formatReceiptBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function buildAttachmentProofRef(attachmentId: string): string {
+  const cleanId = attachmentId.replace(/[^A-Za-z0-9]/g, '').slice(-12) || 'DOC01';
+  const stamp = String(Date.now()).slice(-6);
+  return `CMP-${stamp}-${cleanId}`;
+}
+
+function getMonthRange(ym: string): { fromIso: string; toIso: string; startTs: number; endTs: number } {
   const [yStr = '2026', mStr = '01'] = ym.split('-');
   const y = Number(yStr) || 2026;
   const m = Number(mStr) || 1;
   const lastDay = new Date(y, m, 0).getDate();
   const safeM = String(m).padStart(2, '0');
-  return { fromIso: `${y}-${safeM}-01`, toIso: `${y}-${safeM}-${String(lastDay).padStart(2, '0')}` };
+  const safeLast = String(lastDay).padStart(2, '0');
+  return {
+    fromIso: `${y}-${safeM}-01`,
+    toIso: `${y}-${safeM}-${safeLast}`,
+    startTs: new Date(y, m - 1, 1, 0, 0, 0, 0).getTime(),
+    endTs: new Date(y, m - 1, lastDay, 23, 59, 59, 999).getTime(),
+  };
+}
+
+function isDateWithinMonthBoundary(rawDate: string | null | undefined, ym: string): boolean {
+  if (!rawDate) return false;
+  const bounds = getMonthRange(ym);
+  if (rawDate.includes('T')) {
+    const ts = Date.parse(rawDate);
+    if (Number.isFinite(ts)) {
+      return ts >= bounds.startTs && ts <= bounds.endTs;
+    }
+  }
+  const iso = rawDate.slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(iso) && iso >= bounds.fromIso && iso <= bounds.toIso;
+}
+
+function matchesLedgerPeriod(
+  entry: FinancialEntry,
+  mode: LedgerPeriodMode,
+  selectedDay: string,
+  selectedMonth: string,
+  selectedYear: string,
+  fromIso: string,
+  toIso: string,
+): boolean {
+  if (mode === 'todos') return true;
+  const rawDate = entry.pago && entry.pagoEm ? entry.pagoEm : entry.vencimento;
+  const iso = rawDate.slice(0, 10);
+  if (mode === 'dia') return !selectedDay || iso === selectedDay;
+  if (mode === 'mes') return !selectedMonth || isDateWithinMonthBoundary(rawDate, selectedMonth);
+  if (mode === 'ano') return !selectedYear || iso.slice(0, 4) === selectedYear;
+  const lo = fromIso && toIso ? (fromIso <= toIso ? fromIso : toIso) : fromIso;
+  const hi = fromIso && toIso ? (fromIso <= toIso ? toIso : fromIso) : toIso;
+  if (lo && iso < lo) return false;
+  if (hi && iso > hi) return false;
+  return true;
 }
 
 function computeFinanceForecast(
@@ -120,10 +217,18 @@ function computeFinanceForecast(
 }
 
 export const FinanceView: React.FC = () => {
-  const { db, user, settleFin, autoSettleOrder, reverseFin, cancelFin, createFinEntry, notify } = useErp();
+  const { db, user, mutate, settleFin, autoSettleOrder, reverseFin, cancelFin, createFinEntry, notify } = useErp();
   const ctxMenu = useContextMenu();
   const { confirmWithPassword, securityModal } = useSecurityConfirm();
   const [tab, setTab] = useState<'receber' | 'pagar' | 'resultado'>('receber');
+  const [kpiMonth, setKpiMonth] = useState(() => todayIso().slice(0, 7));
+  const [ledgerPeriodMode, setLedgerPeriodMode] = useState<LedgerPeriodMode>('todos');
+  const [ledgerDay, setLedgerDay] = useState(() => todayIso());
+  const [ledgerMonth, setLedgerMonth] = useState(() => todayIso().slice(0, 7));
+  const [ledgerYear, setLedgerYear] = useState(() => todayIso().slice(0, 4));
+  const [ledgerFrom, setLedgerFrom] = useState(() => `${todayIso().slice(0, 7)}-01`);
+  const [ledgerTo, setLedgerTo] = useState(() => getMonthRange(todayIso().slice(0, 7)).toIso);
+  const [carryoverFilter, setCarryoverFilter] = useState<CarryoverFilterKind>(null);
   const [forecastMode, setForecastMode] = useState<ForecastMode>('month');
   const [forecastMonth, setForecastMonth] = useState(() => todayIso().slice(0, 7));
   const [forecastYear, setForecastYear] = useState(() => todayIso().slice(0, 4));
@@ -138,6 +243,10 @@ export const FinanceView: React.FC = () => {
   const [settleForma, setSettleForma] = useState<string>(FORMAS[0]);
   const [settleDate, setSettleDate] = useState<string>(todayIso());
   const [settleProof, setSettleProof] = useState<string>('');
+  const [settleReceiptFile, setSettleReceiptFile] = useState<PendingReceiptFile | null>(null);
+  const [settleBusy, setSettleBusy] = useState(false);
+  const receiptInputRef = useRef<HTMLInputElement>(null);
+  const [receiptPreview, setReceiptPreview] = useState<{ name: string; ext: string; dataUrl: string } | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [showCanceled, setShowCanceled] = useState(false);
   const [cancelTarget, setCancelTarget] = useState<FinancialEntry | null>(null);
@@ -149,6 +258,107 @@ export const FinanceView: React.FC = () => {
   const [cancelError, setCancelError] = useState('');
   const [sensitiveAuthorized, setSensitiveAuthorized] = useState(false);
   const paymentProfile = useMemo(() => resolveCompanyPaymentProfile(db.config), [db.config]);
+  const gatewayConfigured = isPaymentGatewayConfigured();
+
+  const closeSettleModal = () => {
+    setSettleTarget(null);
+    setSettleProof('');
+    setSettleReceiptFile(null);
+    setSettleBusy(false);
+    if (receiptInputRef.current) receiptInputRef.current.value = '';
+  };
+
+  const openSettleModal = (entry: FinancialEntry) => {
+    setSettleTarget(entry);
+    setSettleForma(entry.forma || FORMAS[0]);
+    setSettleDate(todayIso());
+    setSettleProof('');
+    setSettleReceiptFile(null);
+    setSettleBusy(false);
+  };
+
+  const handlePickReceiptFile = async (files: FileList | null) => {
+    const file = files?.[0];
+    if (!file) return;
+    const ext = extractFileExt(file.name);
+    if (!RECEIPT_ALLOWED_EXTS.has(ext)) {
+      notify('Envie um comprovante em imagem (JPG, PNG, WEBP, AVIF, GIF) ou PDF.', 'error');
+      if (receiptInputRef.current) receiptInputRef.current.value = '';
+      return;
+    }
+    setSettleBusy(true);
+    try {
+      const res = await prepareOrderAttachment(file, user.nome);
+      if (!res.ok) {
+        notify(res.error, 'error');
+        return;
+      }
+      setSettleReceiptFile({ meta: res.meta, dataUrl: res.dataUrl });
+    } finally {
+      setSettleBusy(false);
+      if (receiptInputRef.current) receiptInputRef.current.value = '';
+    }
+  };
+
+  const handleConfirmSettle = async () => {
+    if (!settleTarget || settleBusy) return;
+    setSettleBusy(true);
+    let savedAttachmentId: string | null = null;
+    try {
+      const typedProof = settleProof.trim();
+      let effectiveProofRef = typedProof;
+      if (settleReceiptFile) {
+        const stored = await saveAttachmentPayload(settleReceiptFile.meta.id, settleReceiptFile.dataUrl);
+        if (!stored) {
+          notify('Não foi possível gravar o comprovante neste dispositivo.', 'error');
+          return;
+        }
+        savedAttachmentId = settleReceiptFile.meta.id;
+        if (!effectiveProofRef) {
+          effectiveProofRef = buildAttachmentProofRef(settleReceiptFile.meta.id);
+        }
+      }
+
+      const ok =
+        settleTarget.ref && settleTarget.tipo === 'receber'
+          ? autoSettleOrder(settleTarget.ref, settleForma, effectiveProofRef, settleTarget.id)
+          : settleFin(settleTarget.id, settleDate, settleForma, effectiveProofRef);
+
+      if (!ok) {
+        if (savedAttachmentId) {
+          await deleteAttachmentPayload(savedAttachmentId);
+        }
+        return;
+      }
+
+      if (settleReceiptFile) {
+        const targetId = settleTarget.id;
+        const attId = settleReceiptFile.meta.id;
+        const attName = settleReceiptFile.meta.nome;
+        mutate((draft) => {
+          const entry = draft.financeiro.find((x) => x.id === targetId);
+          if (entry) {
+            entry.comprovanteAnexoId = attId;
+            entry.comprovanteNome = attName;
+          }
+        });
+      }
+      closeSettleModal();
+    } finally {
+      setSettleBusy(false);
+    }
+  };
+
+  const handleOpenAttachedReceipt = async (entry: FinancialEntry) => {
+    if (!entry.comprovanteAnexoId) return;
+    const dataUrl = await loadAttachmentPayload(entry.comprovanteAnexoId);
+    if (!dataUrl) {
+      notify('Comprovante anexado não encontrado neste dispositivo.', 'error');
+      return;
+    }
+    const name = entry.comprovanteNome || `comprovante-${entry.codigo}.pdf`;
+    setReceiptPreview({ name, ext: extractFileExt(name), dataUrl });
+  };
 
   const openCancelModal = (entry: FinancialEntry) => {
     setCancelTarget(entry);
@@ -192,11 +402,41 @@ export const FinanceView: React.FC = () => {
   const pag = useMemo(() => activeEntries.filter((f) => f.tipo === 'pagar'), [activeEntries]);
   const sum = (list: typeof activeEntries) => list.reduce((a, f) => a + f.valorCents, 0);
 
-  const curMonth = monthOfIso(todayIso());
+  const kpiBounds = useMemo(() => getMonthRange(kpiMonth), [kpiMonth]);
+  const today = todayIso();
   const recOpen = sum(rec.filter((f) => !f.pago));
-  const recMonth = sum(rec.filter((f) => f.pago && monthOfIso(f.pagoEm) === curMonth));
+  const recMonth = sum(rec.filter((f) => f.pago && isDateWithinMonthBoundary(f.pagoEm, kpiMonth)));
+  const pagMonth = sum(pag.filter((f) => f.pago && isDateWithinMonthBoundary(f.pagoEm, kpiMonth)));
+  const saldoMonth = recMonth - pagMonth;
   const pagOpen = sum(pag.filter((f) => !f.pago));
   const overdue = activeEntries.filter((f) => !f.pago && (daysToIso(f.vencimento) ?? 0) < 0);
+
+  const carryoverAlerts = useMemo(() => {
+    const priorOverdueReceivables = rec.filter(
+      (f) => !f.pago && f.vencimento.slice(0, 10) < kpiBounds.fromIso && f.vencimento.slice(0, 10) < today,
+    );
+    const priorOpenPayables = pag.filter(
+      (f) => !f.pago && f.vencimento.slice(0, 10) < kpiBounds.fromIso,
+    );
+    const dueSoonPayables = pag.filter((f) => {
+      if (f.pago) return false;
+      const diff = daysToIso(f.vencimento);
+      return diff !== null && diff >= 0 && diff <= 7;
+    });
+    return {
+      priorOverdueReceivables,
+      priorOverdueReceivablesCents: sum(priorOverdueReceivables),
+      priorOpenPayables,
+      priorOpenPayablesCents: sum(priorOpenPayables),
+      dueSoonPayables,
+      dueSoonPayablesCents: sum(dueSoonPayables),
+    };
+  }, [kpiBounds.fromIso, pag, rec, today]);
+
+  const hasCarryoverAlerts =
+    carryoverAlerts.priorOverdueReceivables.length > 0 ||
+    carryoverAlerts.priorOpenPayables.length > 0 ||
+    carryoverAlerts.dueSoonPayables.length > 0;
 
   // Projeção de 7 semanas no estilo gráfico hachurado da foto Product Sales Performance
   const weeks = useMemo(() => {
@@ -233,10 +473,50 @@ export const FinanceView: React.FC = () => {
   }, [weeks]);
   const tabBaseList = useMemo(
     () =>
-      db.financeiro.filter(
-        (f) => f.tipo === (tab === 'pagar' ? 'pagar' : 'receber') && (showCanceled || !f.cancelado),
-      ),
-    [db.financeiro, showCanceled, tab],
+      db.financeiro.filter((f) => {
+        if (f.tipo !== (tab === 'pagar' ? 'pagar' : 'receber')) return false;
+        if (!showCanceled && f.cancelado) return false;
+        if (carryoverFilter === 'prior_overdue_receber') {
+          return (
+            !f.cancelado &&
+            !f.pago &&
+            f.tipo === 'receber' &&
+            f.vencimento.slice(0, 10) < kpiBounds.fromIso &&
+            f.vencimento.slice(0, 10) < today
+          );
+        }
+        if (carryoverFilter === 'prior_open_pagar') {
+          return !f.cancelado && !f.pago && f.tipo === 'pagar' && f.vencimento.slice(0, 10) < kpiBounds.fromIso;
+        }
+        if (carryoverFilter === 'due_soon_pagar') {
+          if (f.cancelado || f.pago || f.tipo !== 'pagar') return false;
+          const diff = daysToIso(f.vencimento);
+          return diff !== null && diff >= 0 && diff <= 7;
+        }
+        return matchesLedgerPeriod(
+          f,
+          ledgerPeriodMode,
+          ledgerDay,
+          ledgerMonth,
+          ledgerYear,
+          ledgerFrom,
+          ledgerTo,
+        );
+      }),
+    [
+      carryoverFilter,
+      db.financeiro,
+      kpiBounds.fromIso,
+      ledgerDay,
+      ledgerFrom,
+      ledgerMonth,
+      ledgerPeriodMode,
+      ledgerTo,
+      ledgerYear,
+      showCanceled,
+      tab,
+      today,
+    ],
   );
   const searchResult = useMemo(
     () => filterFinancialEntries(tabBaseList, searchQuery, db),
@@ -384,20 +664,136 @@ export const FinanceView: React.FC = () => {
         </button>
       </div>
 
-      {/* KPIs */}
-      <div className="grid gap-3 @[560px]/main:grid-cols-2 @[960px]/main:grid-cols-4">
-        {[
-          ['A receber', formatBrl(recOpen), 'Em aberto'],
-          ['Recebido no mês', formatBrl(recMonth), 'Baixas confirmadas'],
-          ['A pagar', formatBrl(pagOpen), 'Compromissos em aberto'],
-          ['Vencidos', formatBrl(sum(overdue)), `${overdue.length} título(s) vencido(s)`],
-        ].map(([lbl, val, sub]) => (
-          <div key={lbl} className="rounded-[20px] border border-[var(--line)] bg-[var(--surface)] p-4">
-            <div className="text-[11px] font-medium text-[var(--ink-3)]">{lbl}</div>
-            <div className="num mt-1.5 text-[24px] font-light tracking-[-0.02em] text-[var(--ink)]">{val}</div>
-            <div className="mt-1 text-[11px] text-[var(--ink-3)]">{sub}</div>
+      {/* Barra inteligente de pendências e contas de meses anteriores */}
+      {hasCarryoverAlerts ? (
+        <div
+          data-testid="finance-carryover-alerts"
+          className="flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-3.5 py-2.5 text-xs"
+        >
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-wider text-[var(--ink-3)] uppercase">
+            <AlertTriangle className="h-3.5 w-3.5 text-[var(--amber-ink)]" />
+            Alertas em aberto
+          </span>
+          {carryoverAlerts.priorOverdueReceivables.length > 0 ? (
+            <button
+              type="button"
+              data-testid="alert-prior-overdue-receber"
+              onClick={() => {
+                setTab('receber');
+                setLedgerPeriodMode('todos');
+                setCarryoverFilter('prior_overdue_receber');
+              }}
+              className="pressable inline-flex items-center gap-1.5 rounded-full border border-[var(--red)]/25 bg-[var(--red-soft)] px-3 py-1 text-[11px] font-semibold text-[var(--red-ink)]"
+            >
+              <AlertTriangle className="h-3 w-3" />
+              Recebimentos atrasados (meses anteriores): {carryoverAlerts.priorOverdueReceivables.length} ·{' '}
+              <span className="num">{formatBrl(carryoverAlerts.priorOverdueReceivablesCents)}</span>
+            </button>
+          ) : null}
+          {carryoverAlerts.priorOpenPayables.length > 0 ? (
+            <button
+              type="button"
+              data-testid="alert-prior-open-pagar"
+              onClick={() => {
+                setTab('pagar');
+                setLedgerPeriodMode('todos');
+                setCarryoverFilter('prior_open_pagar');
+              }}
+              className="pressable inline-flex items-center gap-1.5 rounded-full border border-[var(--amber)]/30 bg-[var(--amber-soft)] px-3 py-1 text-[11px] font-semibold text-[var(--amber-ink)]"
+            >
+              <Clock className="h-3 w-3" />
+              Custos/contas anteriores em aberto: {carryoverAlerts.priorOpenPayables.length} ·{' '}
+              <span className="num">{formatBrl(carryoverAlerts.priorOpenPayablesCents)}</span>
+            </button>
+          ) : null}
+          {carryoverAlerts.dueSoonPayables.length > 0 ? (
+            <button
+              type="button"
+              data-testid="alert-due-soon-pagar"
+              onClick={() => {
+                setTab('pagar');
+                setLedgerPeriodMode('todos');
+                setCarryoverFilter('due_soon_pagar');
+              }}
+              className="pressable inline-flex items-center gap-1.5 rounded-full border border-[var(--line-strong)] bg-[var(--surface-muted)] px-3 py-1 text-[11px] font-semibold text-[var(--ink)]"
+            >
+              <CalendarClock className="h-3 w-3 text-[var(--accent-text)]" />
+              Contas a pagar vencendo em 7 dias: {carryoverAlerts.dueSoonPayables.length} ·{' '}
+              <span className="num">{formatBrl(carryoverAlerts.dueSoonPayablesCents)}</span>
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
+      {/* KPIs — fechamento mensal estrito (dia 01 00:00 → último dia 23:59) + saldos em aberto */}
+      <div className="space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-2 text-[var(--ink-3)]">
+            <span className="font-semibold text-[var(--ink-2)]">Resumo mensal ({monthNamePt(kpiMonth)})</span>
+            <span className="num text-[11px]">
+              · Janela estrita: {formatDateBr(kpiBounds.fromIso)} 00:00 até {formatDateBr(kpiBounds.toIso)} 23:59
+            </span>
           </div>
-        ))}
+          <label className="inline-flex items-center gap-1.5 text-[11px] text-[var(--ink-2)]">
+            <Calendar className="h-3.5 w-3.5 text-[var(--ink-3)]" />
+            <span>Mês dos indicadores</span>
+            <input
+              type="month"
+              data-testid="finance-kpi-month"
+              aria-label="Mês de referência dos indicadores"
+              value={kpiMonth}
+              onChange={(e) => {
+                if (e.target.value) setKpiMonth(e.target.value);
+              }}
+              className="h-8 rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs text-[var(--ink)] outline-none focus:border-[var(--accent)]"
+            />
+          </label>
+        </div>
+
+        <div className="grid gap-3 @[560px]/main:grid-cols-2 @[960px]/main:grid-cols-3">
+          <div className="rounded-[20px] border border-[var(--line)] bg-[var(--surface)] p-4">
+            <div className="text-[11px] font-medium text-[var(--ink-3)]">Recebido no mês</div>
+            <div data-testid="finance-kpi-rec-month" className="num mt-1.5 text-[24px] font-light tracking-[-0.02em] text-[var(--green-ink)]">
+              {formatBrl(recMonth)}
+            </div>
+            <div className="mt-1 text-[11px] text-[var(--ink-3)]">Baixas confirmadas em {monthNamePt(kpiMonth)}</div>
+          </div>
+          <div className="rounded-[20px] border border-[var(--line)] bg-[var(--surface)] p-4">
+            <div className="text-[11px] font-medium text-[var(--ink-3)]">Despesas do mês</div>
+            <div data-testid="finance-kpi-desp-month" className="num mt-1.5 text-[24px] font-light tracking-[-0.02em] text-[var(--red-ink)]">
+              {formatBrl(pagMonth)}
+            </div>
+            <div className="mt-1 text-[11px] text-[var(--ink-3)]">Contas pagas em {monthNamePt(kpiMonth)}</div>
+          </div>
+          <div className="rounded-[20px] border border-[var(--accent-strong)]/40 bg-[var(--accent-soft)]/55 p-4">
+            <div className="text-[11px] font-medium text-[var(--ink-2)]">Saldo do mês</div>
+            <div data-testid="finance-kpi-saldo-month" className="num mt-1.5 text-[24px] font-light tracking-[-0.02em] text-[var(--ink)]">
+              {formatBrl(saldoMonth)}
+            </div>
+            <div className="mt-1 text-[11px] text-[var(--ink-3)]">Reinicia no dia 01 às 00:00</div>
+          </div>
+          <div className="rounded-[20px] border border-[var(--line)] bg-[var(--surface)] p-4">
+            <div className="text-[11px] font-medium text-[var(--ink-3)]">A receber</div>
+            <div className="num mt-1.5 text-[24px] font-light tracking-[-0.02em] text-[var(--ink)]">
+              {formatBrl(recOpen)}
+            </div>
+            <div className="mt-1 text-[11px] text-[var(--ink-3)]">Todos os títulos em aberto</div>
+          </div>
+          <div className="rounded-[20px] border border-[var(--line)] bg-[var(--surface)] p-4">
+            <div className="text-[11px] font-medium text-[var(--ink-3)]">A pagar</div>
+            <div className="num mt-1.5 text-[24px] font-light tracking-[-0.02em] text-[var(--ink)]">
+              {formatBrl(pagOpen)}
+            </div>
+            <div className="mt-1 text-[11px] text-[var(--ink-3)]">Todos os compromissos em aberto</div>
+          </div>
+          <div className="rounded-[20px] border border-[var(--line)] bg-[var(--surface)] p-4">
+            <div className="text-[11px] font-medium text-[var(--ink-3)]">Vencidos</div>
+            <div className="num mt-1.5 text-[24px] font-light tracking-[-0.02em] text-[var(--red-ink)]">
+              {formatBrl(sum(overdue))}
+            </div>
+            <div className="mt-1 text-[11px] text-[var(--ink-3)]">{overdue.length} título(s) vencido(s)</div>
+          </div>
+        </div>
       </div>
 
       <div className="liquid-glass-pill-panel inline-flex max-w-full flex-wrap rounded-2xl p-1 sm:rounded-full">
@@ -412,7 +808,10 @@ export const FinanceView: React.FC = () => {
             key={k}
             type="button"
             aria-pressed={tab === k}
-            onClick={() => setTab(k)}
+            onClick={() => {
+              setTab(k);
+              setCarryoverFilter(null);
+            }}
             className={`pressable relative rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors duration-150 ${
               tab === k ? 'text-white' : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
             }`}
@@ -655,6 +1054,109 @@ export const FinanceView: React.FC = () => {
         </div>
       ) : (
         <div className="space-y-3">
+          {/* Filtro temporal histórico (Todos | Dia | Mês | Ano | Período) + chip de alerta ativo */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <div
+                role="group"
+                aria-label="Filtrar lançamentos por período"
+                className="liquid-glass-pill-panel inline-flex max-w-full flex-wrap rounded-2xl p-0.5 sm:rounded-full"
+              >
+                {LEDGER_PERIOD_LABELS.map(([modeKey, label]) => (
+                  <button
+                    key={modeKey}
+                    type="button"
+                    aria-pressed={ledgerPeriodMode === modeKey && !carryoverFilter}
+                    onClick={() => {
+                      setCarryoverFilter(null);
+                      setLedgerPeriodMode(modeKey);
+                    }}
+                    className={`pressable rounded-full px-3 py-1 text-[11px] font-medium transition-colors duration-150 ${
+                      ledgerPeriodMode === modeKey && !carryoverFilter
+                        ? 'clay-nav-active-pill font-semibold text-[var(--ink)]'
+                        : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              {carryoverFilter ? (
+                <button
+                  type="button"
+                  data-testid="clear-carryover-filter"
+                  onClick={() => setCarryoverFilter(null)}
+                  className="pressable inline-flex items-center gap-1 rounded-full border border-[var(--accent)]/45 bg-[var(--accent-soft)] px-3 py-1 text-[11px] font-semibold text-[var(--ink)]"
+                >
+                  <span>{CARRYOVER_FILTER_LABELS[carryoverFilter]}</span>
+                  <X className="h-3 w-3" />
+                </button>
+              ) : null}
+            </div>
+
+            {!carryoverFilter ? (
+              <div className="flex flex-wrap items-center gap-2">
+                {ledgerPeriodMode === 'dia' ? (
+                  <input
+                    type="date"
+                    aria-label="Filtrar lançamentos por dia"
+                    value={ledgerDay}
+                    onChange={(e) => setLedgerDay(e.target.value)}
+                    className="h-8 rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs text-[var(--ink)] outline-none focus:border-[var(--accent)]"
+                  />
+                ) : null}
+                {ledgerPeriodMode === 'mes' ? (
+                  <input
+                    type="month"
+                    aria-label="Filtrar lançamentos por mês"
+                    value={ledgerMonth}
+                    onChange={(e) => setLedgerMonth(e.target.value)}
+                    className="h-8 rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs text-[var(--ink)] outline-none focus:border-[var(--accent)]"
+                  />
+                ) : null}
+                {ledgerPeriodMode === 'ano' ? (
+                  <select
+                    aria-label="Filtrar lançamentos por ano"
+                    value={ledgerYear}
+                    onChange={(e) => setLedgerYear(e.target.value)}
+                    className="h-8 rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs text-[var(--ink)] outline-none focus:border-[var(--accent)]"
+                  >
+                    {forecastYears.map((yr) => (
+                      <option key={yr} value={yr}>
+                        {yr}
+                      </option>
+                    ))}
+                  </select>
+                ) : null}
+                {ledgerPeriodMode === 'periodo' ? (
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--ink-3)]">
+                    <label className="inline-flex items-center gap-1">
+                      De
+                      <input
+                        type="date"
+                        aria-label="Data inicial dos lançamentos"
+                        value={ledgerFrom}
+                        onChange={(e) => setLedgerFrom(e.target.value)}
+                        className="h-8 rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 text-xs text-[var(--ink)] outline-none focus:border-[var(--accent)]"
+                      />
+                    </label>
+                    <label className="inline-flex items-center gap-1">
+                      Até
+                      <input
+                        type="date"
+                        aria-label="Data final dos lançamentos"
+                        value={ledgerTo}
+                        onChange={(e) => setLedgerTo(e.target.value)}
+                        className="h-8 rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 text-xs text-[var(--ink)] outline-none focus:border-[var(--accent)]"
+                      />
+                    </label>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="relative w-full sm:max-w-md sm:flex-1">
               <Search className="pointer-events-none absolute top-1/2 left-3.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ink-3)]" />
@@ -743,12 +1245,7 @@ export const FinanceView: React.FC = () => {
                                   {
                                     id: 'settle',
                                     label: 'Dar baixa / Liquidar título',
-                                    onSelect: () => {
-                                      setSettleTarget(f);
-                                      setSettleForma(f.forma || FORMAS[0]);
-                                      setSettleDate(todayIso());
-                                      setSettleProof('');
-                                    },
+                                    onSelect: () => openSettleModal(f),
                                   },
                                   {
                                     id: 'cancel',
@@ -822,9 +1319,16 @@ export const FinanceView: React.FC = () => {
                           ✓ Pagamento já executado · {formatDateBr(f.pagoEm)}
                         </span>
                       ) : d !== null && d < 0 ? (
-                        <span className="rounded-full bg-[var(--red-soft)] px-2.5 py-0.5 text-[10.5px] font-semibold text-[var(--red-ink)]">
-                          Vencido {-d}d
-                        </span>
+                        <div className="flex flex-wrap items-center gap-1">
+                          <span className="rounded-full bg-[var(--red-soft)] px-2.5 py-0.5 text-[10.5px] font-semibold text-[var(--red-ink)]">
+                            Vencido {-d}d
+                          </span>
+                          {f.vencimento.slice(0, 10) < kpiBounds.fromIso ? (
+                            <span className="rounded-full bg-[var(--amber-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--amber-ink)]">
+                              Mês anterior
+                            </span>
+                          ) : null}
+                        </div>
                       ) : (
                         <span className="rounded-full bg-[var(--surface-subtle)] px-2.5 py-0.5 text-[10.5px] font-medium text-[var(--ink-2)]">
                           Em aberto
@@ -835,7 +1339,19 @@ export const FinanceView: React.FC = () => {
                       {f.cancelado ? (
                         <span className="text-[11px] font-medium text-[var(--ink-3)]">Histórico</span>
                       ) : f.pago ? (
-                        <div className="inline-flex items-center gap-1">
+                        <div className="inline-flex flex-wrap items-center justify-end gap-1">
+                          {f.comprovanteAnexoId ? (
+                            <button
+                              type="button"
+                              aria-label={`Ver comprovante ${f.codigo}`}
+                              onClick={() => {
+                                void handleOpenAttachedReceipt(f);
+                              }}
+                              className="pressable inline-flex items-center gap-1 rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-semibold text-[var(--ink)] hover:bg-[var(--accent-soft)]"
+                            >
+                              <Paperclip className="h-3 w-3 text-[var(--accent-text)]" /> Comprovante
+                            </button>
+                          ) : null}
                           <button
                             type="button"
                             onClick={() =>
@@ -906,12 +1422,7 @@ export const FinanceView: React.FC = () => {
                           ) : null}
                           <button
                             type="button"
-                            onClick={() => {
-                              setSettleTarget(f);
-                              setSettleForma(f.forma || FORMAS[0]);
-                              setSettleDate(todayIso());
-                              setSettleProof('');
-                            }}
+                            onClick={() => openSettleModal(f)}
                             className="pressable inline-flex items-center gap-1 rounded-full bg-[var(--ink)] px-3 py-1 text-xs font-semibold text-white"
                           >
                             <Check className="h-3.5 w-3.5 text-[var(--accent-ink)]" /> Baixar
@@ -1171,7 +1682,7 @@ export const FinanceView: React.FC = () => {
       </Modal>
       <Modal
         open={Boolean(settleTarget)}
-        onClose={() => setSettleTarget(null)}
+        onClose={closeSettleModal}
         size="sm"
         title={settleTarget ? `Registrar baixa · ${settleTarget.codigo}` : 'Registrar baixa'}
         subtitle={settleTarget ? `${settleTarget.descricao} · ${formatBrl(settleTarget.valorCents)}` : ''}
@@ -1179,7 +1690,7 @@ export const FinanceView: React.FC = () => {
           <>
             <button
               type="button"
-              onClick={() => setSettleTarget(null)}
+              onClick={closeSettleModal}
               className="pressable rounded-full border border-[var(--line)] px-4 py-2 text-xs font-medium"
             >
               Cancelar
@@ -1187,20 +1698,13 @@ export const FinanceView: React.FC = () => {
             <span className="flex-1" />
             <button
               type="button"
+              disabled={settleBusy}
               onClick={() => {
-                if (!settleTarget) return;
-                const ok =
-                  settleTarget.ref && settleTarget.tipo === 'receber'
-                    ? autoSettleOrder(settleTarget.ref, settleForma, settleProof, settleTarget.id)
-                    : settleFin(settleTarget.id, settleDate, settleForma, settleProof);
-                if (ok) {
-                  setSettleTarget(null);
-                  setSettleProof('');
-                }
+                void handleConfirmSettle();
               }}
-              className="pressable rounded-full bg-[var(--ink)] px-5 py-2 text-xs font-semibold text-white"
+              className="pressable rounded-full bg-[var(--ink)] px-5 py-2 text-xs font-semibold text-white disabled:opacity-50"
             >
-              Confirmar pagamento
+              {settleBusy ? 'Confirmando…' : 'Confirmar pagamento'}
             </button>
           </>
         }
@@ -1234,16 +1738,110 @@ export const FinanceView: React.FC = () => {
             </label>
             <label className="block">
               <span className="mb-1 block font-medium text-[var(--ink-2)]">
-                Comprovante real (E2E Pix / NSU Cartão / Recibo){settleTarget.tipo === 'receber' && (settleForma.toLowerCase().includes('pix') || settleForma.toLowerCase().includes('cart')) ? ' *' : ''}
+                Comprovante real (E2E Pix / NSU Cartão / Recibo)
+                {settleTarget.tipo === 'receber' &&
+                !settleReceiptFile &&
+                (settleForma.toLowerCase().includes('pix') || settleForma.toLowerCase().includes('cart'))
+                  ? ' *'
+                  : ''}
               </span>
               <input
                 aria-label="Comprovante da liquidação"
                 value={settleProof}
                 onChange={(e) => setSettleProof(e.target.value)}
-                placeholder="Ex: E2E123456 ou NSU 889911"
+                placeholder="Ex: E2E123456 ou NSU 889911 (opcional se anexar arquivo)"
                 className="mono h-9 w-full rounded-xl border border-[var(--line-strong)] px-3"
               />
             </label>
+
+            <div className="space-y-2 rounded-2xl border border-[var(--line)] bg-[var(--surface-muted)]/60 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="font-semibold text-[var(--ink)]">
+                    Comprovante Pix/Cartão (Imagem ou PDF)
+                  </div>
+                  <div className="text-[11px] text-[var(--ink-3)]">
+                    Anexe foto, print ou PDF do recibo para validar e arquivar a baixa.
+                  </div>
+                </div>
+                <input
+                  ref={receiptInputRef}
+                  type="file"
+                  data-testid="settle-receipt-input"
+                  aria-label="Upload de comprovante Pix ou Cartão"
+                  accept={RECEIPT_ACCEPT_ATTR}
+                  onChange={(e) => {
+                    void handlePickReceiptFile(e.target.files);
+                  }}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  disabled={settleBusy}
+                  onClick={() => receiptInputRef.current?.click()}
+                  className="pressable inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-[11px] font-semibold text-[var(--ink)] disabled:opacity-50"
+                >
+                  <Upload className="h-3.5 w-3.5 text-[var(--accent-text)]" />
+                  {settleReceiptFile ? 'Trocar arquivo' : 'Anexar imagem/PDF'}
+                </button>
+              </div>
+
+              {settleReceiptFile ? (
+                <div
+                  data-testid="settle-receipt-preview"
+                  className="flex items-center justify-between gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-2"
+                >
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    {settleReceiptFile.dataUrl.startsWith('data:image/') ? (
+                      <img
+                        src={settleReceiptFile.dataUrl}
+                        alt={settleReceiptFile.meta.nome}
+                        className="h-10 w-10 shrink-0 rounded-lg border border-[var(--line)] object-cover"
+                      />
+                    ) : (
+                      <div className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[var(--accent-soft)] text-[var(--accent-text)]">
+                        <FileText className="h-4 w-4" />
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <div className="truncate font-semibold text-[var(--ink)]">
+                        {settleReceiptFile.meta.nome}
+                      </div>
+                      <div className="text-[10.5px] text-[var(--ink-3)]">
+                        {settleReceiptFile.meta.ext.toUpperCase()} · {formatReceiptBytes(settleReceiptFile.meta.tamanho)}
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Remover comprovante anexado"
+                    onClick={() => setSettleReceiptFile(null)}
+                    className="pressable grid h-7 w-7 shrink-0 place-items-center rounded-full text-[var(--ink-3)] hover:bg-[var(--red-soft)] hover:text-[var(--red-ink)]"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ) : null}
+            </div>
+
+            <div
+              data-testid="gateway-status-note"
+              className="rounded-xl border border-[var(--line)] bg-[var(--surface-muted)] px-3 py-2 text-[11px] leading-relaxed text-[var(--ink-2)]"
+            >
+              {gatewayConfigured ? (
+                <span>
+                  <strong className="text-[var(--green-ink)]">Webhook configurado:</strong>{' '}
+                  conciliação automática via provedor ativo em{' '}
+                  <code className="mono">VITE_PAYMENT_WEBHOOK_URL</code>.
+                </span>
+              ) : (
+                <span>
+                  <strong className="text-[var(--ink)]">Baixa manual / comprovante:</strong>{' '}
+                  o BR Code Pix estático do Sicoob não envia confirmação automática ao navegador.{' '}
+                  {UNCONFIGURED_GATEWAY_MESSAGE}
+                </span>
+              )}
+            </div>
           </div>
         ) : null}
       </Modal>
@@ -1410,6 +2008,21 @@ export const FinanceView: React.FC = () => {
               </div>
             ) : null}
           </div>
+        ) : null}
+      </Modal>
+      <Modal
+        open={Boolean(receiptPreview)}
+        onClose={() => setReceiptPreview(null)}
+        size="wide"
+        title={receiptPreview?.name ?? 'Comprovante'}
+        subtitle="Visualização segura do comprovante anexado na baixa financeira"
+      >
+        {receiptPreview ? (
+          <DocumentPreviewFrame
+            name={receiptPreview.name}
+            ext={receiptPreview.ext}
+            dataUrl={receiptPreview.dataUrl}
+          />
         ) : null}
       </Modal>
       <PrintPreviewModal doc={printDoc} onClose={() => setPrintDoc(null)} />

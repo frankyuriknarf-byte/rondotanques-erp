@@ -701,3 +701,321 @@ export function exportAuditBlockCsv(block: AuditBlock, monthLabel = 'todos'): st
 
   return [headers, ...rows].map((row) => row.map(neutralizeCsvCell).join(';')).join('\n');
 }
+
+export type AuditCategoryId =
+  | 'cadastros'
+  | 'veiculos'
+  | 'usuarios'
+  | 'cancelamentos'
+  | 'estornos'
+  | 'financeiro'
+  | 'estoque'
+  | 'seguranca'
+  | 'alertas'
+  | 'documentos'
+  | 'sistema';
+
+export interface AuditCategoryMeta {
+  readonly id: AuditCategoryId;
+  readonly label: string;
+}
+
+export const AUDIT_CATEGORY_MAP: Record<AuditCategoryId, AuditCategoryMeta> = {
+  cadastros: { id: 'cadastros', label: 'Cadastros' },
+  veiculos: { id: 'veiculos', label: 'Veículos' },
+  usuarios: { id: 'usuarios', label: 'Usuários' },
+  cancelamentos: { id: 'cancelamentos', label: 'Cancelamentos' },
+  estornos: { id: 'estornos', label: 'Estornos' },
+  financeiro: { id: 'financeiro', label: 'Financeiro' },
+  estoque: { id: 'estoque', label: 'Estoque' },
+  seguranca: { id: 'seguranca', label: 'Segurança' },
+  alertas: { id: 'alertas', label: 'Alertas' },
+  documentos: { id: 'documentos', label: 'Documentos' },
+  sistema: { id: 'sistema', label: 'Sistema' },
+};
+
+/** Classifica qualquer evento da linha do tempo em uma categoria navegável de filtro. */
+export function classifyAuditCategory(entry: AuditEntry): AuditCategoryId {
+  const acao = normText(entry.acao).toUpperCase();
+  const ent = normText(entry.entidade);
+  const det = normText(entry.detalhe);
+
+  if (/ESTORNO|DEVOLU/.test(acao)) return 'estornos';
+  if (/CANCEL|REABRIR|PERDIDO/.test(acao)) return 'cancelamentos';
+  if (
+    /AUDITORIA_PROTEGIDA|BLOQUEIO|DUPLICIDADE|AUTORIZACAO_SEGURA|FRAUDE|BURLA|ACESSO_NEGADO|TENTATIVA/.test(acao) ||
+    det.includes('tentativa bloqueada') ||
+    det.includes('adulteracao')
+  ) {
+    return 'seguranca';
+  }
+  if (
+    ent === 'usuario' ||
+    ent === 'usuarios' ||
+    ent === 'auth' ||
+    /LOGIN|LOGOUT|SENHA|PERMISSAO|USUARIO|SESSAO/.test(acao)
+  ) {
+    return 'usuarios';
+  }
+  if (ent === 'veiculo' || ent === 'veiculos' || /VEICULO|FROTA|PLACA|TRANSFERIR_VEICULO/.test(acao)) {
+    return 'veiculos';
+  }
+  if (
+    ent === 'alerta' ||
+    ent === 'alertas' ||
+    ent === 'anomalia' ||
+    /ALERTA|ANOMALIA|CIENTE|ADIAR|INSPECAO|REPROV|RETRABALHO|ERRO/.test(acao)
+  ) {
+    return 'alertas';
+  }
+  if (
+    ent === 'estoque' ||
+    ent === 'compra' ||
+    ent === 'material' ||
+    ent === 'lote' ||
+    /ESTOQUE|LOTE|CONSUMO|DEFICIT|COMPRA|RECEBER_MATERIAL/.test(acao)
+  ) {
+    return 'estoque';
+  }
+  if (
+    ent === 'financeiro' ||
+    /BAIXA|PAGAMENTO|DINHEIRO|PIX|BOLETO|DESCONTO|PRECO|SUPLEMENTO|RECEBIMENTO/.test(acao)
+  ) {
+    return 'financeiro';
+  }
+  if (
+    ent === 'documento' ||
+    ent === 'anexo' ||
+    ent === 'backup' ||
+    /DOCUMENTO|ANEXO|IMPRIM|EXPORTAR|BACKUP|NOTA_FISCAL|XML|PDF|COMPROVANTE|RELATORIO|GARANTIA/.test(acao)
+  ) {
+    return 'documentos';
+  }
+  if (
+    ent === 'cliente' ||
+    ent === 'fornecedor' ||
+    ent === 'produto' ||
+    ent === 'servico' ||
+    ent === 'equipe' ||
+    ent === 'colaborador' ||
+    ent === 'ativo' ||
+    /CLIENTE|FORNECEDOR|SERVICO|PRODUTO|CADASTRO|EQUIPE|COLABORADOR/.test(acao)
+  ) {
+    return 'cadastros';
+  }
+  return 'sistema';
+}
+
+export interface PersistentFraudPattern {
+  id: string;
+  severity: 'critico' | 'atencao';
+  actor: string;
+  title: string;
+  detail: string;
+  count: number;
+  windowLabel: string;
+  refs: string[];
+}
+
+const HOUR_MS = 60 * 60_000;
+const DAY_MS = 24 * HOUR_MS;
+const MAX_PATTERN_REFS = 12;
+
+function uniqueEntryRefs(entries: readonly AuditEntry[]): string[] {
+  const seen = new Set<string>();
+  const refs: string[] = [];
+  for (const e of entries) {
+    const label = e.ref.trim() || `#${e.n}`;
+    if (!seen.has(label)) {
+      seen.add(label);
+      refs.push(label);
+      if (refs.length >= MAX_PATTERN_REFS) break;
+    }
+  }
+  return refs;
+}
+
+function findLargestWindow(sortedEntries: readonly AuditEntry[], windowMs: number): AuditEntry[] {
+  let best: AuditEntry[] = [];
+  let start = 0;
+  for (let end = 0; end < sortedEntries.length; end++) {
+    const endEntry = sortedEntries[end];
+    if (!endEntry) continue;
+    while (start < end) {
+      const startEntry = sortedEntries[start];
+      if (!startEntry || endEntry.ts - startEntry.ts > windowMs) {
+        start++;
+      } else {
+        break;
+      }
+    }
+    const size = end - start + 1;
+    if (size > best.length) {
+      best = sortedEntries.slice(start, end + 1);
+    }
+  }
+  return best;
+}
+
+function hasProofMetadata(entry: AuditEntry): boolean {
+  const extra = entry.extra;
+  if (extra) {
+    for (const key of ['comprovante', 'comprovanteAnexoId', 'comprovanteNome', 'proofRef', 'e2e', 'nsu']) {
+      const val = extra[key];
+      if (typeof val === 'string' && val.trim().length > 0) return true;
+    }
+  }
+  const det = normText(entry.detalhe);
+  return det.includes('comprovante:') || det.includes('e2e:') || det.includes('nsu:');
+}
+
+function isSensitiveFinancialAttempt(entry: AuditEntry): boolean {
+  const acao = normText(entry.acao).toUpperCase();
+  return /(ESTORNO|CANCELAR|AUTORIZACAO_SEGURA|EXCLUIR|INATIVAR|DINHEIRO)/.test(acao);
+}
+
+function isReversalOrCancel(entry: AuditEntry): boolean {
+  const acao = normText(entry.acao).toUpperCase();
+  return /(ESTORNO|CANCELAR|DEVOLU)/.test(acao);
+}
+
+function isTamperOrBlockEvent(entry: AuditEntry): boolean {
+  const acao = normText(entry.acao).toUpperCase();
+  return /(AUDITORIA_PROTEGIDA|BLOQUEIO_ACESSO|DUPLICIDADE_AUTORIZADA|FRAUDE|BURLA|ACESSO_NEGADO)/.test(acao);
+}
+
+function isFailedOrSensitiveAuth(entry: AuditEntry): boolean {
+  if (isTamperOrBlockEvent(entry)) return false;
+  const acao = normText(entry.acao).toUpperCase();
+  const ent = normText(entry.entidade);
+  const det = normText(entry.detalhe);
+  if (/(LOGIN_FALH|FALHA_LOGIN|SENHA_INVALIDA|AUTH_FALH|ACESSO_BLOQUEADO|AUTORIZACAO_NEGADA|AUTORIZACAO_SEGURA)/.test(acao)) {
+    return true;
+  }
+  return (
+    (ent === 'usuario' || ent === 'seguranca' || ent === 'auth') &&
+    (det.includes('falh') || det.includes('senha invalida') || det.includes('negad') || det.includes('bloquead'))
+  );
+}
+
+function isBatchCancelOrDelete(entry: AuditEntry): boolean {
+  const acao = normText(entry.acao).toUpperCase();
+  return /(CANCELAR|EXCLUIR|INATIVAR)/.test(acao);
+}
+
+function isCashWithoutProof(entry: AuditEntry): boolean {
+  const acao = normText(entry.acao).toUpperCase();
+  const ent = normText(entry.entidade);
+  const det = normText(entry.detalhe);
+  const cashEvent = (ent === 'financeiro' && /BAIXA|DINHEIRO/.test(acao) && det.includes('dinheiro')) || acao === 'DINHEIRO';
+  return cashEvent && !hasProofMetadata(entry);
+}
+
+/** Detecta padrões persistentes de risco ou tentativas repetidas na trilha de auditoria. */
+export function detectPersistentFraudPatterns(audit: readonly AuditEntry[]): PersistentFraudPattern[] {
+  const byActor = new Map<string, AuditEntry[]>();
+  for (const entry of audit) {
+    if (!Number.isFinite(entry.ts) || entry.ts <= 0) continue;
+    const actor = entry.user.trim() || 'Sem usuário';
+    const bucket = byActor.get(actor);
+    if (bucket) bucket.push(entry);
+    else byActor.set(actor, [entry]);
+  }
+
+  const patterns: PersistentFraudPattern[] = [];
+
+  for (const [actor, rawEntries] of byActor.entries()) {
+    const sorted = [...rawEntries].sort((a, b) => a.ts - b.ts);
+    const actorKey = normText(actor).replace(/\s+/g, '-') || 'sem-usuario';
+
+    const rapidFinancial = findLargestWindow(sorted.filter(isSensitiveFinancialAttempt), HOUR_MS);
+    if (rapidFinancial.length >= 3) {
+      patterns.push({
+        id: `rapid-fin-${actorKey}`,
+        severity: 'critico',
+        actor,
+        title: 'Tentativas persistentes financeiras/estorno',
+        detail: `${actor} executou ${rapidFinancial.length} ações sensíveis (estorno, cancelamento, autorização, exclusão, inativação ou dinheiro) em até 60 minutos.`,
+        count: rapidFinancial.length,
+        windowLabel: '60 min',
+        refs: uniqueEntryRefs(rapidFinancial),
+      });
+    }
+
+    const reversals24h = findLargestWindow(sorted.filter(isReversalOrCancel), DAY_MS);
+    if (reversals24h.length >= 2) {
+      const hasMultipleEstornos = reversals24h.filter((e) => normText(e.acao).toUpperCase().includes('ESTORNO')).length >= 2;
+      patterns.push({
+        id: `reversals-24h-${actorKey}`,
+        severity: reversals24h.length >= 3 || hasMultipleEstornos ? 'critico' : 'atencao',
+        actor,
+        title: 'Estornos ou cancelamentos repetidos',
+        detail: `${actor} registrou ${reversals24h.length} estornos/cancelamentos em um intervalo de 24 horas.`,
+        count: reversals24h.length,
+        windowLabel: '24 h',
+        refs: uniqueEntryRefs(reversals24h),
+      });
+    }
+
+    const blocks = sorted.filter(isTamperOrBlockEvent);
+    if (blocks.length > 0) {
+      patterns.push({
+        id: `block-burla-${actorKey}`,
+        severity: 'critico',
+        actor,
+        title: 'Tentativa de burla ou bloqueio antifraude',
+        detail: `${actor} acionou ${blocks.length} evento(s) de proteção (${uniqueEntryRefs(blocks).slice(0, 3).join(', ')}).`,
+        count: blocks.length,
+        windowLabel: 'Histórico',
+        refs: uniqueEntryRefs(blocks),
+      });
+    }
+
+    const authBurst = findLargestWindow(sorted.filter(isFailedOrSensitiveAuth), HOUR_MS);
+    if (authBurst.length >= 2) {
+      patterns.push({
+        id: `auth-burst-${actorKey}`,
+        severity: authBurst.length >= 3 ? 'critico' : 'atencao',
+        actor,
+        title: 'Falhas ou autorizações sensíveis repetidas',
+        detail: `${actor} registrou ${authBurst.length} eventos sensíveis/falhas de autenticação em até 60 minutos.`,
+        count: authBurst.length,
+        windowLabel: '60 min',
+        refs: uniqueEntryRefs(authBurst),
+      });
+    }
+
+    const batchDeletes = findLargestWindow(sorted.filter(isBatchCancelOrDelete), DAY_MS);
+    if (batchDeletes.length >= 4) {
+      patterns.push({
+        id: `batch-cancel-${actorKey}`,
+        severity: 'critico',
+        actor,
+        title: 'Cancelamento ou exclusão em lote',
+        detail: `${actor} acumulou ${batchDeletes.length} cancelamentos/exclusões/inativações em 24 horas.`,
+        count: batchDeletes.length,
+        windowLabel: '24 h',
+        refs: uniqueEntryRefs(batchDeletes),
+      });
+    }
+
+    const cashNoProof = sorted.filter(isCashWithoutProof);
+    if (cashNoProof.length > 0) {
+      patterns.push({
+        id: `cash-noproof-${actorKey}`,
+        severity: cashNoProof.length >= 2 ? 'critico' : 'atencao',
+        actor,
+        title: 'Baixa em dinheiro sem comprovante',
+        detail: `${actor} realizou ${cashNoProof.length} movimentação(ões) em dinheiro físico sem referência de comprovante.`,
+        count: cashNoProof.length,
+        windowLabel: 'Histórico',
+        refs: uniqueEntryRefs(cashNoProof),
+      });
+    }
+  }
+
+  return patterns.sort((a, b) => {
+    if (a.severity !== b.severity) return a.severity === 'critico' ? -1 : 1;
+    return b.count - a.count || a.title.localeCompare(b.title);
+  });
+}

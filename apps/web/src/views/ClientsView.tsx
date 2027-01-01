@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowRightLeft, FileText, History, MapPin, Pencil, Plus, Search, Trash2, Truck, Users } from 'lucide-react';
+import { buildGoogleMapsUrl } from '../domain/brLookup.js';
 import { calcOrderTotals } from '../domain/calc.js';
 import { formatDateTimeBr, formatDoc, formatPhone, normText } from '../domain/dates.js';
 import { buildClientStatementHtml } from '../domain/documents.js';
@@ -18,12 +19,6 @@ import { Drawer } from '../components/ui/Overlays.js';
 
 interface ClientsViewProps {
   onOpenOrder: (orderId: string) => void;
-}
-
-function buildMapsHref(endereco?: string, cidade?: string): string | null {
-  const query = [endereco?.trim(), cidade?.trim()].filter(Boolean).join(', ');
-  if (!query) return null;
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
 }
 
 export const ClientsView: React.FC<ClientsViewProps> = ({ onOpenOrder }) => {
@@ -499,7 +494,13 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ onOpenOrder }) => {
         }
       >
         {selected ? (() => {
-          const selectedMapsHref = buildMapsHref(selected.endereco, selected.cidade);
+          const selectedMapsHref = buildGoogleMapsUrl({
+            endereco: selected.endereco,
+            numero: selected.numero,
+            bairro: selected.bairro,
+            cidade: selected.cidade,
+            cep: selected.cep,
+          });
           return (
           <div className="space-y-5 text-xs">
             <div className="flex flex-wrap gap-2">

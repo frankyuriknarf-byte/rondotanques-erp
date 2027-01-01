@@ -15,17 +15,21 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import {
+  AUDIT_CATEGORY_MAP,
   buildAuditBlocks,
+  classifyAuditCategory,
+  detectPersistentFraudPatterns,
   exportAuditBlockCsv,
   listAuditMonths,
   type AuditBlock,
   type AuditBlockId,
   type AuditBlockItem,
+  type AuditCategoryId,
   type AuditGroupMode,
   type AuditRiskLevel,
 } from '../domain/auditBlocks.js';
 import { ALERT_CLASSES } from '../domain/constants.js';
-import { formatDateTimeSecBr, monthNamePt, normText, todayIso } from '../domain/dates.js';
+import { formatDateTimeSecBr, isoOfTs, monthNamePt, normText, todayIso } from '../domain/dates.js';
 import { buildAuditEntryReportHtml } from '../domain/documents.js';
 import { formatBrl } from '../domain/money.js';
 import type { AuditEntry } from '../domain/types.js';
@@ -71,6 +75,51 @@ const RISK_LEVEL_LABEL: Record<AuditRiskLevel, string> = {
   alto: 'Alto',
   critico: 'Crítico',
 };
+
+type TimelinePeriodMode = 'todos' | 'dia' | 'mes' | 'ano' | 'periodo';
+
+const TIMELINE_CATEGORY_PILLS: ReadonlyArray<readonly ['todos' | AuditCategoryId, string]> = [
+  ['todos', 'Todos'],
+  ['cadastros', AUDIT_CATEGORY_MAP.cadastros.label],
+  ['veiculos', AUDIT_CATEGORY_MAP.veiculos.label],
+  ['usuarios', AUDIT_CATEGORY_MAP.usuarios.label],
+  ['cancelamentos', AUDIT_CATEGORY_MAP.cancelamentos.label],
+  ['estornos', AUDIT_CATEGORY_MAP.estornos.label],
+  ['financeiro', AUDIT_CATEGORY_MAP.financeiro.label],
+  ['estoque', AUDIT_CATEGORY_MAP.estoque.label],
+  ['seguranca', AUDIT_CATEGORY_MAP.seguranca.label],
+  ['alertas', AUDIT_CATEGORY_MAP.alertas.label],
+  ['documentos', AUDIT_CATEGORY_MAP.documentos.label],
+  ['sistema', AUDIT_CATEGORY_MAP.sistema.label],
+];
+
+const TIMELINE_PERIOD_MODES: ReadonlyArray<readonly [TimelinePeriodMode, string]> = [
+  ['todos', 'Todos'],
+  ['dia', 'Dia'],
+  ['mes', 'Mês'],
+  ['ano', 'Ano'],
+  ['periodo', 'Período'],
+];
+
+function matchesTimelinePeriod(
+  ts: number,
+  mode: TimelinePeriodMode,
+  day: string,
+  month: string,
+  year: string,
+  from: string,
+  to: string,
+): boolean {
+  if (mode === 'todos') return true;
+  if (!Number.isFinite(ts) || ts <= 0) return false;
+  const iso = isoOfTs(ts);
+  if (mode === 'dia') return !day || iso === day;
+  if (mode === 'mes') return !month || iso.slice(0, 7) === month;
+  if (mode === 'ano') return !year || iso.slice(0, 4) === year;
+  if (from && iso < from) return false;
+  if (to && iso > to) return false;
+  return true;
+}
 
 const AuditBlockPanel: React.FC<{
   block: AuditBlock;
@@ -280,13 +329,29 @@ export const AuditView: React.FC = () => {
   const [query, setQuery] = useState('');
   const [mode, setMode] = useState<'timeline' | 'blocos'>('timeline');
   const [monthFilter, setMonthFilter] = useState<string>('todos');
+  const [categoryFilter, setCategoryFilter] = useState<'todos' | AuditCategoryId>('todos');
+  const [periodMode, setPeriodMode] = useState<TimelinePeriodMode>('todos');
+  const [periodDay, setPeriodDay] = useState<string>(() => todayIso());
+  const [periodMonth, setPeriodMonth] = useState<string>(() => todayIso().slice(0, 7));
+  const [periodYear, setPeriodYear] = useState<string>(() => todayIso().slice(0, 4));
+  const [periodFrom, setPeriodFrom] = useState<string>('');
+  const [periodTo, setPeriodTo] = useState<string>('');
   const [activeBlockId, setActiveBlockId] = useState<AuditBlockId>('cancelamentos');
   const [groupMode, setGroupMode] = useState<AuditGroupMode>('ator');
   const [selectedEntry, setSelectedEntry] = useState<AuditEntry | null>(null);
   const [printDoc, setPrintDoc] = useState<PrintDocumentPayload | null>(null);
 
   const chainCheck = useMemo(() => verifyAuditChain(db), [db]);
+  const persistentPatterns = useMemo(() => detectPersistentFraudPatterns(db.audit), [db.audit]);
+  const duplicateSeqSet = useMemo(() => new Set(chainCheck.duplicateSequences ?? []), [chainCheck.duplicateSequences]);
   const availableMonths = useMemo(() => listAuditMonths(db), [db]);
+  const availableYears = useMemo(() => {
+    const years = new Set<string>([todayIso().slice(0, 4)]);
+    for (const ym of availableMonths) {
+      years.add(ym.slice(0, 4));
+    }
+    return [...years].sort((a, b) => b.localeCompare(a));
+  }, [availableMonths]);
   const blocks = useMemo(
     () => buildAuditBlocks(db, { month: monthFilter, groupBy: groupMode }),
     [db, monthFilter, groupMode],
@@ -299,11 +364,17 @@ export const AuditView: React.FC = () => {
       .slice()
       .reverse()
       .filter((e) => {
+        if (categoryFilter !== 'todos' && classifyAuditCategory(e) !== categoryFilter) {
+          return false;
+        }
+        if (!matchesTimelinePeriod(e.ts, periodMode, periodDay, periodMonth, periodYear, periodFrom, periodTo)) {
+          return false;
+        }
         if (!q) return true;
         return normText(`${e.n} ${e.id} ${e.user} ${e.acao} ${e.entidade} ${e.ref} ${e.detalhe} ${e.hash}`).includes(q);
       })
       .slice(0, 150);
-  }, [db.audit, query]);
+  }, [db.audit, query, categoryFilter, periodMode, periodDay, periodMonth, periodYear, periodFrom, periodTo]);
 
   const openPrintForEntry = (entry: AuditEntry) => {
     setPrintDoc({
@@ -378,8 +449,18 @@ export const AuditView: React.FC = () => {
             type="button"
             onClick={() => {
               const res = verifyAuditChain(db);
-              if (res.ok) notify(`Cadeia íntegra · ${res.count} eventos verificados`);
-              else notify(`Cadeia quebrada no evento ${(res.brokenAt ?? 0) + 1}`, 'error');
+              if (res.ok) {
+                notify(`Cadeia íntegra · ${res.count} eventos verificados`);
+              } else if (res.issueKind === 'sync_branch') {
+                const dupList = res.duplicateSequences?.length
+                  ? ` (${res.duplicateSequences.map((n) => `#${n}`).join(', ')})`
+                  : '';
+                notify(`Divergência de sincronização entre dispositivos${dupList} · hashes íntegros`, 'info');
+              } else if (res.issueKind === 'sequence_gap') {
+                notify(`Lacuna de sequência no evento #${(res.brokenAt ?? 0) + 1} · hashes íntegros`, 'info');
+              } else {
+                notify(`Adulteração crítica de hash no evento #${(res.brokenAt ?? 0) + 1}`, 'error');
+              }
             }}
             className="pressable inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--ink)] px-4 text-xs font-semibold text-white"
           >
@@ -390,20 +471,95 @@ export const AuditView: React.FC = () => {
 
       <div
         data-testid="audit-integrity-banner"
+        data-issue-kind={chainCheck.ok ? 'ok' : chainCheck.issueKind ?? 'hash_mismatch'}
         className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-4 py-2.5 text-xs ${
           chainCheck.ok
             ? 'border-[var(--line-strong)] bg-[var(--surface-muted)] text-[var(--ink)]'
-            : 'border-[var(--red)]/45 bg-[var(--red-soft)] text-[var(--red-ink)]'
+            : chainCheck.issueKind === 'hash_mismatch'
+              ? 'border-[var(--red)]/45 bg-[var(--red-soft)] text-[var(--red-ink)]'
+              : 'border-[var(--amber)]/50 bg-[var(--amber-soft)] text-[var(--amber-ink)]'
         }`}
       >
-        <span className="inline-flex items-center gap-2 font-medium">
-          <ShieldCheck className={`h-4 w-4 shrink-0 ${chainCheck.ok ? 'text-[var(--accent-text)]' : 'text-[var(--red)]'}`} />
-          {chainCheck.ok
-            ? `Cadeia encadeada íntegra e protegida contra exclusão (${chainCheck.count} evento(s) imutáveis).`
-            : `Alerta de integridade: adulteração detectada no evento #${(chainCheck.brokenAt ?? 0) + 1}.`}
+        <span className="inline-flex min-w-0 items-center gap-2 font-medium">
+          {chainCheck.ok ? (
+            <ShieldCheck className="h-4 w-4 shrink-0 text-[var(--accent-text)]" />
+          ) : chainCheck.issueKind === 'hash_mismatch' ? (
+            <AlertTriangle className="h-4 w-4 shrink-0 text-[var(--red)]" />
+          ) : (
+            <AlertTriangle className="h-4 w-4 shrink-0 text-[var(--amber-ink)]" />
+          )}
+          <span className="break-words">
+            {chainCheck.ok
+              ? `Cadeia encadeada íntegra e protegida contra exclusão (${chainCheck.count} evento(s) imutáveis).`
+              : chainCheck.issueKind === 'sync_branch'
+                ? `Divergência de sincronização entre dispositivos${
+                    chainCheck.duplicateSequences && chainCheck.duplicateSequences.length > 0
+                      ? ` · sequência(s) duplicada(s): ${chainCheck.duplicateSequences.map((n) => `#${n}`).join(', ')}`
+                      : ''
+                  }. Hashes individuais íntegros (sem indício de adulteração).`
+                : chainCheck.issueKind === 'sequence_gap'
+                  ? `Lacuna ou evento fora de sequência na posição #${(chainCheck.brokenAt ?? 0) + 1}. Hashes individuais íntegros.`
+                  : `Alerta crítico de integridade: adulteração de hash detectada no evento #${(chainCheck.brokenAt ?? 0) + 1}.`}
+          </span>
         </span>
-        <span className="mono text-[10.5px] font-semibold text-[var(--ink-3)] uppercase">Append-only · Antifraude</span>
+        <span className="mono text-[10.5px] font-semibold uppercase opacity-80">
+          {chainCheck.ok
+            ? 'Registro permanente · Antifraude'
+            : chainCheck.issueKind === 'sync_branch'
+              ? 'Sincronização entre aparelhos'
+              : chainCheck.issueKind === 'sequence_gap'
+                ? 'Revisão de ordem'
+                : 'Adulteração crítica'}
+        </span>
       </div>
+
+      {persistentPatterns.length > 0 ? (
+        <section
+          data-testid="audit-persistent-alerts"
+          className="space-y-2.5 rounded-[22px] border border-[var(--amber)]/45 bg-[var(--surface)] p-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--ink)]">
+              <AlertTriangle className="h-4 w-4 shrink-0 text-[var(--red)]" />
+              Alertas de padrão persistente ({persistentPatterns.length})
+            </h2>
+            <span className="text-[11px] font-medium text-[var(--ink-3)]">
+              Análise automática de recorrência suspeita na trilha
+            </span>
+          </div>
+          <div className="grid gap-2.5 md:grid-cols-2">
+            {persistentPatterns.map((pattern) => (
+              <div
+                key={pattern.id}
+                className={`min-w-0 rounded-2xl border p-3 text-xs ${
+                  pattern.severity === 'critico'
+                    ? 'border-[var(--red)]/45 bg-[var(--red-soft)]/50'
+                    : 'border-[var(--amber)]/45 bg-[var(--amber-soft)]/50'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <span className="font-semibold text-[var(--ink)]">{pattern.title}</span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                      pattern.severity === 'critico'
+                        ? 'bg-[var(--red-soft)] text-[var(--red-ink)]'
+                        : 'bg-[var(--amber-soft)] text-[var(--amber-ink)]'
+                    }`}
+                  >
+                    {pattern.severity === 'critico' ? 'Crítico' : 'Atenção'} · {pattern.count}x / {pattern.windowLabel}
+                  </span>
+                </div>
+                <div className="mt-1 break-words text-[var(--ink-2)]">{pattern.detail}</div>
+                {pattern.refs.length > 0 ? (
+                  <div className="mono mt-1.5 min-w-0 break-all text-[10.5px] text-[var(--ink-3)]">
+                    Ref.: {pattern.refs.join(', ')}
+                  </div>
+                ) : null}
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       {mode === 'blocos' ? (
         <div className="space-y-3">
@@ -456,7 +612,101 @@ export const AuditView: React.FC = () => {
           ) : null}
         </div>
       ) : (
-        <div data-scroll-x="true" className="ios-scroll max-h-[65dvh] overflow-x-auto overflow-y-auto rounded-[22px] border border-[var(--line)] bg-[var(--surface)]">
+        <div className="space-y-3">
+          <div className="space-y-2 rounded-[20px] border border-[var(--line)] bg-[var(--surface)] p-3">
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filtrar eventos por categoria">
+              {TIMELINE_CATEGORY_PILLS.map(([catId, catLabel]) => (
+                <button
+                  key={catId}
+                  type="button"
+                  aria-pressed={categoryFilter === catId}
+                  onClick={() => setCategoryFilter(catId)}
+                  className={`pressable rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                    categoryFilter === catId
+                      ? 'border-[var(--ink)] bg-[var(--ink)] text-white'
+                      : 'border-[var(--line)] bg-[var(--surface)] text-[var(--ink-2)] hover:border-[var(--line-strong)] hover:text-[var(--ink)]'
+                  }`}
+                >
+                  {catLabel}
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-2 border-t border-[var(--line)] pt-2 text-xs">
+              <div className="inline-flex flex-wrap rounded-full border border-[var(--line)] bg-[var(--surface-muted)] p-0.5 text-[11px]" role="group" aria-label="Filtrar eventos por período">
+                {TIMELINE_PERIOD_MODES.map(([pMode, pLabel]) => (
+                  <button
+                    key={pMode}
+                    type="button"
+                    aria-pressed={periodMode === pMode}
+                    onClick={() => setPeriodMode(pMode)}
+                    className={`pressable rounded-full px-2.5 py-1 font-medium transition-colors ${
+                      periodMode === pMode
+                        ? 'bg-[var(--surface)] text-[var(--ink)] shadow-sm'
+                        : 'text-[var(--ink-3)] hover:text-[var(--ink)]'
+                    }`}
+                  >
+                    {pLabel}
+                  </button>
+                ))}
+              </div>
+              {periodMode === 'dia' ? (
+                <input
+                  type="date"
+                  aria-label="Dia da auditoria"
+                  value={periodDay}
+                  onChange={(e) => setPeriodDay(e.target.value)}
+                  className="h-8 rounded-full border border-[var(--line)] bg-[var(--surface)] px-3 text-xs outline-none focus:border-[var(--ink)]"
+                />
+              ) : null}
+              {periodMode === 'mes' ? (
+                <input
+                  type="month"
+                  aria-label="Mês da auditoria"
+                  value={periodMonth}
+                  onChange={(e) => setPeriodMonth(e.target.value)}
+                  className="h-8 rounded-full border border-[var(--line)] bg-[var(--surface)] px-3 text-xs outline-none focus:border-[var(--ink)]"
+                />
+              ) : null}
+              {periodMode === 'ano' ? (
+                <select
+                  aria-label="Ano da auditoria"
+                  value={periodYear}
+                  onChange={(e) => setPeriodYear(e.target.value)}
+                  className="h-8 rounded-full border border-[var(--line)] bg-[var(--surface)] px-3 text-xs outline-none focus:border-[var(--ink)]"
+                >
+                  {availableYears.map((yr) => (
+                    <option key={yr} value={yr}>
+                      {yr}
+                    </option>
+                  ))}
+                </select>
+              ) : null}
+              {periodMode === 'periodo' ? (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <input
+                    type="date"
+                    aria-label="Data inicial da auditoria"
+                    value={periodFrom}
+                    onChange={(e) => setPeriodFrom(e.target.value)}
+                    className="h-8 rounded-full border border-[var(--line)] bg-[var(--surface)] px-3 text-xs outline-none focus:border-[var(--ink)]"
+                  />
+                  <span className="text-[var(--ink-3)]">até</span>
+                  <input
+                    type="date"
+                    aria-label="Data final da auditoria"
+                    value={periodTo}
+                    onChange={(e) => setPeriodTo(e.target.value)}
+                    className="h-8 rounded-full border border-[var(--line)] bg-[var(--surface)] px-3 text-xs outline-none focus:border-[var(--ink)]"
+                  />
+                </div>
+              ) : null}
+              <span className="ml-auto text-[11px] text-[var(--ink-3)]">
+                {entries.length} registro(s) exibido(s)
+              </span>
+            </div>
+          </div>
+
+          <div data-scroll-x="true" className="ios-scroll max-h-[65dvh] overflow-x-auto overflow-y-auto rounded-[22px] border border-[var(--line)] bg-[var(--surface)]">
           <table className="w-full border-collapse text-left text-xs">
             <thead className="sticky top-0 z-10">
               <tr className="border-b border-[var(--line)] bg-[var(--surface-muted)] text-[10px] font-semibold tracking-wider text-[var(--ink-3)] uppercase">
@@ -484,7 +734,17 @@ export const AuditView: React.FC = () => {
                     onClick={() => setSelectedEntry(e)}
                     className="cursor-pointer transition-colors hover:bg-[var(--surface-muted)]"
                   >
-                    <td className="mono px-4 py-2.5 text-[var(--ink-3)]">{e.n}</td>
+                    <td className="mono px-4 py-2.5 text-[var(--ink-3)]">
+                      <span>{e.n}</span>
+                      {duplicateSeqSet.has(e.n) ? (
+                        <span
+                          title="Sequência registrada em sincronização simultânea multi-dispositivo"
+                          className="ml-1 inline-block rounded-full bg-[var(--amber-soft)] px-1.5 py-0.5 text-[9px] font-bold text-[var(--amber-ink)] uppercase"
+                        >
+                          Sync
+                        </span>
+                      ) : null}
+                    </td>
                     <td className="num px-4 py-2.5 whitespace-nowrap text-[var(--ink-2)]">{formatDateTimeSecBr(e.ts)}</td>
                     <td className="px-4 py-2.5 font-medium text-[var(--ink)]">{e.user}</td>
                     <td className="px-4 py-2.5">
@@ -520,6 +780,7 @@ export const AuditView: React.FC = () => {
               )}
             </tbody>
           </table>
+          </div>
         </div>
       )}
 
@@ -537,8 +798,20 @@ export const AuditView: React.FC = () => {
           selectedEntry ? (
             <div className="flex w-full flex-wrap items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--ink-2)]">
-                <ShieldCheck className={`h-3.5 w-3.5 shrink-0 ${chainCheck.ok ? 'text-[var(--green)]' : 'text-[var(--red)]'}`} />
-                {chainCheck.ok ? 'Assinatura de cadeia verificada' : 'Alerta de integridade'}
+                {chainCheck.ok ? (
+                  <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[var(--green)]" />
+                ) : chainCheck.issueKind === 'hash_mismatch' ? (
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[var(--red)]" />
+                ) : (
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[var(--amber-ink)]" />
+                )}
+                {chainCheck.ok
+                  ? 'Assinatura de cadeia verificada'
+                  : chainCheck.issueKind === 'sync_branch'
+                    ? 'Hash íntegro · divergência de sincronização'
+                    : chainCheck.issueKind === 'sequence_gap'
+                      ? 'Hash íntegro · lacuna de sequência'
+                      : 'Alerta crítico de adulteração'}
               </span>
               <div className="flex flex-wrap gap-2">
                 <button

@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Calendar, ExternalLink, FileCheck2, History, MapPin, PenLine, Receipt } from 'lucide-react';
+import { buildGoogleMapsUrl } from '../../domain/brLookup.js';
 import { calcOrderTotals } from '../../domain/calc.js';
 import { formatOrderPhase } from '../../domain/constants.js';
 import { addDaysIso, formatDateBr, isoOfTs, todayIso } from '../../domain/dates.js';
@@ -23,12 +24,6 @@ const FILTER_LABELS: ReadonlyArray<readonly [HistoryFilterMode, string]> = [
   ['ano', 'Ano'],
   ['periodo', 'Período'],
 ];
-
-function buildMapsHref(endereco?: string, cidade?: string): string | null {
-  const query = [endereco?.trim(), cidade?.trim()].filter(Boolean).join(', ');
-  if (!query) return null;
-  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
-}
 
 function getOrderEffectiveTs(order: Order): number {
   return order.concluidoEm ?? order.aprovadoEm ?? order.criado;
@@ -154,7 +149,15 @@ export const ClientServiceHistoryModal: React.FC<ClientServiceHistoryModalProps>
     return { count: filteredOrders.length, totalCents, canceledCount };
   }, [db, filteredOrders]);
 
-  const mapsHref = client ? buildMapsHref(client.endereco, client.cidade) : null;
+  const mapsHref = client
+    ? buildGoogleMapsUrl({
+        endereco: client.endereco,
+        numero: client.numero,
+        bairro: client.bairro,
+        cidade: client.cidade,
+        cep: client.cep,
+      })
+    : null;
 
   return (
     <Modal

@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Calendar } from 'lucide-react';
+import { useReducedMotion } from 'motion/react';
 import {
   buildOverviewTimeline,
   type CustomDateRange,
@@ -49,10 +50,28 @@ export const OverviewChart: React.FC<OverviewChartProps> = ({
   const seriesKey = `${period}:${series.periodLabel}:${series.buckets.length}`;
   const defaultIdx = Math.min(Math.max(0, series.peakIndex), count - 1);
 
+  const shouldReduceMotion = useReducedMotion();
   const [selection, setSelection] = useState<{ key: string; idx: number }>(() => ({
     key: seriesKey,
     idx: defaultIdx,
   }));
+  const [readyKey, setReadyKey] = useState<string>(() => (shouldReduceMotion ? seriesKey : ''));
+  const barsReady = Boolean(shouldReduceMotion) || readyKey === seriesKey;
+
+  useEffect(() => {
+    if (shouldReduceMotion) return;
+    let raf1 = 0;
+    let raf2 = 0;
+    raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(() => {
+        setReadyKey(seriesKey);
+      });
+    });
+    return () => {
+      window.cancelAnimationFrame(raf1);
+      window.cancelAnimationFrame(raf2);
+    };
+  }, [seriesKey, shouldReduceMotion]);
 
   const rawSelectedIdx = selection.key === seriesKey ? selection.idx : defaultIdx;
   const focusIdx = Math.min(Math.max(0, rawSelectedIdx), count - 1);
@@ -173,7 +192,7 @@ export const OverviewChart: React.FC<OverviewChartProps> = ({
                   <span
                     data-highlight={isHighlight ? 'true' : 'false'}
                     className="clay-pipeline-fill block h-full w-full origin-bottom rounded-full"
-                    style={{ transform: `scaleY(${ratio})` }}
+                    style={{ transform: `scaleY(${barsReady ? ratio : 0.06})` }}
                   />
                 </span>
 
@@ -196,12 +215,12 @@ export const OverviewChart: React.FC<OverviewChartProps> = ({
           data-testid="overview-chart-footer"
           className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[var(--surface-muted)] px-3 py-2 text-xs"
         >
-          <span className="font-medium text-[var(--ink-2)]">
+          <span className="min-w-0 font-medium text-[var(--ink-2)]">
             <strong className="text-[var(--ink)]">{activeBucket.fullRangeLabel}:</strong>{' '}
             {activeBucket.count} {activeBucket.count === 1 ? 'pedido' : 'pedidos'}
             {activeBucket.orderCodes.length > 0 ? ` (${activeBucket.orderCodes.slice(0, 3).join(', ')})` : ''}
           </span>
-          <span className="num font-bold text-[var(--ink)]">{formatBrl(activeBucket.revenueCents)}</span>
+          <span className="num shrink-0 font-bold text-[var(--ink)]">{formatBrl(activeBucket.revenueCents)}</span>
         </div>
       ) : null}
     </div>

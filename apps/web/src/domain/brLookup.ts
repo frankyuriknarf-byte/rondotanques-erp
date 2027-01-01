@@ -188,11 +188,14 @@ export interface CepLookupResult {
 }
 
 export interface GoogleMapsUrlInput {
-  endereco?: string;
-  cidade?: string;
-  cep?: string;
-  lat?: number;
-  lng?: number;
+  endereco?: string | undefined;
+  numero?: string | undefined;
+  bairro?: string | undefined;
+  cidade?: string | undefined;
+  cep?: string | undefined;
+  lat?: number | undefined;
+  lng?: number | undefined;
+  verifiedCoords?: boolean | undefined;
 }
 
 export const digitsOnly = (value: string | undefined | null): string => (value ?? '').replace(/\D/g, '');
@@ -203,8 +206,24 @@ export function formatCep(raw: string | undefined | null): string {
   return `${d.slice(0, 5)}-${d.slice(5)}`;
 }
 
+function splitCleanAddressParts(raw: string | undefined): string[] {
+  if (!raw) return [];
+  return raw
+    .replace(/\s*·\s*/g, ', ')
+    .split(',')
+    .map((p) => p.replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
+}
+
+function formatCityForGoogleMaps(raw: string | undefined): string {
+  const cleaned = (raw ?? '').replace(/\s*·\s*/g, ', ').replace(/\s+/g, ' ').trim();
+  if (!cleaned) return '';
+  return cleaned.replace(/\s*\/\s*([A-Za-z]{2})$/, (_m, uf: string) => ` - ${uf.toUpperCase()}`);
+}
+
 export function buildGoogleMapsUrl(input: GoogleMapsUrlInput): string | null {
   const hasValidCoords =
+    input.verifiedCoords === true &&
     typeof input.lat === 'number' &&
     typeof input.lng === 'number' &&
     Number.isFinite(input.lat) &&
@@ -219,10 +238,27 @@ export function buildGoogleMapsUrl(input: GoogleMapsUrlInput): string | null {
     return `https://www.google.com/maps/search/?api=1&query=${input.lat},${input.lng}`;
   }
 
-  const parts = [input.endereco?.trim(), input.cidade?.trim(), input.cep?.trim()].filter(
-    (part): part is string => Boolean(part),
-  );
+  const rawTokens = [
+    ...splitCleanAddressParts(input.endereco),
+    ...splitCleanAddressParts(input.numero),
+    ...splitCleanAddressParts(input.bairro),
+    formatCityForGoogleMaps(input.cidade),
+    formatCep(input.cep) || (input.cep?.trim() ?? ''),
+  ].filter(Boolean);
+
+  const seen = new Set<string>();
+  const parts: string[] = [];
+  for (const token of rawTokens) {
+    const key = token.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    parts.push(token);
+  }
+
   if (parts.length === 0) return null;
+  if (!seen.has('brasil')) {
+    parts.push('Brasil');
+  }
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(parts.join(', '))}`;
 }
 

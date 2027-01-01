@@ -100,18 +100,41 @@ function mergeByIdAndTimestamp<T extends { id: string }>(
   return Array.from(byId.values());
 }
 
+function auditEntryFingerprint(entry: AuditEntry): string {
+  return JSON.stringify([
+    entry.n,
+    entry.prev,
+    entry.hash,
+    entry.ts,
+    entry.user,
+    entry.acao,
+    entry.entidade,
+    entry.ref,
+    entry.detalhe,
+  ]);
+}
+
 function mergeAuditEntries(
   remoteAudit: readonly AuditEntry[],
   localAudit: readonly AuditEntry[],
 ): AuditEntry[] {
   const byId = new Map<string, AuditEntry>();
-  for (const entry of remoteAudit) {
+  const seenFingerprints = new Set<string>();
+
+  const addIfUnique = (entry: AuditEntry) => {
+    if (!entry.id) return;
+    if (byId.has(entry.id)) return;
+    const fp = auditEntryFingerprint(entry);
+    if (seenFingerprints.has(fp)) return;
     byId.set(entry.id, entry);
+    seenFingerprints.add(fp);
+  };
+
+  for (const entry of remoteAudit) {
+    addIfUnique(entry);
   }
   for (const entry of localAudit) {
-    if (!byId.has(entry.id)) {
-      byId.set(entry.id, entry);
-    }
+    addIfUnique(entry);
   }
   // Ordenação determinística sem mutar hash/prev/n dos registros existentes
   return Array.from(byId.values()).sort((a, b) => {
