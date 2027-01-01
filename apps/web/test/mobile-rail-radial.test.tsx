@@ -128,7 +128,7 @@ describe('Mobile UI fixes: Radial, ThemeSwitcher, SidebarNav, QuoteSummarySideba
     expect(popover.className).toContain('sm:[transform-origin:top_right]');
   });
 
-  it('SidebarNav ancora botão > ao lado do avatar Y e abre Resumo de Pendências clicável para todos os setores', () => {
+  it('SidebarNav posiciona botão > acima do avatar Y e abre aba morphing com abas Todos/Atenção', async () => {
     const onSelectTab = vi.fn();
     const menuRef = React.createRef<HTMLDivElement>();
 
@@ -160,10 +160,12 @@ describe('Mobile UI fixes: Radial, ThemeSwitcher, SidebarNav, QuoteSummarySideba
     expect(screen.queryByTestId('rail-sector-peek-toggle')).toBeNull();
 
     const toggle = screen.getByTestId('rail-quick-summary-toggle');
+    const avatarBtn = screen.getByRole('button', { name: 'Yuri' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(toggle.className).toContain('left-[calc(100%+8px)]');
-    expect(toggle.className).toContain('top-1/2');
+    expect(toggle).toHaveAttribute('data-placement', 'above-user');
+    expect(Boolean(toggle.compareDocumentPosition(avatarBtn) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
     expect(menuRef.current?.contains(toggle)).toBe(true);
+    expect(screen.getByTestId('rail-summary-urgent-dot')).toBeInTheDocument();
 
     const sectors = [
       'financeiro',
@@ -176,21 +178,32 @@ describe('Mobile UI fixes: Radial, ThemeSwitcher, SidebarNav, QuoteSummarySideba
 
     for (const sector of sectors) {
       fireEvent.click(toggle);
-      const popover = screen.getByTestId('rail-quick-summary-popover');
+      const popover = await screen.findByTestId('rail-quick-summary-popover');
       expect(popover).toHaveTextContent('Resumo de Pendências');
       fireEvent.click(within(popover).getByTestId(`rail-summary-item-${sector}`));
       expect(onSelectTab).toHaveBeenCalledWith(sector);
-      expect(screen.queryByTestId('rail-quick-summary-popover')).toBeNull();
+      await vi.waitFor(() => {
+        expect(screen.queryByTestId('rail-quick-summary-popover')).toBeNull();
+      });
     }
 
     fireEvent.click(toggle);
-    expect(screen.getByTestId('rail-quick-summary-popover')).toBeInTheDocument();
+    const openPanel = await screen.findByTestId('rail-quick-summary-popover');
+    fireEvent.click(within(openPanel).getByTestId('rail-summary-tab-attention'));
+    expect(within(openPanel).queryByTestId('rail-summary-item-kanban')).toBeNull();
+    expect(within(openPanel).getByTestId('rail-summary-item-financeiro')).toBeInTheDocument();
+
     fireEvent.keyDown(window, { key: 'Escape' });
-    expect(screen.queryByTestId('rail-quick-summary-popover')).toBeNull();
+    await vi.waitFor(() => {
+      expect(screen.queryByTestId('rail-quick-summary-popover')).toBeNull();
+    });
 
     fireEvent.click(toggle);
+    await screen.findByTestId('rail-quick-summary-popover');
     fireEvent.mouseDown(document.body);
-    expect(screen.queryByTestId('rail-quick-summary-popover')).toBeNull();
+    await vi.waitFor(() => {
+      expect(screen.queryByTestId('rail-quick-summary-popover')).toBeNull();
+    });
   });
 
   it('QuoteSummarySidebar usa linguagem simples sem TELEMETRIA, LIVE ou RKW', () => {

@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
-  ChevronLeft,
   ChevronRight,
   DollarSign,
   FileSpreadsheet,
@@ -244,10 +243,26 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
   const [railWarm, setRailWarm] = useState(false);
   const [hoveredTip, setHoveredTip] = useState<{ label: string; top: number; id: string } | null>(null);
   const [summaryOpen, setSummaryOpen] = useState(false);
+  const [summaryFilter, setSummaryFilter] = useState<'all' | 'attention'>('all');
+  const [isCompactViewport, setIsCompactViewport] = useState(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(max-width: 767px)').matches
+      : false,
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(max-width: 767px)');
+    const onChange = (ev: MediaQueryListEvent) => setIsCompactViewport(ev.matches);
+    setIsCompactViewport(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
 
   const warmTimerRef = useRef<number | null>(null);
   const tipDelayRef = useRef<number | null>(null);
   const reduceMotion = useReducedMotion();
+  const wingEase: [number, number, number, number] = [0.23, 1, 0.32, 1];
   const springNav = reduceMotion
     ? { duration: 0 }
     : { type: 'spring' as const, duration: 0.3, bounce: 0.1 };
@@ -273,6 +288,24 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
     const allowedIds = new Set(visibleNav.map((n) => n.id));
     return buildSummaryRows(effectiveSummary, counts, allowedIds);
   }, [counts, effectiveSummary, visibleNav]);
+
+  const attentionCount = useMemo(
+    () => summaryRows.filter((r) => r.tone === 'critical' || r.tone === 'warn').length,
+    [summaryRows],
+  );
+
+  const visibleSummaryRows = useMemo(
+    () =>
+      summaryFilter === 'attention'
+        ? summaryRows.filter((r) => r.tone === 'critical' || r.tone === 'warn')
+        : summaryRows,
+    [summaryFilter, summaryRows],
+  );
+
+  const hasUrgentSummary = attentionCount > 0;
+  const ctaTarget =
+    attentionCount > 0 && visibleNav.some((n) => n.id === 'alertas') ? 'alertas' : 'overview';
+  const ctaLabel = ctaTarget === 'alertas' ? 'Abrir Alertas' : 'Abrir Visão Geral';
 
   useEffect(() => {
     if (!summaryOpen) return;
@@ -384,7 +417,7 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
       data-sidebar-state="collapsed"
       aria-label="Barra lateral de navegação"
       className={`sidebar-shell studio-rail relative flex shrink-0 flex-row items-center justify-between gap-2 rounded-[20px] px-3 py-2 text-[var(--ink)] sm:rounded-[24px] sm:py-2.5 md:my-2.5 md:ml-2.5 md:h-[calc(100dvh-2.25rem)] md:w-[68px] md:flex-col md:rounded-[28px] md:px-2 md:py-3 ${
-        userMenuOpen || summaryOpen ? 'z-50' : 'z-30'
+        userMenuOpen || summaryOpen ? 'z-[60]' : 'z-30'
       }`}
     >
       {/* Logo superior */}
@@ -518,8 +551,225 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
         </div>
       ) : null}
 
-      {/* Avatar Y fixo + botão circular > ancorado diretamente ao lado */}
-      <div className="relative flex shrink-0 items-center justify-center md:mt-2 md:w-full" ref={menuRef}>
+      {/* Botão > posicionado ACIMA do avatar Y dentro da barra (ref. vídeo AQN556Y6) */}
+      <div className="relative flex shrink-0 items-center gap-2 md:mt-2 md:w-full md:flex-col md:gap-2" ref={menuRef}>
+        <div ref={summaryWrapRef} className="relative flex shrink-0 items-center justify-center md:w-full">
+          <button
+            type="button"
+            data-testid="rail-quick-summary-toggle"
+            data-placement="above-user"
+            aria-expanded={summaryOpen}
+            aria-controls="rail-quick-summary-panel"
+            aria-label={
+              summaryOpen ? 'Recolher resumo de pendências' : 'Expandir resumo de pendências'
+            }
+            title={
+              summaryOpen ? 'Recolher resumo de pendências' : 'Resumo de pendências por setor'
+            }
+            onClick={() => {
+              setHoveredTip(null);
+              setUserMenuOpen(false);
+              setSummaryOpen((v) => !v);
+            }}
+            className="rail-sector-peek-btn relative grid h-8 w-8 shrink-0 place-items-center rounded-full"
+          >
+            <ChevronRight
+              className={`h-4 w-4 transition-transform duration-200 motion-reduce:transition-none ${
+                summaryOpen ? 'rotate-180' : 'rotate-0'
+              }`}
+              style={{ transitionTimingFunction: 'var(--ease-out)' }}
+              strokeWidth={2.2}
+            />
+            {hasUrgentSummary && !summaryOpen ? (
+              <span
+                aria-hidden="true"
+                data-testid="rail-summary-urgent-dot"
+                className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-[var(--surface)] bg-[var(--accent)]"
+              />
+            ) : null}
+          </button>
+
+          <AnimatePresence>
+            {summaryOpen ? (
+              <motion.div
+                key="rail-wing-panel"
+                id="rail-quick-summary-panel"
+                role="region"
+                aria-label="Resumo de Pendências"
+                data-testid="rail-quick-summary-popover"
+                initial={
+                  reduceMotion
+                    ? { opacity: 0 }
+                    : isCompactViewport
+                      ? {
+                          opacity: 0,
+                          transform: 'translateY(-6px) scale(0.95)',
+                          clipPath: 'inset(0% 0% 100% 0% round 22px)',
+                        }
+                      : {
+                          opacity: 0,
+                          transform: 'translateX(-8px) scale(0.95)',
+                          clipPath: 'inset(10% 100% 0% 0% round 22px)',
+                        }
+                }
+                animate={
+                  reduceMotion
+                    ? { opacity: 1 }
+                    : {
+                        opacity: 1,
+                        transform: isCompactViewport
+                          ? 'translateY(0px) scale(1)'
+                          : 'translateX(0px) scale(1)',
+                        clipPath: 'inset(0% 0% 0% 0% round 22px)',
+                      }
+                }
+                exit={
+                  reduceMotion
+                    ? { opacity: 0, transition: { duration: 0.12 } }
+                    : isCompactViewport
+                      ? {
+                          opacity: 0,
+                          transform: 'translateY(-4px) scale(0.96)',
+                          clipPath: 'inset(0% 0% 92% 0% round 22px)',
+                          transition: { duration: 0.17, ease: wingEase },
+                        }
+                      : {
+                          opacity: 0,
+                          transform: 'translateX(-6px) scale(0.96)',
+                          clipPath: 'inset(8% 96% 0% 0% round 22px)',
+                          transition: { duration: 0.17, ease: wingEase },
+                        }
+                }
+                transition={reduceMotion ? { duration: 0.12 } : { duration: 0.24, ease: wingEase }}
+                className="rail-sector-popover rail-quick-summary-popover fixed top-16 right-3 left-auto z-[62] max-h-[calc(100dvh-6rem)] w-[min(19.5rem,calc(100vw-1.5rem))] overflow-y-auto rounded-[22px] p-3 text-[var(--ink)] md:absolute md:top-auto md:right-auto md:bottom-0 md:left-[calc(100%+26px)] md:max-h-[calc(100dvh-3.5rem)] md:w-[20.5rem]"
+              >
+                <div className="flex items-start justify-between gap-2 pb-2.5">
+                  <div className="min-w-0">
+                    <div className="truncate text-[13.5px] font-semibold tracking-[-0.02em] text-[var(--ink)]">
+                      Resumo de Pendências
+                    </div>
+                    <div className="truncate text-[10.5px] text-[var(--ink-3)]">
+                      Clique em um setor para abrir
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Fechar resumo de pendências"
+                    onClick={() => setSummaryOpen(false)}
+                    className="pressable grid h-7 w-7 shrink-0 place-items-center rounded-full border border-[var(--line)] bg-[var(--surface)]/75 text-[var(--ink-3)] hover:text-[var(--ink)]"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+
+                {/* Trilho segmentado (ref. vídeo AQN556Y6: Percent | € and % | Tokens) */}
+                <div
+                  role="tablist"
+                  aria-label="Filtrar resumo"
+                  className="wing-segmented-track grid grid-cols-2 gap-1 rounded-full p-1 text-[11px] font-semibold"
+                >
+                  {(
+                    [
+                      ['all', `Todos (${summaryRows.length})`],
+                      ['attention', `Atenção (${attentionCount})`],
+                    ] as const
+                  ).map(([id, label]) => {
+                    const active = summaryFilter === id;
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        data-testid={`rail-summary-tab-${id}`}
+                        onClick={() => setSummaryFilter(id)}
+                        className={`pressable relative rounded-full px-3 py-1 transition-colors ${
+                          active ? 'text-[var(--ink)]' : 'text-[var(--ink-3)] hover:text-[var(--ink)]'
+                        }`}
+                      >
+                        {active ? (
+                          <motion.span
+                            layoutId="wing-summary-tab"
+                            transition={springNav}
+                            aria-hidden="true"
+                            className="wing-segmented-thumb absolute inset-0 rounded-full"
+                          />
+                        ) : null}
+                        <span className="relative z-10">{label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="mt-2 space-y-1">
+                  {visibleSummaryRows.length === 0 ? (
+                    <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)]/55 px-3 py-4 text-center text-[11.5px] text-[var(--ink-3)]">
+                      Nenhuma pendência crítica no momento.
+                    </div>
+                  ) : (
+                    visibleSummaryRows.map((row, idx) => {
+                      const Icon = row.icon;
+                      return (
+                        <button
+                          key={row.id}
+                          type="button"
+                          data-testid={`rail-summary-item-${row.id}`}
+                          style={reduceMotion ? undefined : { animationDelay: `${idx * 24}ms` }}
+                          onClick={() => {
+                            setSummaryOpen(false);
+                            onSelectTab(row.tab);
+                          }}
+                          className="wing-row-reveal pressable flex w-full items-center gap-2.5 rounded-xl border border-[var(--line)] bg-[var(--surface)]/70 px-2.5 py-1.5 text-left hover:border-[var(--accent)] hover:bg-[var(--surface)]"
+                        >
+                          <span
+                            className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[var(--surface-recessed)] text-[var(--ink-2)]"
+                            aria-hidden="true"
+                          >
+                            <Icon className="h-3.5 w-3.5" />
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-xs font-semibold text-[var(--ink)]">
+                              {row.label}
+                            </span>
+                            <span className="block text-[10.5px] leading-snug text-[var(--ink-3)]">
+                              {row.detail}
+                            </span>
+                          </span>
+                          <span
+                            className={`num shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${BADGE_CLASS_BY_TONE[row.tone]}`}
+                          >
+                            {row.badge}
+                          </span>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+
+                {/* Rodapé total + CTA pílula de alto contraste (ref. vídeo AQN556Y6) */}
+                <div className="mt-2.5 border-t border-[var(--line)] pt-2">
+                  <div className="mb-2 flex items-center justify-between px-1 text-[11px]">
+                    <span className="font-medium text-[var(--ink-3)]">Total em atenção</span>
+                    <span className="num font-bold text-[var(--ink)]">
+                      {attentionCount} de {summaryRows.length} setor(es)
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSummaryOpen(false);
+                      onSelectTab(ctaTarget);
+                    }}
+                    className="wing-primary-cta w-full rounded-full py-2 text-center text-xs font-semibold"
+                  >
+                    {ctaLabel}
+                  </button>
+                </div>
+              </motion.div>
+            ) : null}
+          </AnimatePresence>
+        </div>
+
         <button
           type="button"
           onClick={() => {
@@ -534,100 +784,6 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
           {initials(user.nome)}
         </button>
         {userPopover}
-
-        <div ref={summaryWrapRef} className="mr-2 -order-1 flex shrink-0 items-center md:order-none md:mr-0 md:static">
-          <button
-            type="button"
-            data-testid="rail-quick-summary-toggle"
-            aria-expanded={summaryOpen}
-            aria-controls="rail-quick-summary-panel"
-            aria-label={
-              summaryOpen ? 'Recolher resumo de pendências' : 'Expandir resumo de pendências'
-            }
-            title={
-              summaryOpen ? 'Recolher resumo de pendências' : 'Resumo de pendências por setor'
-            }
-            onClick={() => {
-              setHoveredTip(null);
-              setUserMenuOpen(false);
-              setSummaryOpen((v) => !v);
-            }}
-            className="rail-sector-peek-btn grid h-7 w-7 shrink-0 place-items-center rounded-full md:absolute md:top-1/2 md:left-[calc(100%+8px)] md:z-[55] md:-translate-y-1/2"
-          >
-            {summaryOpen ? (
-              <ChevronLeft className="h-3.5 w-3.5" strokeWidth={2.2} />
-            ) : (
-              <ChevronRight className="h-3.5 w-3.5" strokeWidth={2.2} />
-            )}
-          </button>
-
-          {summaryOpen ? (
-            <div
-              id="rail-quick-summary-panel"
-              role="region"
-              aria-label="Resumo de Pendências"
-              data-testid="rail-quick-summary-popover"
-              className="rail-sector-popover rail-quick-summary-popover fixed top-16 right-3 left-auto z-[62] max-h-[calc(100dvh-6rem)] w-[min(18rem,calc(100vw-1.5rem))] overflow-y-auto rounded-2xl p-3.5 text-[var(--ink)] md:absolute md:top-auto md:right-auto md:bottom-0 md:left-[calc(100%+44px)] md:max-h-[calc(100dvh-4.5rem)] md:w-72"
-            >
-              <div className="flex items-start justify-between gap-2 border-b border-[var(--line)] pb-2.5">
-                <div className="min-w-0">
-                  <div className="truncate text-[13px] font-semibold tracking-[-0.015em] text-[var(--ink)]">
-                    Resumo de Pendências
-                  </div>
-                  <div className="truncate text-[10.5px] text-[var(--ink-3)]">
-                    Clique em um setor para abrir
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  aria-label="Fechar resumo de pendências"
-                  onClick={() => setSummaryOpen(false)}
-                  className="pressable grid h-6.5 w-6.5 shrink-0 place-items-center rounded-full border border-[var(--line)] bg-[var(--surface)]/70 text-[var(--ink-3)] hover:text-[var(--ink)]"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              </div>
-
-              <div className="mt-2.5 space-y-1.5">
-                {summaryRows.map((row) => {
-                  const Icon = row.icon;
-                  return (
-                    <button
-                      key={row.id}
-                      type="button"
-                      data-testid={`rail-summary-item-${row.id}`}
-                      onClick={() => {
-                        setSummaryOpen(false);
-                        onSelectTab(row.tab);
-                      }}
-                      className="pressable flex w-full items-center gap-2.5 rounded-xl border border-[var(--line)] bg-[var(--surface)]/75 px-2.5 py-2 text-left transition-colors hover:border-[var(--accent)] hover:bg-[var(--surface)]"
-                    >
-                      <span
-                        className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-[var(--surface-recessed)] text-[var(--ink-2)]"
-                        aria-hidden="true"
-                      >
-                        <Icon className="h-3.5 w-3.5" />
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-xs font-semibold text-[var(--ink)]">
-                          {row.label}
-                        </span>
-                        <span className="block text-[10.5px] leading-snug text-[var(--ink-3)]">
-                          {row.detail}
-                        </span>
-                      </span>
-                      <span
-                        className={`num shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${BADGE_CLASS_BY_TONE[row.tone]}`}
-                      >
-                        {row.badge}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          ) : null}
-        </div>
       </div>
     </aside>
   );

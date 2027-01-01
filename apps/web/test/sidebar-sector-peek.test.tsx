@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import React from 'react';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { DollarSign, Kanban, LayoutDashboard, Package, Settings, ShieldCheck, Users } from 'lucide-react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -94,7 +94,7 @@ describe('SidebarNav botão > centralizado no avatar e Resumo de Pendências', (
     expect(screen.queryByTestId('rail-quick-summary-popover')).not.toBeInTheDocument();
   });
 
-  it('abre Resumo de Pendências com contadores reais e fecha com clique fora ou Escape', () => {
+  it('abre Resumo de Pendências com contadores reais e fecha com clique fora ou Escape', async () => {
     const onSelectTab = vi.fn();
     renderSidebar('financeiro', onSelectTab);
 
@@ -102,7 +102,7 @@ describe('SidebarNav botão > centralizado no avatar e Resumo de Pendências', (
     fireEvent.click(toggle);
 
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    const panel = screen.getByTestId('rail-quick-summary-popover');
+    const panel = await screen.findByTestId('rail-quick-summary-popover');
     expect(panel).toHaveTextContent('Resumo de Pendências');
     expect(panel).toHaveTextContent('2 vencido(s) · 3 a pagar · 7 em aberto');
     expect(panel).toHaveTextContent('Divergência na cadeia');
@@ -110,16 +110,23 @@ describe('SidebarNav botão > centralizado no avatar e Resumo de Pendências', (
 
     fireEvent.click(within(panel).getByTestId('rail-summary-item-auditoria'));
     expect(onSelectTab).toHaveBeenCalledWith('auditoria');
-    expect(screen.queryByTestId('rail-quick-summary-popover')).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByTestId('rail-quick-summary-popover')).not.toBeInTheDocument();
+    });
 
     fireEvent.click(toggle);
+    await screen.findByTestId('rail-quick-summary-popover');
     fireEvent.mouseDown(document.body);
-    expect(screen.queryByTestId('rail-quick-summary-popover')).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByTestId('rail-quick-summary-popover')).not.toBeInTheDocument();
+    });
 
     fireEvent.click(toggle);
-    expect(screen.getByTestId('rail-quick-summary-popover')).toBeInTheDocument();
+    await screen.findByTestId('rail-quick-summary-popover');
     fireEvent.keyDown(window, { key: 'Escape' });
-    expect(screen.queryByTestId('rail-quick-summary-popover')).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByTestId('rail-quick-summary-popover')).not.toBeInTheDocument();
+    });
   });
 
   it('respeita RBAC filtrando setores ocultos e mantém DESIGN.md compatível com Stitch', () => {

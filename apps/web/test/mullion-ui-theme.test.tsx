@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { AuthLockStage3D } from '../src/components/auth/AuthLockStage3D.js';
 import { ClayRadialGauge } from '../src/components/charts/ClayRadialGauge.js';
@@ -67,7 +67,7 @@ describe('Sistema Visual Dinâmico (Frost Laranja / Graphite Verde Limão), Auth
     expect(loadedSilver.customHex).toBe('#64748B');
   });
 
-  it('ThemeSwitcher alterna Frost (Laranja) <-> Graphite (Limão) e permite trocar paleta', () => {
+  it('ThemeSwitcher alterna Frost (Laranja) <-> Graphite (Limão) e permite trocar paleta', async () => {
     render(<ThemeSwitcher />);
     expect(document.documentElement.getAttribute('data-theme')).toBe('frost');
     expect(document.documentElement.style.getPropertyValue('--accent')).toBe('#FF6210');
@@ -84,7 +84,7 @@ describe('Sistema Visual Dinâmico (Frost Laranja / Graphite Verde Limão), Auth
 
     fireEvent.click(screen.getByTestId('accent-picker-toggle'));
     fireEvent.keyDown(window, { key: 'Escape' });
-    expect(screen.queryByTestId('accent-picker-popover')).toBeNull();
+    await waitFor(() => expect(screen.queryByTestId('accent-picker-popover')).toBeNull());
   });
 
   it('AuthLockStage3D alterna cadeado 3D fosco com anel circular para selo verificado', () => {
