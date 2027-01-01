@@ -535,7 +535,7 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
         </button>
         {userPopover}
 
-        <div ref={summaryWrapRef} className="contents">
+        <div ref={summaryWrapRef} className="mr-2 -order-1 flex shrink-0 items-center md:order-none md:mr-0 md:static">
           <button
             type="button"
             data-testid="rail-quick-summary-toggle"
@@ -552,7 +552,7 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
               setUserMenuOpen(false);
               setSummaryOpen((v) => !v);
             }}
-            className="rail-sector-peek-btn mr-2 -order-1 grid h-7 w-7 shrink-0 place-items-center rounded-full md:order-none md:mr-0 md:absolute md:top-1/2 md:left-[calc(100%+8px)] md:z-[55] md:-translate-y-1/2"
+            className="rail-sector-peek-btn grid h-7 w-7 shrink-0 place-items-center rounded-full md:absolute md:top-1/2 md:left-[calc(100%+8px)] md:z-[55] md:-translate-y-1/2"
           >
             {summaryOpen ? (
               <ChevronLeft className="h-3.5 w-3.5" strokeWidth={2.2} />
