@@ -6,7 +6,6 @@ import {
   CloudOff,
   DollarSign,
   FileSpreadsheet,
-  FolderOpen,
   Kanban,
   LayoutDashboard,
   MoreHorizontal,
@@ -33,7 +32,6 @@ export const NAV_ITEMS: readonly SidebarNavItem[] = [
   { id: 'financeiro', label: 'Financeiro', group: 'workspace', icon: DollarSign },
   { id: 'clientes', label: 'Clientes', group: 'controle', icon: Users },
   { id: 'almox', label: 'Almoxarifado', group: 'controle', icon: Package },
-  { id: 'documentos', label: 'Documentos', group: 'controle', icon: FolderOpen },
   { id: 'relatorios', label: 'Relatórios', group: 'controle', icon: FileSpreadsheet },
   { id: 'auditoria', label: 'Auditoria', group: 'controle', icon: ShieldCheck },
   { id: 'ajustes', label: 'Ajustes', group: 'controle', icon: Settings },
@@ -129,13 +127,17 @@ export const AppShell: React.FC<AppShellProps> = ({
               ? cloudRev > 0
                 ? `Nuvem · r${cloudRev}`
                 : 'Nuvem'
-              : 'Local';
+              : 'Local (entrar p/ nuvem)';
   const syncTitle =
-    isDirty && syncStatus !== 'syncing'
-      ? 'Alterações locais aguardando envio para a nuvem — clique para sincronizar agora'
-      : lastSyncedAt
-        ? `Sincronizado às ${new Date(lastSyncedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })} — clique para atualizar`
-        : 'Clique para sincronizar com a nuvem';
+    syncStatus === 'idle'
+      ? 'Modo local — entre com sua conta da nuvem para sincronizar automaticamente entre dispositivos'
+      : isDirty && syncStatus !== 'syncing'
+        ? 'Alterações locais aguardando envio para a nuvem — clique para sincronizar agora'
+        : syncStatus === 'offline'
+          ? 'Sem conexão — alterações ficam salvas localmente e serão enviadas quando voltar à internet'
+          : lastSyncedAt
+            ? `Sincronizado às ${new Date(lastSyncedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })} — clique para atualizar`
+            : 'Clique para sincronizar com a nuvem';
 
   return (
     <div className="safe-area-shell studio-canvas min-h-[100dvh] w-full sm:p-2">
@@ -169,16 +171,18 @@ export const AppShell: React.FC<AppShellProps> = ({
                 onClick={() => void syncNow()}
                 title={syncTitle}
                 aria-label={`Status de sincronização: ${syncLabel}`}
-                className={`pressable inline-flex h-6 items-center gap-1 rounded-full border px-2 text-[10.5px] font-semibold transition-colors ${
+                className={`pressable inline-flex h-6 items-center gap-1 rounded-full border px-2 text-[10.5px] font-semibold whitespace-nowrap transition-colors ${
                   syncStatus === 'syncing'
-                    ? 'border-[var(--blue)]/30 bg-[var(--blue-soft)] text-[var(--blue-ink)]'
+                    ? 'border-[var(--line-strong)] bg-[var(--surface)] text-[var(--ink)]'
                     : syncStatus === 'error'
-                      ? 'border-[var(--red)]/30 bg-[var(--red-soft)] text-[var(--red-ink)]'
+                      ? 'border-[var(--red)]/40 bg-[var(--red-soft)] text-[var(--red-ink)]'
                       : isDirty
-                        ? 'border-[var(--amber)]/35 bg-[var(--amber-soft)] text-[var(--amber-ink)]'
-                        : syncStatus === 'synced'
-                          ? 'border-[var(--green)]/30 bg-[var(--green-soft)] text-[var(--green-ink)]'
-                          : 'border-[var(--line)] bg-[var(--surface-muted)] text-[var(--ink-3)]'
+                        ? 'border-amber-600/45 bg-amber-500/15 text-[var(--ink)]'
+                        : syncStatus === 'offline'
+                          ? 'border-[var(--red)]/30 bg-[var(--surface-muted)] text-[var(--ink-2)]'
+                          : syncStatus === 'synced'
+                            ? 'border-[var(--accent)]/40 bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                            : 'border-[var(--line)] bg-[var(--surface-muted)] text-[var(--ink-3)]'
                 }`}
               >
                 {syncStatus === 'syncing' ? (

@@ -85,15 +85,15 @@ describe('consulta online CPF/CNPJ/CEP e validadores', () => {
     }
   });
 
-  it('consulta endereço pelo CEP via ViaCEP', async () => {
+  it('consulta endereço pelo CEP com fallback entre BrasilAPI v2, ViaCEP e OpenCEP', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(
       new Response(
         JSON.stringify({
-          cep: '76987-320',
-          logradouro: 'Rua Seiscentos e Vinte e Quatro',
-          bairro: 'São Paulo',
-          localidade: 'Vilhena',
-          uf: 'RO',
+          cep: '76987320',
+          street: 'Rua Seiscentos e Vinte e Quatro',
+          neighborhood: 'São Paulo',
+          city: 'Vilhena',
+          state: 'RO',
         }),
         { status: 200 },
       ),
@@ -111,10 +111,26 @@ describe('consulta online CPF/CNPJ/CEP e validadores', () => {
     expect((await lookupCnpj('123', fetchMock)).ok).toBe(false);
     expect((await lookupCep('123', fetchMock)).ok).toBe(false);
 
-    const errFetch = vi
+    const cepNotFoundFetch = vi
       .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(null, { status: 404 }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ erro: true }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(null, { status: 404 }));
+    expect((await lookupCep('76980000', cepNotFoundFetch)).ok).toBe(false);
+
+    const cepErrFetch = vi
+      .fn<typeof fetch>()
       .mockResolvedValueOnce(new Response(null, { status: 500 }))
+      .mockResolvedValueOnce(new Response(null, { status: 500 }))
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    const cepErrRes = await lookupCep('76980000', cepErrFetch);
+    expect(cepErrRes.ok).toBe(false);
+    if (!cepErrRes.ok) {
+      expect(cepErrRes.error).not.toContain('Failed to fetch');
+    }
+
+    const cnpjErrFetch = vi
+      .fn<typeof fetch>()
       .mockRejectedValueOnce('raw error')
       .mockRejectedValueOnce('raw timeout')
       .mockResolvedValueOnce(new Response(JSON.stringify({}), { status: 200 }))
@@ -138,11 +154,9 @@ describe('consulta online CPF/CNPJ/CEP e validadores', () => {
           { status: 200 },
         ),
       );
-    expect((await lookupCep('76980000', errFetch)).ok).toBe(false);
-    expect((await lookupCep('76980000', errFetch)).ok).toBe(false);
-    expect((await lookupCnpj('54539323000187', errFetch)).ok).toBe(false);
-    expect((await lookupCnpj('54539323000187', errFetch)).ok).toBe(false);
-    const minCnpj = await lookupCnpj('54539323000187', errFetch);
+    expect((await lookupCnpj('54539323000187', cnpjErrFetch)).ok).toBe(false);
+    expect((await lookupCnpj('54539323000187', cnpjErrFetch)).ok).toBe(false);
+    const minCnpj = await lookupCnpj('54539323000187', cnpjErrFetch);
     expect(minCnpj.ok).toBe(true);
   });
 });

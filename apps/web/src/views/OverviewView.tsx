@@ -17,8 +17,9 @@ import {
 } from 'lucide-react';
 import { calcOrderTotals, isNfPending, isOrderActive, isOrderLate, isOrderParked, orderCode } from '../domain/calc.js';
 import { buildOverviewTimeline, type CustomDateRange, type OverviewPeriod } from '../domain/chartData.js';
-import { addDaysIso, daysSinceTs, formatDateBr, todayIso } from '../domain/dates.js';
+import { addDaysIso, daysSinceTs, formatDateBr, monthNamePt, todayIso } from '../domain/dates.js';
 import { formatBrl, formatNum } from '../domain/money.js';
+import type { FinancialEntry } from '../domain/types.js';
 import { useErp } from '../store/erpStore.js';
 import { useApprovalAuthorizer } from '../components/orders/ApprovalAuthorizerModal.js';
 import { ClayRadialGauge } from '../components/charts/ClayRadialGauge.js';
@@ -29,6 +30,112 @@ interface OverviewViewProps {
   onOpenOrder: (orderId: string) => void;
   onNavigate: (tab: string) => void;
   onOpenSearch: () => void;
+}
+
+type ForecastMode = 'month' | 'year' | 'custom';
+
+interface ForecastSummary {
+  fromIso: string;
+  toIso: string;
+  label: string;
+  receitasRealizadasCents: number;
+  receitasPrevistasCents: number;
+  custosRealizadosCents: number;
+  custosPrevistosCents: number;
+  resultadoLiquidoPrevistoCents: number;
+  margemPrevistaPct: number;
+  activeCount: number;
+  canceledExcludedCount: number;
+}
+
+const FORECAST_MODE_LABELS: ReadonlyArray<readonly [ForecastMode, string]> = [
+  ['month', 'Mês'],
+  ['year', 'Ano'],
+  ['custom', 'Período'],
+];
+
+function getMonthRange(ym: string): { fromIso: string; toIso: string } {
+  const [yStr = '2026', mStr = '01'] = ym.split('-');
+  const y = Number(yStr) || 2026;
+  const m = Number(mStr) || 1;
+  const lastDay = new Date(y, m, 0).getDate();
+  const safeM = String(m).padStart(2, '0');
+  return { fromIso: `${y}-${safeM}-01`, toIso: `${y}-${safeM}-${String(lastDay).padStart(2, '0')}` };
+}
+
+function resolveForecastRange(
+  mode: ForecastMode,
+  month: string,
+  year: string,
+  customFrom: string,
+  customTo: string,
+): { fromIso: string; toIso: string; label: string } {
+  if (mode === 'month') {
+    const r = getMonthRange(month);
+    return { ...r, label: monthNamePt(month) };
+  }
+  if (mode === 'year') {
+    return { fromIso: `${year}-01-01`, toIso: `${year}-12-31`, label: `Ano ${year}` };
+  }
+  const lo = customFrom <= customTo ? customFrom : customTo;
+  const hi = customFrom <= customTo ? customTo : customFrom;
+  return { fromIso: lo, toIso: hi, label: `${formatDateBr(lo)} a ${formatDateBr(hi)}` };
+}
+
+function computeForecastSummary(
+  entries: FinancialEntry[],
+  mode: ForecastMode,
+  month: string,
+  year: string,
+  customFrom: string,
+  customTo: string,
+): ForecastSummary {
+  const { fromIso, toIso, label } = resolveForecastRange(mode, month, year, customFrom, customTo);
+  let receitasRealizadasCents = 0;
+  let receitasPrevistasCents = 0;
+  let custosRealizadosCents = 0;
+  let custosPrevistosCents = 0;
+  let activeCount = 0;
+  let canceledExcludedCount = 0;
+
+  for (const f of entries) {
+    const rawDate = f.pago && f.pagoEm ? f.pagoEm : f.vencimento;
+    const d = rawDate.slice(0, 10);
+    if (!d || d < fromIso || d > toIso) continue;
+    if (f.cancelado) {
+      canceledExcludedCount += 1;
+      continue;
+    }
+    activeCount += 1;
+    if (f.tipo === 'receber') {
+      if (f.pago) receitasRealizadasCents += f.valorCents;
+      else receitasPrevistasCents += f.valorCents;
+    } else if (f.pago) {
+      custosRealizadosCents += f.valorCents;
+    } else {
+      custosPrevistosCents += f.valorCents;
+    }
+  }
+
+  const totalReceitasCents = receitasRealizadasCents + receitasPrevistasCents;
+  const totalCustosCents = custosRealizadosCents + custosPrevistosCents;
+  const resultadoLiquidoPrevistoCents = totalReceitasCents - totalCustosCents;
+  const margemPrevistaPct =
+    totalReceitasCents > 0 ? Math.round((resultadoLiquidoPrevistoCents / totalReceitasCents) * 1000) / 10 : 0;
+
+  return {
+    fromIso,
+    toIso,
+    label,
+    receitasRealizadasCents,
+    receitasPrevistasCents,
+    custosRealizadosCents,
+    custosPrevistosCents,
+    resultadoLiquidoPrevistoCents,
+    margemPrevistaPct,
+    activeCount,
+    canceledExcludedCount,
+  };
 }
 
 const PERIOD_LABELS: Record<OverviewPeriod, string> = {
@@ -52,6 +159,11 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   const [period, setPeriod] = useState<OverviewPeriod>('7d');
   const [customFrom, setCustomFrom] = useState(() => addDaysIso(todayIso(), -14));
   const [customTo, setCustomTo] = useState(() => todayIso());
+  const [forecastMode, setForecastMode] = useState<ForecastMode>('month');
+  const [forecastMonth, setForecastMonth] = useState(() => todayIso().slice(0, 7));
+  const [forecastYear, setForecastYear] = useState(() => todayIso().slice(0, 4));
+  const [forecastFrom, setForecastFrom] = useState(() => `${todayIso().slice(0, 7)}-01`);
+  const [forecastTo, setForecastTo] = useState(() => getMonthRange(todayIso().slice(0, 7)).toIso);
   const [accountingOpen, setAccountingOpen] = useState(true);
   const [kpiSlide, setKpiSlide] = useState(0);
   const [listTab, setListTab] = useState<'ativos' | 'pausados' | 'orcamentos'>('ativos');
@@ -67,6 +179,21 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   const timeline = useMemo(
     () => buildOverviewTimeline(db, period, customRange),
     [db, period, customRange],
+  );
+
+  const forecastYears = useMemo(() => {
+    const curYr = Number(todayIso().slice(0, 4)) || 2026;
+    const set = new Set<string>([String(curYr - 1), String(curYr), String(curYr + 1)]);
+    for (const f of db.financeiro) {
+      const y = (f.pago && f.pagoEm ? f.pagoEm : f.vencimento).slice(0, 4);
+      if (/^\d{4}$/.test(y)) set.add(y);
+    }
+    return [...set].sort((a, b) => b.localeCompare(a));
+  }, [db.financeiro]);
+
+  const forecast = useMemo(
+    () => computeForecastSummary(db.financeiro, forecastMode, forecastMonth, forecastYear, forecastFrom, forecastTo),
+    [db.financeiro, forecastMode, forecastMonth, forecastYear, forecastFrom, forecastTo],
   );
 
   useEffect(() => {
@@ -126,10 +253,6 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   }, [db]);
 
   const heroSlides = useMemo(() => {
-    const revPeriod = timeline.accounting.receitaGeradaCents;
-    const costPeriod = timeline.accounting.gastoAdesivosCents;
-    const netPeriod = timeline.accounting.resultadoAdesivosCents;
-    const costEfficiencyPct = revPeriod > 0 ? Math.max(0, Math.min(100, Math.round((netPeriod / revPeriod) * 100))) : 0;
     const onTimePct =
       metrics.activeOrders.length > 0
         ? Math.max(0, Math.min(100, Math.round(((metrics.activeOrders.length - metrics.lateCount) / metrics.activeOrders.length) * 100)))
@@ -172,15 +295,15 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       {
         id: 'mensal',
         title: 'Receitas e custos',
-        percent: costEfficiencyPct,
-        valueLabel: `${costEfficiencyPct}%`,
-        caption: 'resultado',
-        badge: formatBrl(netPeriod),
-        badgeCaption: timeline.periodLabel,
+        percent: Math.max(0, Math.min(100, Math.round(forecast.margemPrevistaPct))),
+        valueLabel: `${Math.round(forecast.margemPrevistaPct)}%`,
+        caption: 'margem prev.',
+        badge: formatBrl(forecast.resultadoLiquidoPrevistoCents),
+        badgeCaption: forecast.label,
         rows: [
-          { label: 'Receita gerada', value: formatBrl(revPeriod) },
-          { label: 'Custo Adesivos', value: formatBrl(costPeriod) },
-          { label: 'Resultado líquido', value: formatBrl(netPeriod) },
+          { label: 'Receitas realizadas / prev.', value: `${formatBrl(forecast.receitasRealizadasCents)} / ${formatBrl(forecast.receitasPrevistasCents)}` },
+          { label: 'Custos realizados / prev.', value: `${formatBrl(forecast.custosRealizadosCents)} / ${formatBrl(forecast.custosPrevistosCents)}` },
+          { label: 'Resultado líquido previsto', value: formatBrl(forecast.resultadoLiquidoPrevistoCents) },
         ],
       },
       {
@@ -212,7 +335,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         ],
       },
     ];
-  }, [alerts, db.pedidos.length, metrics, timeline]);
+  }, [alerts, db.pedidos.length, forecast, metrics, timeline]);
 
   const safeSlideIdx = kpiSlide % heroSlides.length;
   const activeSlide = heroSlides[safeSlideIdx] ?? heroSlides[0];
@@ -576,6 +699,134 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   {formatBrl(timeline.accounting.resultadoAdesivosCents)}
                 </div>
               </div>
+            </div>
+
+            {/* Previsão financeira consolidada (Mês | Ano | Período) */}
+            <div
+              data-testid="overview-forecast-panel"
+              className="mt-4 border-t border-[var(--line)] pt-4"
+            >
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-xs font-bold tracking-wider text-[var(--ink)] uppercase">
+                    Receitas e custos · Realizado e previsão ({forecast.label})
+                  </h3>
+                  <p className="text-[11px] text-[var(--ink-3)]">
+                    Soma automática de títulos pagos e em aberto no período selecionado (lançamentos cancelados ficam fora).
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <div
+                    role="group"
+                    aria-label="Filtrar previsão financeira"
+                    className="liquid-glass-pill-panel inline-flex rounded-full p-0.5"
+                  >
+                    {FORECAST_MODE_LABELS.map(([key, label]) => (
+                      <button
+                        key={key}
+                        type="button"
+                        aria-pressed={forecastMode === key}
+                        onClick={() => setForecastMode(key)}
+                        className={`pressable rounded-full px-3 py-1 text-[11px] font-medium transition-colors duration-150 ${
+                          forecastMode === key
+                            ? 'clay-nav-active-pill font-semibold text-[var(--ink)]'
+                            : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  {forecastMode === 'month' ? (
+                    <input
+                      type="month"
+                      aria-label="Mês da previsão financeira"
+                      value={forecastMonth}
+                      onChange={(e) => setForecastMonth(e.target.value)}
+                      className="h-8 rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs text-[var(--ink)] outline-none focus:border-[var(--accent)]"
+                    />
+                  ) : null}
+                  {forecastMode === 'year' ? (
+                    <select
+                      aria-label="Ano da previsão financeira"
+                      value={forecastYear}
+                      onChange={(e) => setForecastYear(e.target.value)}
+                      className="h-8 rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs text-[var(--ink)] outline-none focus:border-[var(--accent)]"
+                    >
+                      {forecastYears.map((yr) => (
+                        <option key={yr} value={yr}>
+                          {yr}
+                        </option>
+                      ))}
+                    </select>
+                  ) : null}
+                  {forecastMode === 'custom' ? (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <label className="inline-flex items-center gap-1 text-[11px] text-[var(--ink-3)]">
+                        De
+                        <input
+                          type="date"
+                          aria-label="Data inicial da previsão financeira"
+                          value={forecastFrom}
+                          onChange={(e) => setForecastFrom(e.target.value)}
+                          className="h-8 rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 text-xs text-[var(--ink)] outline-none focus:border-[var(--accent)]"
+                        />
+                      </label>
+                      <label className="inline-flex items-center gap-1 text-[11px] text-[var(--ink-3)]">
+                        Até
+                        <input
+                          type="date"
+                          aria-label="Data final da previsão financeira"
+                          value={forecastTo}
+                          onChange={(e) => setForecastTo(e.target.value)}
+                          className="h-8 rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 text-xs text-[var(--ink)] outline-none focus:border-[var(--accent)]"
+                        />
+                      </label>
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+
+              <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+                <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3">
+                  <div className="text-[10.5px] font-medium text-[var(--ink-3)]">Receitas realizadas</div>
+                  <div data-testid="overview-forecast-rec-real" className="num mt-1 text-base font-bold text-[var(--green-ink)]">
+                    {formatBrl(forecast.receitasRealizadasCents)}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3">
+                  <div className="text-[10.5px] font-medium text-[var(--ink-3)]">Receitas previstas</div>
+                  <div data-testid="overview-forecast-rec-prev" className="num mt-1 text-base font-bold text-[var(--ink)]">
+                    {formatBrl(forecast.receitasPrevistasCents)}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3">
+                  <div className="text-[10.5px] font-medium text-[var(--ink-3)]">Custos/Despesas realizados</div>
+                  <div data-testid="overview-forecast-pag-real" className="num mt-1 text-base font-bold text-[var(--red-ink)]">
+                    {formatBrl(forecast.custosRealizadosCents)}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3">
+                  <div className="text-[10.5px] font-medium text-[var(--ink-3)]">Custos/Despesas previstos</div>
+                  <div data-testid="overview-forecast-pag-prev" className="num mt-1 text-base font-bold text-[var(--ink-2)]">
+                    {formatBrl(forecast.custosPrevistosCents)}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-[var(--accent-strong)]/45 bg-[var(--accent-soft)] p-3">
+                  <div className="text-[10.5px] font-medium text-[var(--ink-2)]">Resultado líquido previsto</div>
+                  <div data-testid="overview-forecast-net" className="num mt-1 text-base font-bold text-[var(--ink)]">
+                    {formatBrl(forecast.resultadoLiquidoPrevistoCents)}
+                  </div>
+                  <div className="num mt-0.5 text-[10.5px] font-semibold text-[var(--accent-text)]">
+                    Margem prevista: {formatNum(forecast.margemPrevistaPct, 1)}%
+                  </div>
+                </div>
+              </div>
+              {forecast.canceledExcludedCount > 0 ? (
+                <p className="mt-2 text-[11px] text-[var(--ink-3)]">
+                  {forecast.activeCount} título(s) ativo(s) considerado(s) · {forecast.canceledExcludedCount} cancelado(s) excluído(s) do cálculo.
+                </p>
+              ) : null}
             </div>
           </div>
         ) : null}

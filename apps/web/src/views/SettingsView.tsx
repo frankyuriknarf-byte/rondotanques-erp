@@ -1,12 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Download, ExternalLink, FileKey2, Globe, KeyRound, Landmark, Loader2, Lock, RotateCcw, ShieldAlert, ShieldCheck, Upload, UserPlus } from 'lucide-react';
+import { Check, Cloud, Download, ExternalLink, FileKey2, Globe, HardDrive, KeyRound, Landmark, Loader2, Lock, RotateCcw, ShieldAlert, ShieldCheck, Upload, UserPlus } from 'lucide-react';
 import { lookupCnpj } from '../domain/brLookup.js';
-import { EMPRESA_PAGAMENTO, LEGAL, MAX_WARRANTY_MONTHS, PERFIS, SERIES } from '../domain/constants.js';
+import { EMPRESA_PAGAMENTO, LEGAL, PERFIS, SERIES } from '../domain/constants.js';
 import { daysSinceTs, formatDateBr, formatDateTimeBr, isoOfTs, todayIso } from '../domain/dates.js';
 import { buildRecoveryKeyPdfHtml } from '../domain/documents.js';
-import { parseDecimal } from '../domain/money.js';
 import type { AutoBackupUnit, UserRole } from '../domain/types.js';
-import { PixPaymentCard } from '../components/finance/PixPaymentCard.js';
 import { useSecurityConfirm } from '../components/auth/SecurityConfirmModal.js';
 import { PrintPreviewModal, type PrintDocumentPayload } from '../components/print/PrintPreviewModal.js';
 import { validatePasswordComplexity } from '../store/authService.js';
@@ -16,6 +14,11 @@ import {
   saveAutoBackupSnapshot,
   type AutoBackupSnapshot,
 } from '../store/useAutoBackup.js';
+
+const INDUSTRY_DEFAULT_MARGEM_MIN = 25;
+const INDUSTRY_DEFAULT_PERDA = 8;
+const INDUSTRY_DEFAULT_DESCONTO_MAX = 10;
+const INDUSTRY_DEFAULT_GARANTIA_MESES = 3;
 
 export const SettingsView: React.FC = () => {
   const {
@@ -32,17 +35,14 @@ export const SettingsView: React.FC = () => {
     importBackupJson,
     resetDemo,
     notify,
+    syncStatus,
+    lastSyncedAt,
+    syncNow,
   } = useErp();
   const { confirmWithPassword, securityModal } = useSecurityConfirm();
   const [tab, setTab] = useState<'empresa' | 'equipe' | 'legislacao' | 'numeracao' | 'dados'>('empresa');
   const [fone, setFone] = useState(db.config.fone);
   const [email, setEmail] = useState(db.config.email);
-  const [limiteDesconto, setLimiteDesconto] = useState(String(db.config.limiteDesconto));
-  const [margemMinima, setMargemMinima] = useState(String(db.config.margemMinima));
-  const [perda, setPerda] = useState(String(db.config.perda));
-  const [garantiaMeses, setGarantiaMeses] = useState(
-    String(Math.min(MAX_WARRANTY_MONTHS, Math.max(1, db.config.garantiaPadrao || MAX_WARRANTY_MONTHS))),
-  );
   const [cpfApiUrl, setCpfApiUrl] = useState(db.config.cpfApiUrl ?? '');
   const [cpfApiToken, setCpfApiToken] = useState(db.config.cpfApiToken ?? '');
   const [autoBkEnabled, setAutoBkEnabled] = useState(db.config.autoBackup?.enabled ?? true);
@@ -64,10 +64,6 @@ export const SettingsView: React.FC = () => {
   useEffect(() => {
     setFone(db.config.fone);
     setEmail(db.config.email);
-    setLimiteDesconto(String(db.config.limiteDesconto));
-    setMargemMinima(String(db.config.margemMinima));
-    setPerda(String(db.config.perda));
-    setGarantiaMeses(String(Math.min(MAX_WARRANTY_MONTHS, Math.max(1, db.config.garantiaPadrao || MAX_WARRANTY_MONTHS))));
     setCpfApiUrl(db.config.cpfApiUrl ?? '');
     setCpfApiToken(db.config.cpfApiToken ?? '');
     setAutoBkEnabled(db.config.autoBackup?.enabled ?? true);
@@ -76,10 +72,6 @@ export const SettingsView: React.FC = () => {
   }, [
     db.config.fone,
     db.config.email,
-    db.config.limiteDesconto,
-    db.config.margemMinima,
-    db.config.perda,
-    db.config.garantiaPadrao,
     db.config.cpfApiUrl,
     db.config.cpfApiToken,
     db.config.autoBackup,
@@ -207,72 +199,59 @@ export const SettingsView: React.FC = () => {
             </button>
           </div>
 
-          <div className="rounded-[22px] border border-[var(--line)] bg-[var(--surface)] p-5 text-xs">
-            <h2 className="mb-3 text-sm font-semibold">Parâmetros operacionais</h2>
-            <div className="grid gap-3 sm:grid-cols-3">
-              <label className="block">
-                <span className="mb-1 block text-[var(--ink-2)]">Desconto máx. (%)</span>
-                <input value={limiteDesconto} onChange={(e) => setLimiteDesconto(e.target.value)} className="num h-9 w-full rounded-xl border border-[var(--line-strong)] px-3" />
-              </label>
-              <label className="block">
-                <span className="mb-1 block text-[var(--ink-2)]">Margem mín. (%)</span>
-                <input value={margemMinima} onChange={(e) => setMargemMinima(e.target.value)} className="num h-9 w-full rounded-xl border border-[var(--line-strong)] px-3" />
-              </label>
-              <label className="block">
-                <span className="mb-1 block text-[var(--ink-2)]">Perda material (%)</span>
-                <input value={perda} onChange={(e) => setPerda(e.target.value)} className="num h-9 w-full rounded-xl border border-[var(--line-strong)] px-3" />
-              </label>
-              <label className="block">
-                <span className="mb-1 block text-[var(--ink-2)]">Garantia padrão (1 a 3 meses)</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={MAX_WARRANTY_MONTHS}
-                  value={garantiaMeses}
-                  onChange={(e) => {
-                    const n = Math.min(MAX_WARRANTY_MONTHS, Math.max(1, Math.round(Number(e.target.value) || 1)));
-                    setGarantiaMeses(String(n));
-                  }}
-                  className="num h-9 w-full rounded-xl border border-[var(--line-strong)] px-3"
-                />
-              </label>
-              <label className="block">
-                <span className="mb-1 block text-[var(--ink-2)]">Endpoint HTTPS CPF (opcional)</span>
-                <input
-                  value={cpfApiUrl}
-                  onChange={(e) => setCpfApiUrl(e.target.value)}
-                  placeholder="https://api.exemplo/cpf/{cpf}"
-                  className="mono h-9 w-full rounded-xl border border-[var(--line-strong)] px-3"
-                />
-              </label>
-              <label className="block">
-                <span className="mb-1 block text-[var(--ink-2)]">Token API CPF (opcional)</span>
-                <input
-                  type="password"
-                  value={cpfApiToken}
-                  onChange={(e) => setCpfApiToken(e.target.value)}
-                  autoComplete="new-password"
-                  placeholder="Opcional"
-                  className="h-9 w-full rounded-xl border border-[var(--line-strong)] px-3"
-                />
-              </label>
+          <div className="space-y-3 rounded-[22px] border border-[var(--line)] bg-[var(--surface)] p-5 text-xs">
+            <div>
+              <h2 className="text-sm font-semibold text-[var(--ink)]">Regras padrão do ramo (por material)</h2>
+              <p className="mt-1.5 leading-relaxed text-[var(--ink-2)]">
+                Os padrões recomendados para sinalização refletiva e frotas já vêm embutidos no sistema e podem ser
+                personalizados individualmente no cadastro ou entrada de cada material em <b>Almoxarifado</b>.
+              </p>
             </div>
-            <button
-              type="button"
-              onClick={() =>
-                updateConfig({
-                  limiteDesconto: parseDecimal(limiteDesconto),
-                  margemMinima: parseDecimal(margemMinima),
-                  perda: parseDecimal(perda),
-                  garantiaPadrao: Math.min(MAX_WARRANTY_MONTHS, Math.max(1, Math.round(Number(garantiaMeses) || 3))),
-                  cpfApiUrl: cpfApiUrl.trim(),
-                  cpfApiToken: cpfApiToken.trim(),
-                })
-              }
-              className="pressable mt-4 rounded-full bg-[var(--ink)] px-4 py-1.5 text-xs font-semibold text-white"
-            >
-              Salvar parâmetros
-            </button>
+
+            <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-muted)] px-3.5 py-2.5 text-xs font-medium text-[var(--ink)]">
+              Margem mín. {INDUSTRY_DEFAULT_MARGEM_MIN}% · Perda técnica {INDUSTRY_DEFAULT_PERDA}% · Desconto máx.{' '}
+              {INDUSTRY_DEFAULT_DESCONTO_MAX}% · Garantia {INDUSTRY_DEFAULT_GARANTIA_MESES} meses
+            </div>
+
+            <details className="rounded-xl border border-[var(--line)] bg-[var(--surface-muted)]/60 p-3">
+              <summary className="cursor-pointer font-semibold text-[var(--ink-2)] select-none">
+                Integração avançada de CPF (opcional)
+              </summary>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <label className="block">
+                  <span className="mb-1 block text-[var(--ink-2)]">Endpoint HTTPS CPF (opcional)</span>
+                  <input
+                    value={cpfApiUrl}
+                    onChange={(e) => setCpfApiUrl(e.target.value)}
+                    placeholder="https://api.exemplo/cpf/{cpf}"
+                    className="mono h-9 w-full rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-3"
+                  />
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-[var(--ink-2)]">Token API CPF (opcional)</span>
+                  <input
+                    type="password"
+                    value={cpfApiToken}
+                    onChange={(e) => setCpfApiToken(e.target.value)}
+                    autoComplete="new-password"
+                    placeholder="Opcional"
+                    className="h-9 w-full rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-3"
+                  />
+                </label>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  updateConfig({
+                    cpfApiUrl: cpfApiUrl.trim(),
+                    cpfApiToken: cpfApiToken.trim(),
+                  })
+                }
+                className="pressable mt-3 rounded-full bg-[var(--ink)] px-4 py-1.5 text-xs font-semibold text-white"
+              >
+                Salvar integração CPF
+              </button>
+            </details>
           </div>
 
           <div className="rounded-[22px] border border-[var(--line)] bg-[var(--surface)] p-5 text-xs lg:col-span-2">
@@ -334,20 +313,14 @@ export const SettingsView: React.FC = () => {
               </label>
             </div>
 
-            <div className="mt-3 mb-4 rounded-xl border border-[var(--line)] bg-[var(--surface-muted)] px-3.5 py-2.5 text-xs text-[var(--ink-2)]">
+            <div className="mt-3 rounded-xl border border-[var(--line)] bg-[var(--surface-muted)] px-3.5 py-2.5 text-xs text-[var(--ink-2)]">
               Os dados oficiais de recebimento ({EMPRESA_PAGAMENTO.banco} · Ag {EMPRESA_PAGAMENTO.agencia} · C/c{' '}
               {EMPRESA_PAGAMENTO.conta} · Titular {EMPRESA_PAGAMENTO.pixTitular}) são imutáveis para garantir rastreabilidade fiscal MEI em propostas, ordens e QR Codes Pix.
             </div>
 
-            <PixPaymentCard
-              compact
-              amountCents={0}
-              txid="RONDOTANQUES"
-              description="Pagamento Rondotanques Adesivos"
-              allowCustomAmount={false}
-              requireApprovedOrder
-              serviceLabel="Cobrança liberada exclusivamente a partir de OS ou orçamento aprovado"
-            />
+            <div className="mt-2.5 rounded-xl border border-dashed border-[var(--line-strong)] px-3.5 py-2.5 text-xs font-medium text-[var(--ink)]">
+              Geração de QR Code Pix é feita exclusivamente dentro de uma OS ou orçamento aprovado vinculado a um cliente.
+            </div>
           </div>
         </div>
       ) : null}
@@ -760,14 +733,106 @@ export const SettingsView: React.FC = () => {
         </div>
       ) : null}
 
-      {tab === 'dados' ? (
+      {tab === 'dados' ? (() => {
+        const isBrowserOff = typeof navigator !== 'undefined' && !navigator.onLine;
+        const lastCloudTs = lastSyncedAt ?? db.config.autoBackup?.lastCloudBackupAt ?? null;
+        const lastBackupStatus = db.config.autoBackup?.lastBackupStatus;
+        const isCloudSynced = syncStatus === 'synced' && !isBrowserOff;
+        const isCloudError = syncStatus === 'error' || lastBackupStatus === 'error';
+        const isCloudSyncing = syncStatus === 'syncing';
+        const overallBadge = isCloudSynced
+          ? {
+              label: 'Nuvem + local protegidos',
+              cls: 'border-[var(--accent)]/35 bg-[var(--accent-soft)] text-[var(--accent-text)]',
+            }
+          : isCloudSyncing
+            ? {
+                label: 'Sincronizando nuvem...',
+                cls: 'border-[var(--line-strong)] bg-[var(--surface-subtle)] text-[var(--ink)]',
+              }
+            : isCloudError
+              ? {
+                  label: 'Erro na nuvem · cópia local ativa',
+                  cls: 'border-[var(--red)]/35 bg-[var(--red-soft)] text-[var(--red-ink)]',
+                }
+              : isBrowserOff || syncStatus === 'offline' || lastBackupStatus === 'offline_local'
+                ? {
+                    label: 'Offline local neste dispositivo',
+                    cls: 'border-[var(--line-strong)] bg-[var(--surface-subtle)] text-[var(--ink)]',
+                  }
+                : {
+                    label: 'Local ativo · conecte para nuvem',
+                    cls: 'border-[var(--line-strong)] bg-[var(--surface-subtle)] text-[var(--ink-2)]',
+                  };
+        const cloudLabel = isCloudSynced
+          ? 'Sincronizado'
+          : isCloudSyncing
+            ? 'Sincronizando...'
+            : isCloudError
+              ? 'Falha no envio'
+              : isBrowserOff || syncStatus === 'offline'
+                ? 'Sem internet (offline)'
+                : 'Aguardando sincronização';
+
+        return (
         <div className="space-y-4">
           <div className="max-w-2xl space-y-4 rounded-[22px] border border-[var(--line)] bg-[var(--surface)] p-5 text-xs">
-            <div>
-              <h2 className="text-sm font-semibold text-[var(--ink)]">Backup Automático Personalizável</h2>
-              <p className="mt-0.5 text-[var(--ink-2)]">
-                Configure a frequência automática em horas, dias ou mês. Os snapshots rotativos ficam protegidos no navegador (IndexedDB) e podem ser salvos ou restaurados em 1 clique.
-              </p>
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-semibold text-[var(--ink)]">Backup diário automático (24h)</h2>
+                <p className="mt-0.5 text-[var(--ink-2)]">
+                  Dupla proteção automática em <b>Nuvem (Supabase)</b> e <b>Offline local neste dispositivo (Windows / iOS / Android)</b>.
+                </p>
+              </div>
+              <span
+                data-testid="backup-dual-status-badge"
+                className={`inline-flex shrink-0 items-center rounded-full border px-2.5 py-1 text-[11px] font-semibold ${overallBadge.cls}`}
+              >
+                {overallBadge.label}
+              </span>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5 rounded-xl border border-[var(--line)] bg-[var(--surface-muted)] p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--ink)]">
+                    <Cloud className="h-3.5 w-3.5" /> Nuvem (Supabase)
+                  </span>
+                  <span className="text-[11px] font-medium text-[var(--ink-2)]">{cloudLabel}</span>
+                </div>
+                <div className="mono text-[11px] text-[var(--ink-3)]">
+                  Último envio: {lastCloudTs ? formatDateTimeBr(lastCloudTs) : 'ainda não registrado'}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void syncNow()}
+                  disabled={isCloudSyncing}
+                  className="pressable mt-1 inline-flex items-center gap-1 rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-1 text-[11px] font-semibold text-[var(--ink)] disabled:opacity-50"
+                >
+                  {isCloudSyncing ? <Loader2 className="h-3 w-3 animate-spin motion-reduce:animate-none" /> : null}
+                  Sincronizar nuvem
+                </button>
+              </div>
+
+              <div className="space-y-1.5 rounded-xl border border-[var(--line)] bg-[var(--surface-muted)] p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--ink)]">
+                    <HardDrive className="h-3.5 w-3.5" /> Offline local (Windows / iOS / Android)
+                  </span>
+                  <span className="text-[11px] font-medium text-[var(--ink-2)]">
+                    {autoSnapshots.length} {autoSnapshots.length === 1 ? 'cópia' : 'cópias'}
+                  </span>
+                </div>
+                <div className="mono text-[11px] text-[var(--ink-3)]">
+                  Última cópia: {autoSnapshots[0] ? formatDateTimeBr(autoSnapshots[0].ts) : db.config.ultimoBackup ? formatDateTimeBr(db.config.ultimoBackup) : 'pendente'}
+                </div>
+                <div className="text-[11px] text-[var(--ink-3)]">IndexedDB rotativo (até 15 versões neste aparelho).</div>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-dashed border-[var(--line-strong)] bg-[var(--surface-muted)]/60 px-3.5 py-2.5 text-[11px] leading-relaxed text-[var(--ink-2)]">
+              Se o envio à nuvem falhar ou estiver sem internet, a cópia fica salva automaticamente neste aparelho e o
+              reenvio ocorre assim que a conexão voltar.
             </div>
 
             <div className="grid gap-3 sm:grid-cols-3">
@@ -816,6 +881,12 @@ export const SettingsView: React.FC = () => {
                       every,
                       unit: autoBkUnit,
                       lastRunAt: db.config.autoBackup?.lastRunAt ?? null,
+                      ...(db.config.autoBackup?.lastCloudBackupAt !== undefined
+                        ? { lastCloudBackupAt: db.config.autoBackup.lastCloudBackupAt }
+                        : {}),
+                      ...(db.config.autoBackup?.lastBackupStatus
+                        ? { lastBackupStatus: db.config.autoBackup.lastBackupStatus }
+                        : {}),
                     },
                   });
                 }}
@@ -851,10 +922,15 @@ export const SettingsView: React.FC = () => {
                               every: Math.max(1, Math.round(Number(autoBkEvery) || 1)),
                               unit: autoBkUnit,
                               lastRunAt: snap.ts,
+                              lastBackupStatus: isCloudSynced ? 'cloud' : 'offline_local',
+                              ...(lastCloudTs ? { lastCloudBackupAt: lastCloudTs } : {}),
                             },
                           });
                           setAutoSnapshots(await listAutoBackupSnapshots());
-                          notify('Snapshot automático salvo com sucesso');
+                          if (!isBrowserOff) {
+                            void syncNow();
+                          }
+                          notify('Snapshot automático salvo neste dispositivo');
                         });
                       },
                     })
@@ -1032,7 +1108,8 @@ export const SettingsView: React.FC = () => {
           </div>
         </div>
         </div>
-      ) : null}
+        );
+      })() : null}
       {securityModal}
       <PrintPreviewModal doc={recoveryPrintDoc} onClose={() => setRecoveryPrintDoc(null)} />
     </div>

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Download, Eye, FileText, Paperclip, Trash2, Upload } from 'lucide-react';
+import { Download, ExternalLink, Eye, FileText, Paperclip, Trash2, Upload } from 'lucide-react';
 import { appendAudit } from '../../domain/audit.js';
+import { buildGoogleMapsUrl } from '../../domain/brLookup.js';
 import { TIPOS_VEICULO } from '../../domain/constants.js';
 import { formatDoc, formatPhone, formatPlate } from '../../domain/dates.js';
 import { findDuplicatePlate } from '../../domain/duplicateCheck.js';
@@ -18,6 +19,7 @@ import {
   type VaultDocumentRecord,
 } from '../../store/attachmentsStore.js';
 import { useErp } from '../../store/erpStore.js';
+import { DocumentPreviewFrame } from '../common/DocumentPreviewFrame.js';
 import { Modal } from '../ui/Overlays.js';
 import { CepLookupInput, DocumentLookupInput } from './DocumentLookupBar.js';
 
@@ -312,21 +314,11 @@ const EntityQuickDocsSection: React.FC<EntityQuickDocsSectionProps> = ({
         subtitle={previewDoc ? `${quickDocCatLabel(previewDoc.rec.categoria)} · ${formatQuickBytes(previewDoc.rec.tamanho)}` : ''}
       >
         {previewDoc ? (
-          previewDoc.rec.ext === 'pdf' ? (
-            <iframe
-              src={previewDoc.dataUrl}
-              title={previewDoc.rec.nome}
-              className="h-[68dvh] w-full rounded-xl border border-[var(--line)] bg-white"
-            />
-          ) : (
-            <div className="flex max-h-[68dvh] items-center justify-center overflow-auto rounded-xl bg-[var(--surface-recessed)] p-2">
-              <img
-                src={previewDoc.dataUrl}
-                alt={previewDoc.rec.nome}
-                className="max-h-[64dvh] w-auto rounded-lg object-contain"
-              />
-            </div>
-          )
+          <DocumentPreviewFrame
+            name={previewDoc.rec.nome}
+            ext={previewDoc.rec.ext}
+            dataUrl={previewDoc.dataUrl}
+          />
         ) : null}
       </Modal>
     </div>
@@ -349,13 +341,22 @@ export const ClientFormModal: React.FC<ClientFormModalProps> = ({ open, onClose,
   const [cep, setCep] = useState('');
   const [cidade, setCidade] = useState('');
   const [endereco, setEndereco] = useState('');
+  const [geoCoords, setGeoCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [queuedDocs, setQueuedDocs] = useState<QueuedVaultFile[]>([]);
   const [savingDocs, setSavingDocs] = useState(false);
+
+  const mapsUrl = buildGoogleMapsUrl({
+    endereco,
+    cidade,
+    cep,
+    ...(geoCoords ? { lat: geoCoords.lat, lng: geoCoords.lng } : {}),
+  });
 
   useEffect(() => {
     if (!open) return;
     setQueuedDocs([]);
     setSavingDocs(false);
+    setGeoCoords(null);
     if (editing) {
       setTipo(editing.tipo);
       setNome(editing.nome);
@@ -457,6 +458,7 @@ export const ClientFormModal: React.FC<ClientFormModalProps> = ({ open, onClose,
                 if (data.cep) setCep(data.cep);
                 if (data.cidade) setCidade(data.cidade);
                 if (data.endereco) setEndereco(data.endereco);
+                setGeoCoords(null);
               }}
             />
           </div>
@@ -504,31 +506,69 @@ export const ClientFormModal: React.FC<ClientFormModalProps> = ({ open, onClose,
         <div className="grid gap-2 sm:grid-cols-2">
           <CepLookupInput
             value={cep}
-            onChange={setCep}
+            onChange={(nextCep) => {
+              setCep(nextCep);
+              setGeoCoords(null);
+            }}
             onNotify={notify}
             onResolved={(res) => {
+              setCep(res.cep);
               setCidade(res.cidade);
               setEndereco([res.logradouro, res.bairro].filter(Boolean).join(' · '));
+              setGeoCoords(
+                typeof res.lat === 'number' && typeof res.lng === 'number'
+                  ? { lat: res.lat, lng: res.lng }
+                  : null,
+              );
             }}
           />
           <label className="block">
             <span className="mb-1 block font-medium text-[var(--ink-2)]">Cidade / UF</span>
             <input
               value={cidade}
-              onChange={(e) => setCidade(e.target.value)}
+              onChange={(e) => {
+                setCidade(e.target.value);
+                setGeoCoords(null);
+              }}
               className="h-9 w-full rounded-xl border border-[var(--line-strong)] px-3"
             />
           </label>
         </div>
 
-        <label className="block">
+        <div>
           <span className="mb-1 block font-medium text-[var(--ink-2)]">Endereço completo</span>
-          <input
-            value={endereco}
-            onChange={(e) => setEndereco(e.target.value)}
-            className="h-9 w-full rounded-xl border border-[var(--line-strong)] px-3"
-          />
-        </label>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              aria-label="Endereço completo"
+              value={endereco}
+              onChange={(e) => {
+                setEndereco(e.target.value);
+                setGeoCoords(null);
+              }}
+              className="h-9 min-w-0 flex-1 rounded-xl border border-[var(--line-strong)] px-3"
+            />
+            {mapsUrl ? (
+              <a
+                href={mapsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="pressable inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-3.5 text-[11px] font-semibold text-[var(--accent-text)] transition-colors hover:bg-[var(--accent-soft)]"
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+                Abrir no Google Maps
+              </a>
+            ) : (
+              <button
+                type="button"
+                disabled
+                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--surface-muted)] px-3.5 text-[11px] font-semibold text-[var(--ink-3)] opacity-55"
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+                Abrir no Google Maps
+              </button>
+            )}
+          </div>
+        </div>
 
         <EntityQuickDocsSection
           vinculoTipo="cliente"

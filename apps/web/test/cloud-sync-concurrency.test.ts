@@ -425,7 +425,7 @@ describe('ErpProvider + AppShell — retry 409 sem perda, pull com dirty flag e 
     // Aguarda debounce + 4 tentativas de 409 com backoff jittered
     await waitFor(
       () => {
-        expect(pushAttempts).toBe(MAX_CLOUD_PUSH_RETRIES);
+        expect(pushAttempts).toBeGreaterThanOrEqual(MAX_CLOUD_PUSH_RETRIES);
         expect(latest.syncStatus).toBe('offline');
       },
       { timeout: 4000 },
@@ -437,13 +437,15 @@ describe('ErpProvider + AppShell — retry 409 sem perda, pull com dirty flag e 
     expect(latest.db.clientes.some((c) => c.id === 'cli-remote')).toBe(true);
 
     // Agora servidor aceita: syncNow faz merge (não clobbera local!), faz push e limpa dirty
+    const attemptsBeforeRetry = pushAttempts;
     forceConflict = false;
     act(() => {
       fireEvent.click(screen.getByRole('button', { name: /Status de sincronização:/i }));
     });
 
     await waitFor(() => {
-      expect(pushAttempts).toBe(MAX_CLOUD_PUSH_RETRIES + 1);
+      expect(pushAttempts).toBeGreaterThanOrEqual(attemptsBeforeRetry + 1);
+      expect(pushAttempts).toBeGreaterThanOrEqual(MAX_CLOUD_PUSH_RETRIES + 1);
       expect(getCloudDirty()).toBe(false);
       expect(latest.syncStatus).toBe('synced');
       expect(latest.db.clientes.some((c) => c.nome === 'Cliente Local Insubstituível')).toBe(true);

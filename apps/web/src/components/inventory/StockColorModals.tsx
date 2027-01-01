@@ -14,6 +14,26 @@ import { useSecurityConfirm } from '../auth/SecurityConfirmModal.js';
 import { InvoiceAttachmentAndOcrTab } from '../fiscal/InvoiceAttachmentAndOcrTab.js';
 import { Modal } from '../ui/Overlays.js';
 
+const DEFAULT_MATERIAL_MARGEM_MIN_PCT = 25;
+const DEFAULT_MATERIAL_PERDA_PCT = 8;
+const DEFAULT_MATERIAL_DESCONTO_MAX_PCT = 10;
+const DEFAULT_MATERIAL_GARANTIA_MESES = 3;
+
+function formatParamPct(value: number): string {
+  return Number.isInteger(value) ? String(value) : String(value).replace('.', ',');
+}
+
+function clampPct(raw: string, fallback: number): number {
+  const trimmed = raw.trim();
+  if (!trimmed) return fallback;
+  return Math.min(100, Math.max(0, parseDecimal(trimmed)));
+}
+
+function clampWarrantyMonths(raw: string): number {
+  const parsed = Math.round(Number(raw) || DEFAULT_MATERIAL_GARANTIA_MESES);
+  return Math.min(DEFAULT_MATERIAL_GARANTIA_MESES, Math.max(1, parsed));
+}
+
 export const COLOR_PRESETS: ReadonlyArray<{ label: string; hex: string }> = [
   { label: 'Laranja Refletivo', hex: '#F97316' },
   { label: 'Branco Refletivo', hex: '#F8FAFC' },
@@ -48,6 +68,10 @@ export const MaterialColorModal: React.FC<MaterialColorModalProps> = ({
   const [tamanhoBobina, setTamanhoBobina] = useState('45');
   const [valorBobinaReais, setValorBobinaReais] = useState('1800,00');
   const [estoqueMin, setEstoqueMin] = useState('5');
+  const [margemMinPct, setMargemMinPct] = useState(String(DEFAULT_MATERIAL_MARGEM_MIN_PCT));
+  const [perdaPct, setPerdaPct] = useState(String(DEFAULT_MATERIAL_PERDA_PCT));
+  const [descontoMaxPct, setDescontoMaxPct] = useState(String(DEFAULT_MATERIAL_DESCONTO_MAX_PCT));
+  const [garantiaMesesPadrao, setGarantiaMesesPadrao] = useState(String(DEFAULT_MATERIAL_GARANTIA_MESES));
   const [fornecedorId, setFornecedorId] = useState('');
   const [criarLoteInicial, setCriarLoteInicial] = useState(true);
   const [loteFab, setLoteFab] = useState('');
@@ -81,6 +105,24 @@ export const MaterialColorModal: React.FC<MaterialColorModalProps> = ({
       setTamanhoBobina(formatNum(coilLen, 2));
       setValorBobinaReais(formatNum(coilCents / 100, 2));
       setEstoqueMin(formatNum(editingMaterial.estoqueMin, 2));
+      setMargemMinPct(formatParamPct(editingMaterial.margemMinPct ?? DEFAULT_MATERIAL_MARGEM_MIN_PCT));
+      setPerdaPct(formatParamPct(editingMaterial.perdaPct ?? DEFAULT_MATERIAL_PERDA_PCT));
+      setDescontoMaxPct(formatParamPct(editingMaterial.descontoMaxPct ?? DEFAULT_MATERIAL_DESCONTO_MAX_PCT));
+      setGarantiaMesesPadrao(
+        String(
+          Math.min(
+            DEFAULT_MATERIAL_GARANTIA_MESES,
+            Math.max(
+              1,
+              Math.round(
+                editingMaterial.garantiaMesesPadrao ??
+                  editingMaterial.garantiaMeses ??
+                  DEFAULT_MATERIAL_GARANTIA_MESES,
+              ),
+            ),
+          ),
+        ),
+      );
       setFornecedorId(editingMaterial.fornecedorId);
       setCriarLoteInicial(false);
     } else {
@@ -93,6 +135,10 @@ export const MaterialColorModal: React.FC<MaterialColorModalProps> = ({
       setTamanhoBobina('45');
       setValorBobinaReais('1800,00');
       setEstoqueMin('5');
+      setMargemMinPct(String(DEFAULT_MATERIAL_MARGEM_MIN_PCT));
+      setPerdaPct(String(DEFAULT_MATERIAL_PERDA_PCT));
+      setDescontoMaxPct(String(DEFAULT_MATERIAL_DESCONTO_MAX_PCT));
+      setGarantiaMesesPadrao(String(DEFAULT_MATERIAL_GARANTIA_MESES));
       setFornecedorId(snap.fornecedores[0]?.id ?? '');
       setCriarLoteInicial(true);
     }
@@ -114,6 +160,10 @@ export const MaterialColorModal: React.FC<MaterialColorModalProps> = ({
       notify('Informe o tamanho e o valor pago pela bobina para calcular o custo real.', 'error');
       return;
     }
+    const parsedMargemMinPct = clampPct(margemMinPct, DEFAULT_MATERIAL_MARGEM_MIN_PCT);
+    const parsedPerdaPct = clampPct(perdaPct, DEFAULT_MATERIAL_PERDA_PCT);
+    const parsedDescontoMaxPct = clampPct(descontoMaxPct, DEFAULT_MATERIAL_DESCONTO_MAX_PCT);
+    const parsedGarantiaMeses = clampWarrantyMonths(garantiaMesesPadrao);
     const saved = saveMaterial({
       ...(editingMaterial ? { id: editingMaterial.id } : {}),
       sku: sku.trim() || `MAT-${db.materiais.length + 1}`,
@@ -127,8 +177,12 @@ export const MaterialColorModal: React.FC<MaterialColorModalProps> = ({
       custoCents: computedUnitCents,
       largura: editingMaterial?.largura ?? 1.22,
       minRetro: editingMaterial?.minRetro ?? 100,
-      garantiaAnos: 0.25,
-      garantiaMeses: 3,
+      garantiaAnos: Number((parsedGarantiaMeses / 12).toFixed(4)),
+      garantiaMeses: parsedGarantiaMeses,
+      garantiaMesesPadrao: parsedGarantiaMeses,
+      margemMinPct: parsedMargemMinPct,
+      perdaPct: parsedPerdaPct,
+      descontoMaxPct: parsedDescontoMaxPct,
       estoqueMin: Math.max(0, parseDecimal(estoqueMin)),
       fornecedorId,
     });
@@ -307,6 +361,56 @@ export const MaterialColorModal: React.FC<MaterialColorModalProps> = ({
               <input
                 value={estoqueMin}
                 onChange={(e) => setEstoqueMin(e.target.value)}
+                className="num h-9 w-full rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs"
+              />
+            </label>
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-[var(--line)] bg-[var(--surface-muted)] p-3">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-1">
+            <span className="text-xs font-semibold text-[var(--ink)]">Parâmetros do material (padrão do ramo)</span>
+            <span className="text-[11px] text-[var(--ink-3)]">Refletivos e frotas · editável por item</span>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-4">
+            <label className="block">
+              <span className="mb-1 block text-[11px] font-medium text-[var(--ink-2)]">Margem mín. (%)</span>
+              <input
+                inputMode="decimal"
+                value={margemMinPct}
+                onChange={(e) => setMargemMinPct(e.target.value)}
+                className="num h-9 w-full rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs"
+              />
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-[11px] font-medium text-[var(--ink-2)]">Perda técnica (%)</span>
+              <input
+                inputMode="decimal"
+                value={perdaPct}
+                onChange={(e) => setPerdaPct(e.target.value)}
+                className="num h-9 w-full rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs"
+              />
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-[11px] font-medium text-[var(--ink-2)]">Desconto máx. (%)</span>
+              <input
+                inputMode="decimal"
+                value={descontoMaxPct}
+                onChange={(e) => setDescontoMaxPct(e.target.value)}
+                className="num h-9 w-full rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs"
+              />
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-[11px] font-medium text-[var(--ink-2)]">Garantia (1 a 3 meses)</span>
+              <input
+                type="number"
+                min={1}
+                max={DEFAULT_MATERIAL_GARANTIA_MESES}
+                value={garantiaMesesPadrao}
+                onChange={(e) => {
+                  const clamped = clampWarrantyMonths(e.target.value);
+                  setGarantiaMesesPadrao(String(clamped));
+                }}
                 className="num h-9 w-full rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-xs"
               />
             </label>
@@ -566,7 +670,11 @@ export const MaterialEntryModal: React.FC<CoilLotModalProps> = ({ open, initialM
         largura: 1.22,
         minRetro: 100,
         garantiaAnos: 0.25,
-      garantiaMeses: 3,
+        garantiaMeses: DEFAULT_MATERIAL_GARANTIA_MESES,
+        garantiaMesesPadrao: DEFAULT_MATERIAL_GARANTIA_MESES,
+        margemMinPct: DEFAULT_MATERIAL_MARGEM_MIN_PCT,
+        perdaPct: DEFAULT_MATERIAL_PERDA_PCT,
+        descontoMaxPct: DEFAULT_MATERIAL_DESCONTO_MAX_PCT,
         estoqueMin: Math.max(0, parseDecimal(newEstoqueMin)),
         fornecedorId: newFornecedorId,
       });

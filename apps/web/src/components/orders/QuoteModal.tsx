@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRightLeft, BookmarkPlus, Calculator, Check, Plus, Printer, Search, Sparkles, Trash2, Zap } from 'lucide-react';
+import { ArrowRightLeft, BookmarkPlus, Calculator, Check, ChevronDown, Paperclip, Plus, Printer, Search, Sparkles, Trash2, X, Zap } from 'lucide-react';
+import { appendAudit } from '../../domain/audit.js';
 import { buildVehicleKit, calcItem, calcOrderTotals, outOfStandardReasons } from '../../domain/calc.js';
 import { CATEGORIAS, CONDICOES, FORMAS, UN_CURTA } from '../../domain/constants.js';
 import { addDaysIso, todayIso, uid } from '../../domain/dates.js';
@@ -10,12 +11,19 @@ import { previewOrderMaterialRequirements } from '../../domain/stockService.js';
 import { computeCoilUnitCostCents } from '../../domain/stockService.js';
 import type {
   DeliveryType,
+  OrderAttachment,
   OrderItem,
   PaymentConditionKey,
   Priority,
   Product,
   ServiceMaterialSpec,
 } from '../../domain/types.js';
+import {
+  DOCUMENT_ACCEPT_ATTR,
+  deleteAttachmentPayload,
+  prepareOrderAttachment,
+  saveAttachmentPayload,
+} from '../../store/attachmentsStore.js';
 import { useErp } from '../../store/erpStore.js';
 import { COLOR_PRESETS } from '../inventory/StockColorModals.js';
 import { PrintPreviewModal, type PrintDocumentPayload } from '../print/PrintPreviewModal.js';
@@ -88,7 +96,7 @@ function createImmediateCustomItem(vehicle?: { id: string; placa: string; tipo: 
 }
 
 export const QuoteModal: React.FC<QuoteModalProps> = ({ open, orderId, onClose, onApproved }) => {
-  const { db, user, saveOrder, saveProduct, saveMaterial, registerCoilLot, approve, notify } = useErp();
+  const { db, user, mutate, saveOrder, saveProduct, saveMaterial, registerCoilLot, approve, notify } = useErp();
   const { requestAuthorization, authorizerModal } = useApprovalAuthorizer();
   const activeMaterials = useMemo(() => db.materiais.filter((m) => !m.inativo), [db.materiais]);
   const [quickColorItemId, setQuickColorItemId] = useState<string | null>(null);
@@ -141,6 +149,10 @@ export const QuoteModal: React.FC<QuoteModalProps> = ({ open, orderId, onClose, 
   const [prioridade, setPrioridade] = useState<Priority>('normal');
   const [obs, setObs] = useState('');
   const [descontarEstoque, setDescontarEstoque] = useState(false);
+  const [docSectionOpen, setDocSectionOpen] = useState(false);
+  const [queuedFiles, setQueuedFiles] = useState<File[]>([]);
+  const [attachingDocs, setAttachingDocs] = useState(false);
+  const [docAttachError, setDocAttachError] = useState('');
   const [printDoc, setPrintDoc] = useState<PrintDocumentPayload | null>(null);
   const savedOrderIdRef = useRef<string | null>(orderId ?? null);
   const initKeyRef = useRef<string>('');
@@ -181,6 +193,9 @@ export const QuoteModal: React.FC<QuoteModalProps> = ({ open, orderId, onClose, 
       setPrioridade(found.prioridade);
       setObs(found.obs);
       setDescontarEstoque(false);
+      setDocSectionOpen(false);
+      setQueuedFiles([]);
+      setDocAttachError('');
       return;
     }
 
@@ -203,6 +218,9 @@ export const QuoteModal: React.FC<QuoteModalProps> = ({ open, orderId, onClose, 
     setPrioridade('normal');
     setObs('');
     setDescontarEstoque(false);
+    setDocSectionOpen(false);
+    setQueuedFiles([]);
+    setDocAttachError('');
   }, [orderId, open]);
 
   const clientVehicles = useMemo(
@@ -335,6 +353,78 @@ export const QuoteModal: React.FC<QuoteModalProps> = ({ open, orderId, onClose, 
     notify(`"${savedProd.nome}" adicionado aos serviços pré-estabelecidos.`);
   };
 
+  const attachFilesToOrder = async (targetOrderId: string, files: readonly File[]) => {
+    if (files.length === 0) return;
+    setAttachingDocs(true);
+    setDocAttachError('');
+    try {
+      const prepared: OrderAttachment[] = [];
+      const errors: string[] = [];
+      for (const file of files) {
+        const res = await prepareOrderAttachment(file, user.nome);
+        if (!res.ok) {
+          errors.push(res.error);
+          continue;
+        }
+        const saved = await saveAttachmentPayload(res.meta.id, res.dataUrl);
+        if (!saved) {
+          errors.push(`Espaço local insuficiente para gravar "${file.name}".`);
+          continue;
+        }
+        prepared.push(res.meta);
+      }
+      if (prepared.length > 0) {
+        const ok = mutate((draft) => {
+          const target = draft.pedidos.find((p) => p.id === targetOrderId);
+          if (!target) return false;
+          target.arquivos = [...(target.arquivos ?? []), ...prepared];
+          target.historico.push({
+            ts: Date.now(),
+            fase: target.fase,
+            acao: `${prepared.length} documento(s) anexado(s)`,
+            user: user.nome,
+            tipo: '',
+          });
+          appendAudit(
+            draft,
+            'ANEXAR_DOC',
+            'pedido',
+            target.codigo,
+            prepared.map((a) => a.nome).join(', '),
+            user.nome,
+            Date.now(),
+            { refId: target.id, arquivos: prepared.length },
+          );
+          return true;
+        });
+        if (!ok) {
+          for (const meta of prepared) void deleteAttachmentPayload(meta.id);
+          errors.push('Pedido não encontrado para vincular os anexos.');
+        } else {
+          notify(`${prepared.length} documento(s) anexado(s) ao orçamento`);
+        }
+      }
+      if (errors.length > 0) {
+        setDocAttachError(errors.join(' '));
+        notify(errors[0] ?? 'Erro ao anexar documento.', 'error');
+      }
+    } finally {
+      setAttachingDocs(false);
+    }
+  };
+
+  const handleQuoteFileSelect = (fileList: FileList | null) => {
+    const picked = Array.from(fileList ?? []);
+    if (picked.length === 0) return;
+    setDocAttachError('');
+    const targetId = savedOrderIdRef.current ?? activeOrderId ?? existing?.id ?? null;
+    if (targetId) {
+      void attachFilesToOrder(targetId, picked);
+      return;
+    }
+    setQueuedFiles((prev) => [...prev, ...picked]);
+  };
+
   const handleSave = (andApprove: boolean) => {
     if (!clienteId || itens.length === 0) {
       notify('Selecione um cliente e ao menos um item de serviço.', 'error');
@@ -376,6 +466,11 @@ export const QuoteModal: React.FC<QuoteModalProps> = ({ open, orderId, onClose, 
           });
           savedOrderIdRef.current = order.id;
           setActiveOrderId(order.id);
+          if (queuedFiles.length > 0) {
+            const pending = [...queuedFiles];
+            setQueuedFiles([]);
+            void attachFilesToOrder(order.id, pending);
+          }
           const ok = approve(order.id, authPayload);
           if (ok) {
             onApproved?.(order.id);
@@ -403,7 +498,13 @@ export const QuoteModal: React.FC<QuoteModalProps> = ({ open, orderId, onClose, 
       prioridade,
       obs,
     });
+    savedOrderIdRef.current = order.id;
     setActiveOrderId(order.id);
+    if (queuedFiles.length > 0) {
+      const pending = [...queuedFiles];
+      setQueuedFiles([]);
+      void attachFilesToOrder(order.id, pending);
+    }
     onClose();
   };
 
@@ -428,7 +529,13 @@ export const QuoteModal: React.FC<QuoteModalProps> = ({ open, orderId, onClose, 
       prioridade,
       obs,
     });
+    savedOrderIdRef.current = order.id;
     setActiveOrderId(order.id);
+    if (queuedFiles.length > 0) {
+      const pending = [...queuedFiles];
+      setQueuedFiles([]);
+      void attachFilesToOrder(order.id, pending);
+    }
     const fakeDb = {
       ...db,
       pedidos: db.pedidos.some((p) => p.id === order.id)
@@ -1212,6 +1319,94 @@ export const QuoteModal: React.FC<QuoteModalProps> = ({ open, orderId, onClose, 
                   </div>
                 ))
               )}
+            </div>
+
+            {/* Anexo rápido contextual de documento / arte / autorização */}
+            <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface-muted)]/55">
+              <button
+                type="button"
+                aria-expanded={docSectionOpen}
+                onClick={() => setDocSectionOpen((v) => !v)}
+                className="pressable flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-xs font-semibold text-[var(--ink)]"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Paperclip className="h-3.5 w-3.5 text-[var(--ink-2)]" />
+                  Anexar documento / arte / autorização
+                  {queuedFiles.length + (existing?.arquivos?.length ?? 0) > 0 ? (
+                    <span className="num rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[10.5px] font-bold text-[var(--accent-text)]">
+                      {queuedFiles.length + (existing?.arquivos?.length ?? 0)}
+                    </span>
+                  ) : null}
+                </span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 text-[var(--ink-3)] transition-transform ${docSectionOpen ? 'rotate-180' : ''}`}
+                />
+              </button>
+              {docSectionOpen ? (
+                <div className="space-y-2 border-t border-[var(--line)] px-3.5 py-3 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] text-[var(--ink-2)]">
+                      {existing
+                        ? 'Arquivos enviados são vinculados imediatamente a este orçamento.'
+                        : 'Arquivos ficam na fila e são gravados ao salvar o orçamento.'}
+                    </span>
+                    <label className="pressable inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-1.5 text-[11px] font-semibold text-[var(--ink)]">
+                      <Paperclip className="h-3 w-3" />
+                      {attachingDocs ? 'Anexando…' : 'Selecionar arquivos'}
+                      <input
+                        type="file"
+                        multiple
+                        accept={DOCUMENT_ACCEPT_ATTR}
+                        aria-label="Selecionar documento, arte ou autorização"
+                        disabled={attachingDocs}
+                        onChange={(e) => {
+                          handleQuoteFileSelect(e.target.files);
+                          e.target.value = '';
+                        }}
+                        className="sr-only"
+                      />
+                    </label>
+                  </div>
+                  {docAttachError ? (
+                    <div className="rounded-xl border border-[var(--red)]/35 bg-[var(--red-soft)] px-2.5 py-1.5 text-[11px] text-[var(--red-ink)]">
+                      {docAttachError}
+                    </div>
+                  ) : null}
+                  {queuedFiles.length > 0 ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {queuedFiles.map((file, fIdx) => (
+                        <span
+                          key={`${file.name}-${fIdx}`}
+                          className="inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 text-[11px] text-[var(--ink)]"
+                        >
+                          <span className="max-w-[180px] truncate">{file.name}</span>
+                          <span className="text-[10px] text-[var(--ink-3)]">na fila</span>
+                          <button
+                            type="button"
+                            aria-label={`Remover ${file.name} da fila`}
+                            onClick={() => setQueuedFiles((prev) => prev.filter((_, i) => i !== fIdx))}
+                            className="text-[var(--ink-3)] hover:text-[var(--red)]"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  ) : null}
+                  {(existing?.arquivos?.length ?? 0) > 0 ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {(existing?.arquivos ?? []).map((att) => (
+                        <span
+                          key={att.id}
+                          className="inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 text-[11px] text-[var(--ink-2)]"
+                        >
+                          <span className="max-w-[180px] truncate">{att.nome}</span>
+                        </span>
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
             </div>
           </div>
 

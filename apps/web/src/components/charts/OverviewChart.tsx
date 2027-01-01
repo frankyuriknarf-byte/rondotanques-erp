@@ -26,6 +26,7 @@ interface OverviewChartProps {
  * - Frost (Claro): destaque laranja degradê fosco
  * - Graphite (Escuro): destaque verde limão degradê fosco
  * Adaptativo para Hoje, 7d, 15d, 30d, 1 ano e Personalizado.
+ * A seleção/hover persiste na última barra interagida após o mouse sair.
  */
 export const OverviewChart: React.FC<OverviewChartProps> = ({
   db,
@@ -34,8 +35,6 @@ export const OverviewChart: React.FC<OverviewChartProps> = ({
   timeline,
   onOpenAccounting,
 }) => {
-  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
-
   const computedSeries = useMemo(
     () => (timeline ? null : buildOverviewTimeline(db, period, customRange)),
     [db, period, customRange, timeline],
@@ -46,11 +45,25 @@ export const OverviewChart: React.FC<OverviewChartProps> = ({
     [series.buckets],
   );
 
-  const focusIdx = hoveredIdx !== null && hoveredIdx < series.buckets.length ? hoveredIdx : series.peakIndex;
-  const activeBucket = series.buckets[focusIdx] ?? series.buckets[0];
   const count = Math.max(1, series.buckets.length);
+  const seriesKey = `${period}:${series.periodLabel}:${series.buckets.length}`;
+  const defaultIdx = Math.min(Math.max(0, series.peakIndex), count - 1);
+
+  const [selection, setSelection] = useState<{ key: string; idx: number }>(() => ({
+    key: seriesKey,
+    idx: defaultIdx,
+  }));
+
+  const rawSelectedIdx = selection.key === seriesKey ? selection.idx : defaultIdx;
+  const focusIdx = Math.min(Math.max(0, rawSelectedIdx), count - 1);
+  const activeBucket = series.buckets[focusIdx] ?? series.buckets[0];
   const labelStep = count > 24 ? 5 : count > 14 ? 3 : count > 10 ? 2 : 1;
   const isCompact = count > 16;
+
+  const selectBar = (idx: number) => {
+    const clamped = Math.min(Math.max(0, idx), count - 1);
+    setSelection({ key: seriesKey, idx: clamped });
+  };
 
   return (
     <div className="relative flex h-full flex-col justify-between">
@@ -82,7 +95,7 @@ export const OverviewChart: React.FC<OverviewChartProps> = ({
       <div
         data-testid="overview-chart-canvas"
         data-chart-mode="pipeline"
-        className="relative flex min-h-[212px] w-full flex-col justify-end pt-9"
+        className="relative flex min-h-[220px] w-full flex-col justify-end pt-11"
       >
         <div
           data-testid="chart-pipeline-bars"
@@ -96,10 +109,11 @@ export const OverviewChart: React.FC<OverviewChartProps> = ({
                 ? 0.08
                 : Math.max(0.18, Math.min(1, bucket.revenueCents / maxRevenueCents));
             const showLabel = !isCompact || idx === 0 || idx === count - 1 || idx % labelStep === 0;
+            const pillAlignKey = idx === 0 ? 'left' : idx === count - 1 ? 'right' : 'center';
             const pillAlign =
-              idx === 0
+              pillAlignKey === 'left'
                 ? 'left-0 translate-x-0'
-                : idx >= count - 2
+                : pillAlignKey === 'right'
                   ? 'right-0 translate-x-0'
                   : 'left-1/2 -translate-x-1/2';
 
@@ -107,26 +121,46 @@ export const OverviewChart: React.FC<OverviewChartProps> = ({
               <div
                 key={bucket.key}
                 data-testid="overview-pipeline-bar"
+                data-selected={isFocus ? 'true' : 'false'}
                 tabIndex={0}
                 role="group"
                 aria-label={`${bucket.fullRangeLabel}: ${bucket.count} pedido(s), ${formatBrl(bucket.revenueCents)}`}
-                onMouseEnter={() => setHoveredIdx(idx)}
-                onMouseLeave={() => setHoveredIdx(null)}
-                onFocus={() => setHoveredIdx(idx)}
-                onBlur={() => setHoveredIdx(null)}
-                className="group relative flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-2 outline-none"
+                onMouseEnter={() => selectBar(idx)}
+                onFocus={() => selectBar(idx)}
+                onClick={() => selectBar(idx)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    selectBar(idx);
+                  }
+                }}
+                className="group relative flex h-full min-w-0 flex-1 cursor-pointer flex-col items-center justify-end gap-2 outline-none"
               >
                 {isFocus ? (
-                  <div
-                    className={`clay-nav-active-pill pointer-events-none absolute -top-8 z-20 rounded-full px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-[var(--ink)] ${pillAlign}`}
-                  >
-                    {bucket.dateLabel} ·{' '}
-                    <span className="num text-[var(--accent-text)]">{formatBrl(bucket.revenueCents)}</span>
-                  </div>
+                  <>
+                    <div
+                      data-testid="overview-chart-tooltip"
+                      data-align={pillAlignKey}
+                      data-bucket-idx={idx}
+                      className={`clay-nav-active-pill pointer-events-none absolute bottom-[calc(100%+8px)] z-20 rounded-full px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-[var(--ink)] transition-transform duration-150 motion-reduce:transition-none ${pillAlign}`}
+                    >
+                      {bucket.dateLabel} ·{' '}
+                      <span className="num text-[var(--accent-text)]">{formatBrl(bucket.revenueCents)}</span>
+                    </div>
+                    <span
+                      data-testid="overview-chart-caret"
+                      aria-hidden="true"
+                      className="pointer-events-none absolute bottom-[calc(100%+4px)] left-1/2 z-10 h-2 w-2 -translate-x-1/2 rotate-45 border-r border-b border-[var(--line-strong)] bg-[var(--surface)]"
+                    />
+                  </>
                 ) : null}
 
                 {!isCompact ? (
-                  <span className="num text-[11px] font-medium text-[var(--ink-2)] transition-colors group-hover:text-[var(--ink)]">
+                  <span
+                    className={`num text-[11px] font-medium transition-colors ${
+                      isFocus ? 'font-semibold text-[var(--ink)]' : 'text-[var(--ink-2)] group-hover:text-[var(--ink)]'
+                    }`}
+                  >
                     {bucket.count}
                   </span>
                 ) : null}
@@ -145,7 +179,7 @@ export const OverviewChart: React.FC<OverviewChartProps> = ({
 
                 <span
                   className={`num max-w-full truncate text-[10.5px] font-medium ${
-                    isFocus ? 'text-[var(--ink)]' : 'text-[var(--ink-3)]'
+                    isFocus ? 'font-semibold text-[var(--ink)]' : 'text-[var(--ink-3)]'
                   } ${showLabel ? '' : 'opacity-0'}`}
                 >
                   {bucket.dateLabel}
@@ -156,9 +190,12 @@ export const OverviewChart: React.FC<OverviewChartProps> = ({
         </div>
       </div>
 
-      {/* Rodapé explicativo com data e valor exato da barra ativa ou pico */}
+      {/* Rodapé explicativo com data e valor exato da barra selecionada */}
       {activeBucket ? (
-        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[var(--surface-muted)] px-3 py-2 text-xs">
+        <div
+          data-testid="overview-chart-footer"
+          className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[var(--surface-muted)] px-3 py-2 text-xs"
+        >
           <span className="font-medium text-[var(--ink-2)]">
             <strong className="text-[var(--ink)]">{activeBucket.fullRangeLabel}:</strong>{' '}
             {activeBucket.count} {activeBucket.count === 1 ? 'pedido' : 'pedidos'}

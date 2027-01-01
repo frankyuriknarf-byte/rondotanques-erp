@@ -32,6 +32,7 @@ import {
   type VaultLinkType,
 } from '../store/attachmentsStore.js';
 import { useErp } from '../store/erpStore.js';
+import { DocumentPreviewFrame } from '../components/common/DocumentPreviewFrame.js';
 import { Modal } from '../components/ui/Overlays.js';
 
 interface DocumentsViewProps {
@@ -748,21 +749,11 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({ onOpenOrder }) => 
         subtitle={previewDoc ? `${categoryLabel(previewDoc.rec.categoria)} · ${formatBytes(previewDoc.rec.tamanho)}` : ''}
       >
         {previewDoc ? (
-          previewDoc.rec.ext === 'pdf' ? (
-            <iframe
-              src={previewDoc.dataUrl}
-              title={previewDoc.rec.nome}
-              className="h-[68dvh] w-full rounded-xl border border-[var(--line)] bg-white"
-            />
-          ) : (
-            <div className="flex max-h-[68dvh] items-center justify-center overflow-auto rounded-xl bg-[var(--surface-recessed)] p-2">
-              <img
-                src={previewDoc.dataUrl}
-                alt={previewDoc.rec.nome}
-                className="max-h-[64dvh] w-auto rounded-lg object-contain"
-              />
-            </div>
-          )
+          <DocumentPreviewFrame
+            name={previewDoc.rec.nome}
+            ext={previewDoc.rec.ext}
+            dataUrl={previewDoc.dataUrl}
+          />
         ) : null}
       </Modal>
     </div>

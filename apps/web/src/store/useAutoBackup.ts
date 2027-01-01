@@ -8,10 +8,23 @@ export interface AutoBackupSnapshot {
   json: string;
 }
 
+export type AutoBackupStatus = 'idle' | 'cloud' | 'offline_local' | 'error';
+
+export const DEFAULT_AUTO_BACKUP_CONFIG: Readonly<AutoBackupConfig> = {
+  enabled: true,
+  every: 24,
+  unit: 'hours',
+  lastRunAt: null,
+};
+
 const IDB_NAME = 'rondotanques_autobackups_v1';
 const IDB_STORE = 'snapshots';
 const MAX_SNAPSHOTS = 15;
 const memorySnapshots: AutoBackupSnapshot[] = [];
+
+function isBrowserOnline(): boolean {
+  return typeof navigator === 'undefined' ? true : navigator.onLine;
+}
 
 export function computeAutoBackupIntervalMs(unit: AutoBackupUnit, every: number): number {
   const n = Math.max(1, Math.round(every || 1));
@@ -117,26 +130,79 @@ export async function saveAutoBackupSnapshot(
 }
 
 /**
- * Agendador automático de backups em segundo plano enquanto o sistema estiver aberto.
- * Roda no intervalo configurado (horas, dias ou meses), grava snapshot rotativo em IndexedDB
- * e atualiza `config.autoBackup.lastRunAt`.
+ * Agendador automático diário de backups em segundo plano (Nuvem + cópia local em IndexedDB).
+ * Funciona offline em Windows, iOS Safari e Android Chrome e reenvia à nuvem ao reconectar.
  */
 export function useAutoBackupScheduler(
   enabled: boolean,
   config: AutoBackupConfig | undefined,
   buildJson: () => string,
   onBackupCompleted: (ts: number) => void,
-): { snapshots: AutoBackupSnapshot[]; runNow: () => Promise<void> } {
+  onCloudBackup?: () => Promise<boolean>,
+): {
+  snapshots: AutoBackupSnapshot[];
+  runNow: () => Promise<void>;
+  lastStatus: AutoBackupStatus;
+  lastError: string | null;
+} {
   const [snapshots, setSnapshots] = useState<AutoBackupSnapshot[]>([]);
+  const [lastStatus, setLastStatus] = useState<AutoBackupStatus>(config?.lastBackupStatus ?? 'idle');
+  const [lastError, setLastError] = useState<string | null>(null);
   const buildJsonRef = useRef(buildJson);
   const onCompletedRef = useRef(onBackupCompleted);
+  const onCloudBackupRef = useRef(onCloudBackup);
   const inFlightRef = useRef(false);
+  const pendingCloudRetryRef = useRef(false);
+  const mountedRef = useRef(true);
   buildJsonRef.current = buildJson;
   onCompletedRef.current = onBackupCompleted;
+  onCloudBackupRef.current = onCloudBackup;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const refreshSnapshots = useCallback(async () => {
     const list = await listAutoBackupSnapshots();
-    setSnapshots(list);
+    if (mountedRef.current) {
+      setSnapshots(list);
+    }
+  }, []);
+
+  const attemptCloudBackup = useCallback(async (cloudCb: () => Promise<boolean>) => {
+    if (!isBrowserOnline()) {
+      pendingCloudRetryRef.current = true;
+      if (mountedRef.current) {
+        setLastStatus('offline_local');
+        setLastError('Sem conexão — cópia local protegida neste dispositivo.');
+      }
+      return;
+    }
+    try {
+      const ok = await cloudCb();
+      if (!mountedRef.current) return;
+      if (ok) {
+        pendingCloudRetryRef.current = false;
+        setLastStatus('cloud');
+        setLastError(null);
+      } else {
+        pendingCloudRetryRef.current = true;
+        setLastStatus('offline_local');
+        setLastError('Envio à nuvem não concluído — cópia local protegida neste dispositivo.');
+      }
+    } catch (err) {
+      pendingCloudRetryRef.current = true;
+      if (!mountedRef.current) return;
+      setLastStatus('offline_local');
+      setLastError(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Falha no envio à nuvem — cópia local protegida neste dispositivo.',
+      );
+    }
   }, []);
 
   const runNow = useCallback(async () => {
@@ -147,14 +213,30 @@ export function useAutoBackupScheduler(
     try {
       const ts = Date.now();
       const saved = await saveAutoBackupSnapshot(json, ts);
-      if (saved) {
-        onCompletedRef.current(ts);
-        await refreshSnapshots();
+      if (!saved) {
+        pendingCloudRetryRef.current = false;
+        if (mountedRef.current) {
+          setLastStatus('error');
+          setLastError('Falha ao gravar snapshot local neste dispositivo.');
+        }
+        return;
       }
+      onCompletedRef.current(ts);
+      await refreshSnapshots();
+      const cloudCb = onCloudBackupRef.current;
+      if (!cloudCb) {
+        pendingCloudRetryRef.current = false;
+        if (mountedRef.current) {
+          setLastStatus('offline_local');
+          setLastError(null);
+        }
+        return;
+      }
+      await attemptCloudBackup(cloudCb);
     } finally {
       inFlightRef.current = false;
     }
-  }, [refreshSnapshots]);
+  }, [attemptCloudBackup, refreshSnapshots]);
 
   useEffect(() => {
     if (!enabled) {
@@ -164,13 +246,14 @@ export function useAutoBackupScheduler(
     void refreshSnapshots();
   }, [enabled, refreshSnapshots]);
 
-  const configEnabled = Boolean(config?.enabled);
-  const configUnit = config?.unit;
-  const configEvery = config?.every;
-  const configLastRunAt = config?.lastRunAt ?? null;
+  const effectiveConfig: AutoBackupConfig = config ?? DEFAULT_AUTO_BACKUP_CONFIG;
+  const configEnabled = effectiveConfig.enabled;
+  const configUnit = effectiveConfig.unit;
+  const configEvery = effectiveConfig.every;
+  const configLastRunAt = effectiveConfig.lastRunAt ?? null;
 
   useEffect(() => {
-    if (!enabled || !configEnabled || !configUnit || !configEvery) return;
+    if (!enabled || !configEnabled || !configEvery) return;
     const cfg: AutoBackupConfig = {
       enabled: configEnabled,
       unit: configUnit,
@@ -182,10 +265,24 @@ export function useAutoBackupScheduler(
         void runNow();
       }
     };
+    const handleOnline = () => {
+      if (pendingCloudRetryRef.current && onCloudBackupRef.current && !inFlightRef.current) {
+        inFlightRef.current = true;
+        void attemptCloudBackup(onCloudBackupRef.current).finally(() => {
+          inFlightRef.current = false;
+        });
+        return;
+      }
+      check();
+    };
     check();
     const timer = window.setInterval(check, 60_000);
-    return () => window.clearInterval(timer);
-  }, [enabled, configEnabled, configUnit, configEvery, configLastRunAt, runNow]);
+    window.addEventListener('online', handleOnline);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('online', handleOnline);
+    };
+  }, [enabled, configEnabled, configUnit, configEvery, configLastRunAt, runNow, attemptCloudBackup]);
 
-  return { snapshots, runNow };
+  return { snapshots, runNow, lastStatus, lastError };
 }

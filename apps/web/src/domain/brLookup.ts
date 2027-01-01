@@ -183,9 +183,48 @@ export interface CepLookupResult {
   bairro: string;
   cidade: string;
   complemento: string;
+  lat?: number;
+  lng?: number;
+}
+
+export interface GoogleMapsUrlInput {
+  endereco?: string;
+  cidade?: string;
+  cep?: string;
+  lat?: number;
+  lng?: number;
 }
 
 export const digitsOnly = (value: string | undefined | null): string => (value ?? '').replace(/\D/g, '');
+
+export function formatCep(raw: string | undefined | null): string {
+  const d = digitsOnly(raw).slice(0, 8);
+  if (d.length <= 5) return d;
+  return `${d.slice(0, 5)}-${d.slice(5)}`;
+}
+
+export function buildGoogleMapsUrl(input: GoogleMapsUrlInput): string | null {
+  const hasValidCoords =
+    typeof input.lat === 'number' &&
+    typeof input.lng === 'number' &&
+    Number.isFinite(input.lat) &&
+    Number.isFinite(input.lng) &&
+    input.lat >= -90 &&
+    input.lat <= 90 &&
+    input.lng >= -180 &&
+    input.lng <= 180 &&
+    !(input.lat === 0 && input.lng === 0);
+
+  if (hasValidCoords) {
+    return `https://www.google.com/maps/search/?api=1&query=${input.lat},${input.lng}`;
+  }
+
+  const parts = [input.endereco?.trim(), input.cidade?.trim(), input.cep?.trim()].filter(
+    (part): part is string => Boolean(part),
+  );
+  if (parts.length === 0) return null;
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(parts.join(', '))}`;
+}
 
 export function isValidCpf(raw: string): boolean {
   const c = digitsOnly(raw);
@@ -252,30 +291,135 @@ function asObj(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
 }
 
+type CepProviderFetchResult =
+  | { status: 'ok'; data: Record<string, unknown> }
+  | { status: 'not_found' }
+  | { status: 'error' };
+
+const CEP_OFFLINE_ERROR =
+  'Não foi possível consultar o CEP online (verifique a conexão ou preencha o endereço manualmente).';
+
+function parseCoord(value: unknown): number | undefined {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? value : undefined;
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!trimmed) return undefined;
+    const num = Number(trimmed);
+    return Number.isFinite(num) ? num : undefined;
+  }
+  return undefined;
+}
+
+async function fetchCepProvider(url: string, fetchImpl: typeof fetch): Promise<CepProviderFetchResult> {
+  const ac = new AbortController();
+  const timer = globalThis.setTimeout(() => ac.abort(), 7000);
+  try {
+    const res = await fetchImpl(url, { signal: ac.signal, headers: { Accept: 'application/json' } });
+    if (res.status === 404) return { status: 'not_found' };
+    if (!res.ok) return { status: 'error' };
+    return { status: 'ok', data: asObj(await res.json()) };
+  } catch {
+    return { status: 'error' };
+  } finally {
+    globalThis.clearTimeout(timer);
+  }
+}
+
+function mapBrasilApiCep(d: string, payload: Record<string, unknown>): CepLookupResult | null {
+  const city = asStr(payload.city).trim();
+  const state = asStr(payload.state).trim().toUpperCase();
+  const street = asStr(payload.street).trim();
+  const neighborhood = asStr(payload.neighborhood).trim();
+  if (!city && !street && !neighborhood) return null;
+
+  const location = asObj(payload.location);
+  const coords = asObj(location.coordinates);
+  const lat = parseCoord(coords.latitude);
+  const lng = parseCoord(coords.longitude);
+  const hasCoords =
+    lat !== undefined && lng !== undefined && !(lat === 0 && lng === 0) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+
+  return {
+    cep: formatCep(d),
+    logradouro: street,
+    bairro: neighborhood,
+    cidade: city && state ? `${city}/${state}` : city,
+    complemento: '',
+    ...(hasCoords ? { lat, lng } : {}),
+  };
+}
+
+function mapViaLikeCep(d: string, payload: Record<string, unknown>): CepLookupResult | null {
+  const loc = asStr(payload.localidade).trim();
+  const uf = asStr(payload.uf).trim().toUpperCase();
+  const logradouro = asStr(payload.logradouro).trim();
+  const bairro = asStr(payload.bairro).trim();
+  if (!loc && !logradouro && !bairro) return null;
+
+  return {
+    cep: formatCep(d),
+    logradouro,
+    bairro,
+    cidade: loc && uf ? `${loc}/${uf}` : loc,
+    complemento: asStr(payload.complemento).trim(),
+  };
+}
+
 export async function lookupCep(
   rawCep: string,
   fetchImpl: typeof fetch = fetch,
 ): Promise<{ ok: true; data: CepLookupResult } | { ok: false; error: string }> {
   const d = digitsOnly(rawCep);
-  if (d.length !== 8) return { ok: false, error: 'CEP deve conter 8 dígitos' };
-  try {
-    const payload = asObj(await fetchJsonSafe(`https://viacep.com.br/ws/${d}/json/`, fetchImpl));
-    if (payload.erro) return { ok: false, error: 'CEP não encontrado' };
-    const loc = asStr(payload.localidade);
-    const uf = asStr(payload.uf);
-    return {
-      ok: true,
-      data: {
-        cep: d.replace(/(\d{5})(\d{3})/, '$1-$2'),
-        logradouro: asStr(payload.logradouro),
-        bairro: asStr(payload.bairro),
-        cidade: loc && uf ? `${loc}/${uf}` : loc,
-        complemento: asStr(payload.complemento),
-      },
-    };
-  } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : 'Falha na consulta de CEP' };
+  if (d.length !== 8) return { ok: false, error: 'CEP deve conter 8 dígitos.' };
+
+  const providers: ReadonlyArray<{
+    url: string;
+    parse: (payload: Record<string, unknown>) => CepLookupResult | null | 'not_found';
+  }> = [
+    {
+      url: `https://brasilapi.com.br/api/cep/v2/${d}`,
+      parse: (payload) => mapBrasilApiCep(d, payload),
+    },
+    {
+      url: `https://viacep.com.br/ws/${d}/json/`,
+      parse: (payload) => (payload.erro ? 'not_found' : mapViaLikeCep(d, payload)),
+    },
+    {
+      url: `https://opencep.com/v1/${d}.json`,
+      parse: (payload) => mapViaLikeCep(d, payload),
+    },
+  ];
+
+  let sawNotFound = false;
+  let sawError = false;
+
+  for (const provider of providers) {
+    const res = await fetchCepProvider(provider.url, fetchImpl);
+    if (res.status === 'not_found') {
+      sawNotFound = true;
+      continue;
+    }
+    if (res.status === 'error') {
+      sawError = true;
+      continue;
+    }
+    const parsed = provider.parse(res.data);
+    if (parsed === 'not_found') {
+      sawNotFound = true;
+      continue;
+    }
+    if (parsed) {
+      return { ok: true, data: parsed };
+    }
+    sawError = true;
   }
+
+  if (sawNotFound && !sawError) {
+    return { ok: false, error: 'CEP não encontrado nas bases públicas.' };
+  }
+  return { ok: false, error: CEP_OFFLINE_ERROR };
 }
 
 function mapBrasilApi(payload: Record<string, unknown>): CnpjLookupResult {

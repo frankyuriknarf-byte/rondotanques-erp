@@ -40,6 +40,8 @@ export interface AutoBackupConfig {
   every: number;
   unit: AutoBackupUnit;
   lastRunAt: number | null;
+  lastCloudBackupAt?: number | null;
+  lastBackupStatus?: 'cloud' | 'offline_local' | 'error';
 }
 
 export interface InvoiceAttachmentMeta {
@@ -198,6 +200,10 @@ export interface Material {
   minRetro: number;
   garantiaAnos: number;
   garantiaMeses?: number;
+  garantiaMesesPadrao?: number;
+  margemMinPct?: number;
+  perdaPct?: number;
+  descontoMaxPct?: number;
   estoqueMin: number;
   fornecedorId: string;
   criadoEm?: number;

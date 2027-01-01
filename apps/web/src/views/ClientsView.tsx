@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowRightLeft, FileText, Pencil, Plus, Search, Trash2, Truck, Users } from 'lucide-react';
+import { ArrowRightLeft, FileText, History, MapPin, Pencil, Plus, Search, Trash2, Truck, Users } from 'lucide-react';
 import { calcOrderTotals } from '../domain/calc.js';
 import { formatDateTimeBr, formatDoc, formatPhone, normText } from '../domain/dates.js';
 import { buildClientStatementHtml } from '../domain/documents.js';
@@ -9,6 +9,7 @@ import type { Client, Vehicle } from '../domain/types.js';
 import { useErp } from '../store/erpStore.js';
 import { PrintPreviewModal, type PrintDocumentPayload } from '../components/print/PrintPreviewModal.js';
 import { ClientFormModal, TransferVehicleModal, VehicleFormModal } from '../components/clients/ClientModals.js';
+import { ClientServiceHistoryModal } from '../components/clients/ClientServiceHistoryModal.js';
 import { useSecurityConfirm } from '../components/auth/SecurityConfirmModal.js';
 import { useContextMenu } from '../components/common/ContextMenu.js';
 import { useEntityInactivation } from '../components/common/InactivateEntityModal.js';
@@ -17,6 +18,12 @@ import { Drawer } from '../components/ui/Overlays.js';
 
 interface ClientsViewProps {
   onOpenOrder: (orderId: string) => void;
+}
+
+function buildMapsHref(endereco?: string, cidade?: string): string | null {
+  const query = [endereco?.trim(), cidade?.trim()].filter(Boolean).join(', ');
+  if (!query) return null;
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
 }
 
 export const ClientsView: React.FC<ClientsViewProps> = ({ onOpenOrder }) => {
@@ -34,6 +41,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ onOpenOrder }) => {
   const [vehicleModalOpen, setVehicleModalOpen] = useState(false);
   const [editingVehicle, setEditingVehicle] = useState<Vehicle | null>(null);
   const [transferringVehicle, setTransferringVehicle] = useState<Vehicle | null>(null);
+  const [historyClient, setHistoryClient] = useState<Client | null>(null);
   const [printDoc, setPrintDoc] = useState<PrintDocumentPayload | null>(null);
 
   const filteredClients = useMemo(() => {
@@ -165,7 +173,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ onOpenOrder }) => {
 
       {subtab === 'clientes' ? (
         <div data-scroll-x="true" className="ios-scroll max-h-[calc(100dvh-260px)] min-h-0 flex-1 overflow-x-auto overflow-y-auto rounded-[22px] border border-[var(--line)] bg-[var(--surface)] md:max-h-none">
-          <table className="w-full min-w-[780px] border-collapse text-left text-xs">
+          <table className="w-full min-w-[880px] border-collapse text-left text-xs">
             <thead className="sticky top-0 z-10">
               <tr className="border-b border-[var(--line)] bg-[var(--surface-muted)] text-[10px] font-semibold tracking-wider text-[var(--ink-3)] uppercase">
                 <th className="px-4 py-3">Cliente</th>
@@ -220,6 +228,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ onOpenOrder }) => {
                             ]
                           : [
                               { id: 'open', label: 'Abrir ficha do cliente', onSelect: () => setSelectedId(c.id) },
+                              { id: 'history', label: 'Histórico de serviços', onSelect: () => setHistoryClient(c) },
                               {
                                 id: 'edit',
                                 label: 'Alterar / Editar cliente',
@@ -298,6 +307,14 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ onOpenOrder }) => {
                       <div className="inline-flex items-center gap-1">
                         <button
                           type="button"
+                          onClick={() => setHistoryClient(c)}
+                          title="Ver histórico completo de serviços e OS"
+                          className="pressable inline-flex h-7 items-center gap-1 rounded-full border border-[var(--line)] px-2.5 text-[11px] font-medium hover:bg-[var(--surface-subtle)]"
+                        >
+                          <History className="h-3 w-3 text-[var(--accent-text)]" /> Histórico
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => {
                             setEditingClient(c);
                             setClientModalOpen(true);
@@ -349,7 +366,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ onOpenOrder }) => {
         </div>
       ) : (
         <div data-scroll-x="true" className="ios-scroll max-h-[calc(100dvh-260px)] min-h-0 flex-1 overflow-x-auto overflow-y-auto rounded-[22px] border border-[var(--line)] bg-[var(--surface)] md:max-h-none">
-          <table className="w-full min-w-[780px] border-collapse text-left text-xs">
+          <table className="w-full min-w-[880px] border-collapse text-left text-xs">
             <thead className="sticky top-0 z-10">
               <tr className="border-b border-[var(--line)] bg-[var(--surface-muted)] text-[10px] font-semibold tracking-wider text-[var(--ink-3)] uppercase">
                 <th className="px-4 py-3">Placa</th>
@@ -481,9 +498,18 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ onOpenOrder }) => {
             : ''
         }
       >
-        {selected ? (
+        {selected ? (() => {
+          const selectedMapsHref = buildMapsHref(selected.endereco, selected.cidade);
+          return (
           <div className="space-y-5 text-xs">
             <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setHistoryClient(selected)}
+                className="pressable inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] px-3 py-1.5 font-semibold text-[var(--ink)] hover:bg-[var(--surface-muted)]"
+              >
+                <History className="h-3 w-3 text-[var(--accent-text)]" /> Histórico
+              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -508,6 +534,16 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ onOpenOrder }) => {
               >
                 <FileText className="h-3 w-3" /> Extrato do Cliente (A4)
               </button>
+              {selectedMapsHref ? (
+                <a
+                  href={selectedMapsHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="pressable inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] px-3 py-1.5 font-semibold text-[var(--ink)] hover:border-[var(--accent)] hover:bg-[var(--surface-muted)]"
+                >
+                  <MapPin className="h-3 w-3 text-[var(--accent-text)]" /> Google Maps
+                </a>
+              ) : null}
             </div>
 
             <dl className="grid grid-cols-[100px_1fr] gap-y-2 rounded-2xl border border-[var(--line)] bg-[var(--surface-muted)] p-3.5">
@@ -596,9 +632,18 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ onOpenOrder }) => {
             </div>
 
             <div>
-              <h3 className="mb-2 text-[11px] font-semibold tracking-wider text-[var(--ink-3)] uppercase">
-                Histórico de pedidos ({selectedOrders.length})
-              </h3>
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <h3 className="text-[11px] font-semibold tracking-wider text-[var(--ink-3)] uppercase">
+                  Histórico de pedidos ({selectedOrders.length})
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setHistoryClient(selected)}
+                  className="pressable inline-flex items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--surface)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--ink)] hover:bg-[var(--surface-muted)]"
+                >
+                  <History className="h-3 w-3 text-[var(--accent-text)]" /> Ver completo
+                </button>
+              </div>
               <div className="divide-y divide-[var(--line)] rounded-2xl border border-[var(--line)]">
                 {selectedOrders.map((p) => (
                   <button
@@ -621,8 +666,20 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ onOpenOrder }) => {
               </div>
             </div>
           </div>
-        ) : null}
+          );
+        })() : null}
       </Drawer>
+
+      <ClientServiceHistoryModal
+        client={historyClient}
+        db={db}
+        onClose={() => setHistoryClient(null)}
+        onOpenOrder={(orderId) => {
+          setHistoryClient(null);
+          setSelectedId(null);
+          onOpenOrder(orderId);
+        }}
+      />
 
       <ClientFormModal
         open={clientModalOpen}

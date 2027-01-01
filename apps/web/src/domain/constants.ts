@@ -11,6 +11,10 @@ import type {
 } from './types.js';
 
 export const MIN_MATERIAL_STOCK_METERS = 5;
+export const DEFAULT_DESCONTO_MAX_PCT = 10;
+export const DEFAULT_MARGEM_MIN_PCT = 25;
+export const DEFAULT_PERDA_MATERIAL_PCT = 8;
+export const DEFAULT_GARANTIA_MESES = 3;
 export const MAX_WARRANTY_MONTHS = 3;
 export const MAX_WARRANTY_DAYS = 90;
 export const DEFAULT_IDLE_LOCK_MINUTES = 15;
@@ -298,7 +302,7 @@ export const PERFIS: Record<UserRole, { nome: string; desc: string; mods: readon
   operador: {
     nome: 'Operador',
     desc: 'Visão geral, fluxo, clientes e almoxarifado',
-    mods: ['overview', 'kanban', 'clientes', 'almox', 'documentos', 'alertas'],
+    mods: ['overview', 'kanban', 'clientes', 'almox', 'alertas'],
   },
 };
 

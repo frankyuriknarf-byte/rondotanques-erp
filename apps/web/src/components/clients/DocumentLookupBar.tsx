@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, Globe, Loader2, MapPin, ShieldAlert } from 'lucide-react';
+import { CheckCircle2, ExternalLink, Globe, Loader2, MapPin, ShieldAlert } from 'lucide-react';
 import {
   digitsOnly,
+  formatCep,
   isValidCnpj,
   isValidCpf,
   lookupCep,
@@ -170,6 +171,7 @@ interface CepLookupInputProps {
   onChange: (nextCep: string) => void;
   onResolved: (data: CepLookupResult) => void;
   onNotify?: (text: string, tone?: 'ok' | 'error' | 'info') => void;
+  mapsUrl?: string | null;
 }
 
 export const CepLookupInput: React.FC<CepLookupInputProps> = ({
@@ -177,11 +179,13 @@ export const CepLookupInput: React.FC<CepLookupInputProps> = ({
   onChange,
   onResolved,
   onNotify,
+  mapsUrl,
 }) => {
   const [loading, setLoading] = useState(false);
   const mountedRef = useRef(true);
   const lastBlurCepRef = useRef(digitsOnly(value));
   const digits = digitsOnly(value);
+  const safeMapsUrl = mapsUrl && mapsUrl.startsWith('https://') ? mapsUrl : null;
 
   useEffect(() => {
     mountedRef.current = true;
@@ -214,8 +218,14 @@ export const CepLookupInput: React.FC<CepLookupInputProps> = ({
       <div className="flex items-center gap-1.5">
         <input
           value={value}
-          onChange={(e) => onChange(e.target.value)}
+          inputMode="numeric"
+          maxLength={9}
+          onChange={(e) => onChange(formatCep(e.target.value))}
           onBlur={() => {
+            const formatted = formatCep(value);
+            if (formatted !== value) {
+              onChange(formatted);
+            }
             if (digits.length === 8 && digits !== lastBlurCepRef.current) {
               void handleLookup();
             }
@@ -235,6 +245,18 @@ export const CepLookupInput: React.FC<CepLookupInputProps> = ({
           Buscar CEP
         </button>
       </div>
+      {safeMapsUrl ? (
+        <a
+          href={safeMapsUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          data-testid="cep-maps-link"
+          className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--accent-text)] hover:underline"
+        >
+          <ExternalLink className="h-3 w-3" />
+          Abrir no Google Maps
+        </a>
+      ) : null}
     </div>
   );
 };

@@ -19,6 +19,8 @@ export interface PixChargeDescriptor {
   txid: string;
   description: string;
   serviceLabel?: string;
+  clienteId?: string;
+  orderId?: string;
   presets?: PixAmountOption[];
   allowCustomAmount?: boolean;
   requireApprovedOrder?: boolean;
@@ -30,6 +32,8 @@ interface PixPaymentCardProps {
   txid?: string;
   description?: string;
   serviceLabel?: string;
+  clienteId?: string;
+  orderId?: string;
   presets?: PixAmountOption[];
   allowCustomAmount?: boolean;
   requireApprovedOrder?: boolean;
@@ -37,11 +41,16 @@ interface PixPaymentCardProps {
   onConfirmPaidPix?: (selectedPreset?: PixAmountOption, proofRef?: string) => unknown;
 }
 
+const PIX_BLOCKED_MSG =
+  'Pix bloqueado: vincule obrigatoriamente a um cliente e a uma OS/orçamento aprovado.';
+
 export const PixPaymentCard: React.FC<PixPaymentCardProps> = ({
   amountCents,
   txid = '***',
   description = '',
   serviceLabel,
+  clienteId,
+  orderId,
   presets,
   allowCustomAmount = false,
   requireApprovedOrder = true,
@@ -75,6 +84,32 @@ export const PixPaymentCard: React.FC<PixPaymentCardProps> = ({
     return Math.max(0, parseMoneyToCents(customValor));
   }, [allowCustomAmount, amountCents, customValor, presets, selectedPresetId]);
 
+  const isPixBlocked = useMemo(() => {
+    if (!requireApprovedOrder) return false;
+    if (effectiveCents <= 0) return true;
+    const normalizedTxid = txid.trim().toUpperCase();
+    if (!normalizedTxid || normalizedTxid === '***' || normalizedTxid === 'RONDOTANQUES') {
+      return true;
+    }
+    if (clienteId !== undefined && clienteId.trim() === '') return true;
+    if (orderId !== undefined && orderId.trim() === '') return true;
+    if (orderId !== undefined) {
+      const ord = db.pedidos.find((p) => p.id === orderId);
+      if (!ord || ord.fase === 'orcamento' || ord.fase === 'cancelado' || ord.fase === 'perdido') {
+        return true;
+      }
+      if (!ord.clienteId || !db.clientes.some((c) => c.id === ord.clienteId)) {
+        return true;
+      }
+      if (clienteId !== undefined && clienteId.trim() !== ord.clienteId) {
+        return true;
+      }
+    } else if (clienteId !== undefined && !db.clientes.some((c) => c.id === clienteId.trim())) {
+      return true;
+    }
+    return false;
+  }, [clienteId, db.clientes, db.pedidos, effectiveCents, orderId, requireApprovedOrder, txid]);
+
   const { profile, payload } = useMemo(
     () =>
       buildCompanyServicePix(db.config, {
@@ -86,8 +121,8 @@ export const PixPaymentCard: React.FC<PixPaymentCardProps> = ({
   );
 
   const qrVector = useMemo(
-    () => (payload.ok ? getPixQrVector(payload.brCode, 2) : null),
-    [payload],
+    () => (!isPixBlocked && payload.ok ? getPixQrVector(payload.brCode, 2) : null),
+    [isPixBlocked, payload],
   );
 
   const copyText = async (text: string, kind: 'brcode' | 'key', msg: string) => {
@@ -107,7 +142,7 @@ export const PixPaymentCard: React.FC<PixPaymentCardProps> = ({
   };
 
   const downloadQrSvg = () => {
-    if (!payload.ok) return;
+    if (isPixBlocked || !payload.ok) return;
     const svg = renderPixQrSvg(payload.brCode, {
       sizePx: 320,
       margin: 3,
@@ -139,12 +174,12 @@ export const PixPaymentCard: React.FC<PixPaymentCardProps> = ({
     >
       {/* QR Code vetorial com zona de silêncio branca */}
       <div className="flex flex-col items-center justify-center rounded-2xl border border-[var(--line)] bg-white p-3 shadow-xs">
-        {requireApprovedOrder && effectiveCents <= 0 ? (
+        {isPixBlocked ? (
           <div
             data-testid="pix-blocked-unapproved"
             className="flex h-36 w-36 flex-col items-center justify-center rounded-xl border border-dashed border-[var(--line-strong)] bg-[var(--surface-muted)] p-3 text-center text-[11px] font-medium text-[var(--ink-2)]"
           >
-            Selecione uma OS ou orçamento aprovado para gerar o QR Code.
+            {PIX_BLOCKED_MSG}
           </div>
         ) : payload.ok && qrVector ? (
           <>
@@ -258,9 +293,9 @@ export const PixPaymentCard: React.FC<PixPaymentCardProps> = ({
           <span className="mb-1 block text-xs font-medium text-[var(--ink-2)]">
             Pix Copia e Cola (Padrão Banco Central)
           </span>
-          {requireApprovedOrder && effectiveCents <= 0 ? (
+          {isPixBlocked ? (
             <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-2 text-[11px] text-[var(--ink-2)]">
-              Cobrança Pix bloqueada sem vínculo: vincule a um <b>orçamento aprovado</b> ou <b>OS estabelecida</b>.
+              {PIX_BLOCKED_MSG}
             </div>
           ) : payload.ok ? (
             <div className="flex items-center gap-1.5">
@@ -290,7 +325,7 @@ export const PixPaymentCard: React.FC<PixPaymentCardProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
           <button
             type="button"
-            disabled={!payload.ok}
+            disabled={isPixBlocked || !payload.ok}
             onClick={downloadQrSvg}
             className="pressable inline-flex items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 text-[11px] font-medium text-[var(--ink-2)] hover:text-[var(--ink)] disabled:opacity-45"
           >
@@ -308,7 +343,7 @@ export const PixPaymentCard: React.FC<PixPaymentCardProps> = ({
               />
               <button
                 type="button"
-                disabled={e2eRef.trim().length < 6}
+                disabled={isPixBlocked || e2eRef.trim().length < 6}
                 onClick={() => onConfirmPaidPix(presets?.find((p) => p.id === selectedPresetId), e2eRef.trim())}
                 className="pressable inline-flex items-center gap-1.5 rounded-full bg-[var(--lime)] px-3.5 py-1.5 text-xs font-bold text-[var(--lime-ink)] disabled:cursor-not-allowed disabled:opacity-45"
               >
@@ -357,6 +392,8 @@ export const PixQrModal: React.FC<PixQrModalProps> = ({ charge, onClose }) => (
         txid={charge.txid}
         description={charge.description}
         {...(charge.serviceLabel ? { serviceLabel: charge.serviceLabel } : {})}
+        {...(charge.clienteId !== undefined ? { clienteId: charge.clienteId } : {})}
+        {...(charge.orderId !== undefined ? { orderId: charge.orderId } : {})}
         {...(charge.presets ? { presets: charge.presets } : {})}
         {...(charge.allowCustomAmount !== undefined ? { allowCustomAmount: charge.allowCustomAmount } : {})}
         {...(charge.requireApprovedOrder !== undefined ? { requireApprovedOrder: charge.requireApprovedOrder } : {})}
