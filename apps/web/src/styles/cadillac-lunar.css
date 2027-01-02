@@ -378,26 +378,128 @@
   transform: translate(-50%, -50%) rotate(var(--sub-rot, 0deg)) scale(0.95);
 }
 
-/* Logo superior sincronizada com o tema: Branco + Laranja fosco (Claro) / Preto + Verde Limão fosco (Preto) */
+/* Logo superior sincronizada com o tema: brilho dinâmico prismático NA PROPORÇÃO squircle da logo (não redondo) */
+@property --logo-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@keyframes logo-rim-spin {
+  to {
+    --logo-angle: 360deg;
+  }
+}
+
+.brand-logo-aura {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  isolation: isolate;
+  border-radius: 15px;
+  padding: 2px;
+}
+
+.brand-logo-aura::before,
+.brand-logo-aura::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  background: conic-gradient(
+    from var(--logo-angle),
+    #ff6b1a 0deg,
+    #ffd166 55deg,
+    #ffffff 105deg,
+    #ff9a52 155deg,
+    #d9480f 215deg,
+    #ffe8d6 285deg,
+    #ff6b1a 360deg
+  );
+  animation: logo-rim-spin 5.5s linear infinite;
+}
+
+.brand-logo-aura::before {
+  inset: 0;
+  border-radius: 15px;
+  z-index: 0;
+  opacity: 0.92;
+}
+
+.brand-logo-aura::after {
+  inset: -4px;
+  border-radius: 19px;
+  z-index: -1;
+  filter: blur(8px);
+  opacity: 0.42;
+}
+
+:root[data-theme='graphite'] .brand-logo-aura::before,
+:root[data-theme='graphite'] .brand-logo-aura::after {
+  background: conic-gradient(
+    from var(--logo-angle),
+    #c8ff4a 0deg,
+    #38bdf8 62deg,
+    #ffffff 108deg,
+    #c084fc 160deg,
+    #ff7a18 218deg,
+    #99e619 292deg,
+    #c8ff4a 360deg
+  );
+}
+
+:root[data-theme='graphite'] .brand-logo-aura::before {
+  opacity: 0.95;
+}
+
+:root[data-theme='graphite'] .brand-logo-aura::after {
+  opacity: 0.52;
+}
+
 .brand-logo-tile {
-  background: linear-gradient(145deg, #ffffff, #eef0f3);
-  color: var(--accent);
-  border: 1px solid rgba(255, 255, 255, 0.96);
+  position: relative;
+  z-index: 1;
+  background: linear-gradient(155deg, #ffffff 0%, #eceff4 100%);
+  color: var(--accent-strong);
+  border: 1px solid rgba(255, 255, 255, 0.95);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 1),
-    3px 4px 10px -4px rgba(14, 14, 16, 0.14),
-    -2px -2px 6px -2px rgba(255, 255, 255, 0.9),
-    0 0 12px -4px var(--accent-glow);
+    inset 0 1.5px 0 rgba(255, 255, 255, 1),
+    inset 0 -1.5px 3px rgba(14, 14, 16, 0.08);
+  transition:
+    transform 120ms var(--ease-out),
+    box-shadow 140ms var(--ease-out);
+}
+
+.brand-logo-tile:active {
+  transform: scale(0.94);
+  box-shadow:
+    inset 2px 3px 6px rgba(14, 14, 16, 0.16),
+    inset -1px -1px 3px rgba(255, 255, 255, 0.9);
 }
 
 :root[data-theme='graphite'] .brand-logo-tile {
-  background: linear-gradient(145deg, #16191e, #0a0c0f);
+  background: linear-gradient(155deg, #1b1f26 0%, #0d0f13 100%);
   color: var(--accent);
-  border: 1px solid var(--accent-ring);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.06),
-    4px 5px 12px -4px rgba(0, 0, 0, 0.72),
-    0 0 12px -4px var(--accent-glow);
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    inset 0 -2px 4px rgba(0, 0, 0, 0.68);
+}
+
+:root[data-theme='graphite'] .brand-logo-tile:active {
+  box-shadow:
+    inset 2px 3px 7px rgba(0, 0, 0, 0.78),
+    inset -1px -1px 3px rgba(255, 255, 255, 0.06);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brand-logo-aura::before,
+  .brand-logo-aura::after {
+    animation: none;
+  }
+  .brand-logo-tile {
+    transition: none;
+  }
 }
 
 @keyframes radial-select-burst {

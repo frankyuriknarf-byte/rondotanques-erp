@@ -421,22 +421,24 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
         userMenuOpen || summaryOpen ? 'z-[60]' : 'z-30'
       }`}
     >
-      {/* Logo superior */}
-      <div className="flex min-w-0 shrink-0 items-center gap-2 md:w-full md:flex-col">
-        <button
-          type="button"
-          data-testid="top-brand-logo"
-          onClick={() => onSelectTab('overview')}
-          aria-label={`${companyName} · Visão Geral`}
-          title={`${companyName} · Visão Geral`}
-          className="pressable brand-logo-tile grid h-9 w-9 shrink-0 place-items-center rounded-[13px]"
-        >
-          <svg className="h-4.5 w-4.5 shrink-0" viewBox={ORBITAL_EMBLEM_VIEWBOX} aria-hidden="true">
-            {ORBITAL_EMBLEM_PATH_DS.map((d, idx) => (
-              <path key={idx} d={d} fill="currentColor" />
-            ))}
-          </svg>
-        </button>
+      {/* Logo superior com aura prismática dinâmica na proporção squircle */}
+      <div className="flex min-w-0 shrink-0 items-center gap-2.5 md:w-full md:flex-col md:gap-2">
+        <span className="brand-logo-aura shrink-0">
+          <button
+            type="button"
+            data-testid="top-brand-logo"
+            onClick={() => onSelectTab('overview')}
+            aria-label={`${companyName} · Visão Geral`}
+            title={`${companyName} · Visão Geral`}
+            className="pressable brand-logo-tile grid h-9 w-9 shrink-0 place-items-center rounded-[13px]"
+          >
+            <svg className="h-4.5 w-4.5 shrink-0" viewBox={ORBITAL_EMBLEM_VIEWBOX} aria-hidden="true">
+              {ORBITAL_EMBLEM_PATH_DS.map((d, idx) => (
+                <path key={idx} d={d} fill="currentColor" />
+              ))}
+            </svg>
+          </button>
+        </span>
 
         <BrandWordmark
           companyName={companyName}
@@ -453,15 +455,13 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
         aria-label="Navegação principal"
         onMouseEnter={handleRailEnter}
         onMouseLeave={handleRailLeave}
-        className="hidden min-h-0 flex-1 overflow-x-hidden overflow-y-auto py-1 [scrollbar-width:none] md:flex md:w-full md:flex-col md:items-center md:gap-1.5"
+        className="hidden min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-1 py-2 [scrollbar-width:none] md:flex md:w-full md:flex-col md:items-center md:gap-2"
       >
         {visibleNav.map((item) => {
           const Icon = item.icon;
           const active = activeTab === item.id;
           const showPipe = item.id === 'kanban' && counts.quotes > 0;
           const ringPct = active ? getActiveRingPct(item.id, counts) : 0;
-          const ringCircumference = 2 * Math.PI * 19;
-          const ringDashOffset = ringCircumference * (1 - Math.max(0, Math.min(100, ringPct)) / 100);
           return (
             <div key={item.id} className="relative flex w-full shrink-0 items-center justify-center">
               <button
@@ -476,10 +476,8 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
                 aria-label={item.label}
                 title={item.label}
                 aria-current={active ? 'page' : undefined}
-                className={`pressable relative grid h-10 w-10 place-items-center rounded-full transition-colors duration-200 ${
-                  active
-                    ? 'text-[var(--accent-text)]'
-                    : 'text-[var(--ink-3)] hover:bg-[var(--ink)]/[0.045] hover:text-[var(--ink)]'
+                className={`rail-squircle-key relative grid h-10 w-10 place-items-center rounded-[14px] ${
+                  active ? 'text-[var(--accent-text)]' : ''
                 }`}
               >
                 {active ? (
@@ -488,39 +486,44 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
                       layoutId="rail-nav-active-bg"
                       transition={springNav}
                       aria-hidden="true"
-                      className="clay-rail-active-tile absolute inset-0.5 rounded-full"
+                      className="clay-rail-active-tile absolute inset-0 rounded-[14px]"
                     />
                     <svg
                       viewBox="0 0 42 42"
                       aria-hidden="true"
-                      className="rail-sector-ring absolute inset-0 h-full w-full -rotate-90"
+                      className="rail-sector-ring pointer-events-none absolute -inset-[1px] h-[calc(100%+2px)] w-[calc(100%+2px)]"
                     >
-                      <circle
-                        cx="21"
-                        cy="21"
-                        r="19"
+                      <rect
+                        x="1.5"
+                        y="1.5"
+                        width="39"
+                        height="39"
+                        rx="13.5"
                         fill="none"
                         stroke="currentColor"
-                        strokeOpacity="0.16"
-                        strokeWidth="1.75"
+                        strokeOpacity="0.18"
+                        strokeWidth="1.6"
                       />
-                      <circle
-                        cx="21"
-                        cy="21"
-                        r="19"
+                      <rect
+                        x="1.5"
+                        y="1.5"
+                        width="39"
+                        height="39"
+                        rx="13.5"
                         fill="none"
                         stroke="currentColor"
                         strokeWidth="1.75"
                         strokeLinecap="round"
-                        strokeDasharray={ringCircumference}
-                        strokeDashoffset={ringDashOffset}
+                        pathLength="100"
+                        strokeDasharray="100"
+                        strokeDashoffset={Math.max(0, 100 - Math.max(0, Math.min(100, ringPct)))}
                       />
                     </svg>
                   </>
                 ) : null}
                 <Icon className="relative z-10 h-4 w-4" />
                 {showPipe ? (
-                  <span className="num absolute -top-0.5 -right-0.5 z-20 grid h-4 min-w-4 place-items-center rounded-full bg-[var(--red)] px-1 text-[9px] font-bold text-white">
+                  <span className="num absolute -top-1 -right-1 z-20 grid h-4 min-w-4 place-items-center rounded-full bg-[var(--red)] px-1 text-[9px] font-bold text-white shadow-sm">
                     {counts.quotes}
                   </span>
                 ) : null}

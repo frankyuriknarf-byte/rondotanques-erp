@@ -173,24 +173,102 @@
     0 4px 12px -2px var(--accent-glow);
 }
 
-/* Tile ativo suave no rail recolhido (sem bloco laranja gritante — ref. AQP0YTFXZP) */
-.clay-rail-active-tile {
-  background: linear-gradient(145deg, #f8f9fb, #e8ebef);
-  border: 1px solid rgba(255, 255, 255, 0.92);
+/* Teclas squircle em vidro fosco Minimal Nerd + brilho inferior 21° */
+.rail-squircle-key {
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.92) 0%, rgba(235, 238, 243, 0.86) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.96);
+  color: #262a31;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 1),
-    3px 4px 10px -3px var(--clay-sh-deep),
-    -3px -3px 8px -2px var(--clay-hi),
-    0 0 14px -4px var(--accent-glow);
+    inset 0 1.5px 0 rgba(255, 255, 255, 1),
+    inset 0 -1px 2px rgba(14, 14, 16, 0.05),
+    3px 4px 9px -4px rgba(14, 14, 16, 0.14),
+    -2px -2px 6px -2px rgba(255, 255, 255, 0.94);
+  transition:
+    transform 120ms var(--ease-out),
+    box-shadow 140ms var(--ease-out),
+    color 140ms var(--ease-out),
+    filter 140ms var(--ease-out);
+}
+
+.rail-squircle-key svg {
+  filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.85));
+}
+
+.rail-squircle-key:hover {
+  color: #0e0e10;
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 1),
+    3px 6px 12px -4px rgba(14, 14, 16, 0.18),
+    -2px -2px 7px -2px rgba(255, 255, 255, 0.98),
+    0 6px 14px -6px var(--accent-glow);
+}
+
+.rail-squircle-key:active {
+  transform: scale(0.93) translateY(1px);
+  box-shadow:
+    inset 2px 3px 6px rgba(14, 14, 16, 0.16),
+    inset -2px -2px 5px rgba(255, 255, 255, 0.92);
+}
+
+:root[data-theme='graphite'] .rail-squircle-key {
+  background: linear-gradient(155deg, rgba(46, 51, 60, 0.86) 0%, rgba(22, 25, 31, 0.94) 100%);
+  border-color: rgba(255, 255, 255, 0.1);
+  color: #c2c8d2;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    inset 0 -1.5px 3px rgba(0, 0, 0, 0.45),
+    4px 5px 11px -4px rgba(0, 0, 0, 0.72),
+    -2px -2px 6px -2px rgba(255, 255, 255, 0.03);
+}
+
+:root[data-theme='graphite'] .rail-squircle-key svg {
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.65));
+}
+
+:root[data-theme='graphite'] .rail-squircle-key:hover {
+  color: #f4f6f8;
+  border-color: rgba(255, 255, 255, 0.18);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    4px 6px 14px -4px rgba(0, 0, 0, 0.82),
+    0 6px 16px -6px var(--accent-glow);
+}
+
+:root[data-theme='graphite'] .rail-squircle-key:active {
+  box-shadow:
+    inset 2px 3px 7px rgba(0, 0, 0, 0.78),
+    inset -1px -1px 4px rgba(255, 255, 255, 0.05);
+}
+
+/* Tile ativo squircle com halo inferior suave 21° */
+.clay-rail-active-tile {
+  background: linear-gradient(155deg, #ffffff 0%, #eaedf2 100%);
+  border: 1px solid rgba(255, 255, 255, 0.98);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 1),
+    3px 5px 11px -3px var(--clay-sh-deep),
+    -2px -2px 7px -2px var(--clay-hi),
+    0 6px 18px -4px var(--accent-glow);
 }
 
 :root[data-theme='graphite'] .clay-rail-active-tile {
-  background: linear-gradient(145deg, #22262e, #15181d);
-  border-color: rgba(168, 232, 24, 0.24);
+  background: linear-gradient(155deg, #272c35 0%, #15181e 100%);
+  border-color: rgba(168, 232, 24, 0.34);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    4px 5px 12px -3px rgba(0, 0, 0, 0.7),
-    0 0 14px -4px var(--accent-glow);
+    inset 0 1px 0 rgba(255, 255, 255, 0.11),
+    4px 6px 14px -3px rgba(0, 0, 0, 0.76),
+    0 6px 20px -4px var(--accent-glow);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rail-squircle-key {
+    transition: none;
+  }
+  .rail-squircle-key:hover,
+  .rail-squircle-key:active {
+    transform: none;
+  }
 }
 
 /* Anel sutil + botão lateral opcional por setor (ref. SaveInta...AQN556Y6) */
