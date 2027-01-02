@@ -85,10 +85,10 @@ export const OverviewChart: React.FC<OverviewChartProps> = ({
   };
 
   return (
-    <div className="relative flex h-full flex-col justify-between">
+    <div className="relative flex h-full flex-col gap-3">
       {/* Cabeçalho limpo com período datado e resumo do recorte */}
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2.5 text-xs font-medium text-[var(--ink-2)]">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] font-medium text-[var(--ink-2)] xl:text-xs">
           <button
             type="button"
             onClick={onOpenAccounting}
@@ -114,11 +114,13 @@ export const OverviewChart: React.FC<OverviewChartProps> = ({
       <div
         data-testid="overview-chart-canvas"
         data-chart-mode="pipeline"
-        className="relative flex min-h-[220px] w-full flex-col justify-end pt-11"
+        className="relative flex min-h-[260px] w-full flex-1 flex-col justify-end pt-12"
       >
         <div
           data-testid="chart-pipeline-bars"
-          className={`flex h-[176px] w-full items-end justify-between ${isCompact ? 'gap-1 sm:gap-1.5' : 'gap-2.5 sm:gap-4'}`}
+          className={`flex min-h-[240px] w-full flex-1 items-end justify-between ${
+            isCompact ? 'min-w-[520px] gap-1 sm:gap-1.5' : 'gap-2 sm:gap-4'
+          }`}
         >
           {series.buckets.map((bucket, idx) => {
             const isFocus = idx === focusIdx;

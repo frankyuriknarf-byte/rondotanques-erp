@@ -368,20 +368,23 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   });
 
   return (
-    <div className="space-y-4">
+    <div className="mx-auto w-full max-w-[1480px] space-y-4">
       {/* Header do Canvas */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-baseline gap-3">
-          <h1 className="text-[24px] font-semibold tracking-[-0.025em] text-[var(--ink)]">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-2.5 sm:gap-3">
+          <h1 className="text-[22px] font-semibold tracking-[-0.025em] text-[var(--ink)] sm:text-[24px]">
             Visão Geral
           </h1>
-          <span className="text-[13px] capitalize text-[var(--ink-3)]">{todayLabel}</span>
+          <span className="truncate text-[13px] capitalize text-[var(--ink-3)]">{todayLabel}</span>
         </div>
 
         <div className="flex max-w-full flex-wrap items-center gap-2">
           {/* Zoom de datas em Expo Glass Container com pílula deslizante */}
-          <div data-scroll-x="true" className="max-w-full overflow-x-auto [scrollbar-width:none]">
-          <GlassContainer spacing="tight" className="flex-nowrap whitespace-nowrap">
+          <div
+            data-scroll-x="true"
+            className="max-w-full overflow-x-auto [mask-image:linear-gradient(to_right,black_90%,transparent)] [scrollbar-width:none] sm:[mask-image:none]"
+          >
+          <GlassContainer spacing="tight" nowrap className="whitespace-nowrap">
             {(['today', '7d', '15d', '30d', '365d', 'custom'] as const).map((p) => (
               <button
                 key={p}
@@ -391,7 +394,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   setPeriod(p);
                   setAccountingOpen(true);
                 }}
-                className={`pressable relative shrink-0 rounded-full px-3 py-1 text-xs font-medium whitespace-nowrap transition-colors duration-150 ${
+                className={`pressable relative shrink-0 rounded-full px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors duration-150 sm:px-3 ${
                   period === p
                     ? 'font-semibold text-[var(--ink)]'
                     : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
@@ -477,13 +480,13 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
       {/* Hero Bento Card: Pedidos & Fluxo em largura total (calendário movido para a Roda de Atalhos Shift+Tab) */}
       <div>
-      <section className="studio-panel min-w-0 rounded-[26px] p-5">
-        <div className="grid gap-6 lg:grid-cols-[316px_minmax(0,1fr)]">
+      <section className="studio-panel min-w-0 rounded-[26px] p-3.5 sm:p-5">
+        <div className="grid gap-5 lg:grid-cols-[316px_minmax(0,1fr)] lg:gap-6">
           {/* Coluna de KPIs inteligente ("Estamos indo bem?") com reinício mensal e autonomia de período */}
           <FlowPulseCard db={db} alerts={alerts} onNavigate={onNavigate} />
 
-          {/* Gráfico único em curva contínua adaptativo ao período */}
-          <div className="min-w-0 overflow-hidden">
+          {/* Gráfico único em barras cápsula adaptativo ao período */}
+          <div className="min-w-0 overflow-x-auto overflow-y-visible">
             <OverviewChart
               db={db}
               period={period}
@@ -505,7 +508,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   Recorte automático entre receita gerada e insumos da <b>Classe Adesivos</b> ({formatDateBr(timeline.accounting.fromIso)} a {formatDateBr(timeline.accounting.toIso)}). Equipamentos e uso diário não entram no cálculo de material produtivo.
                 </p>
               </div>
-              <span className="num rounded-full border border-[var(--line)] bg-[var(--surface)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--ink)]">
+              <span className="num shrink-0 rounded-full border border-[var(--line)] bg-[var(--surface)] px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-[var(--ink)]">
                 {timeline.accounting.ordersCount} pedido(s) no intervalo
               </span>
             </div>
@@ -535,7 +538,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   {formatBrl(timeline.accounting.excluidosNaoAdesivosCents)}
                 </div>
               </div>
-              <div className="rounded-xl border border-[var(--accent-strong)]/45 bg-[var(--accent-soft)] p-3">
+              <div className="rounded-xl border border-[var(--accent-strong)]/45 bg-[var(--accent-soft)] p-3 sm:col-span-2 lg:col-span-2 xl:col-span-1">
                 <div className="text-[10.5px] font-medium text-[var(--ink-2)]">Resultado (Receita − Adesivos)</div>
                 <div className="num mt-1 text-base font-bold text-[var(--ink)]">
                   {formatBrl(timeline.accounting.resultadoAdesivosCents)}
@@ -603,25 +606,25 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     </select>
                   ) : null}
                   {forecastMode === 'custom' ? (
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <label className="inline-flex items-center gap-1 text-[11px] text-[var(--ink-3)]">
+                    <div className="flex max-w-full flex-wrap items-center gap-1.5">
+                      <label className="inline-flex max-w-full min-w-0 items-center gap-1 text-[11px] text-[var(--ink-3)]">
                         De
                         <input
                           type="date"
                           aria-label="Data inicial da previsão financeira"
                           value={forecastFrom}
                           onChange={(e) => setForecastFrom(e.target.value)}
-                          className="h-8 rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 text-xs text-[var(--ink)] outline-none focus:border-[var(--accent)]"
+                          className="h-8 min-w-0 max-w-full rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 text-xs text-[var(--ink)] outline-none focus:border-[var(--accent)]"
                         />
                       </label>
-                      <label className="inline-flex items-center gap-1 text-[11px] text-[var(--ink-3)]">
+                      <label className="inline-flex max-w-full min-w-0 items-center gap-1 text-[11px] text-[var(--ink-3)]">
                         Até
                         <input
                           type="date"
                           aria-label="Data final da previsão financeira"
                           value={forecastTo}
                           onChange={(e) => setForecastTo(e.target.value)}
-                          className="h-8 rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 text-xs text-[var(--ink)] outline-none focus:border-[var(--accent)]"
+                          className="h-8 min-w-0 max-w-full rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 text-xs text-[var(--ink)] outline-none focus:border-[var(--accent)]"
                         />
                       </label>
                     </div>
@@ -654,7 +657,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     {formatBrl(forecast.custosPrevistosCents)}
                   </div>
                 </div>
-                <div className="rounded-xl border border-[var(--accent-strong)]/45 bg-[var(--accent-soft)] p-3">
+                <div className="rounded-xl border border-[var(--accent-strong)]/45 bg-[var(--accent-soft)] p-3 sm:col-span-2 lg:col-span-2 xl:col-span-1">
                   <div className="text-[10.5px] font-medium text-[var(--ink-2)]">Resultado líquido previsto</div>
                   <div data-testid="overview-forecast-net" className="num mt-1 text-base font-bold text-[var(--ink)]">
                     {formatBrl(forecast.resultadoLiquidoPrevistoCents)}
@@ -674,8 +677,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         ) : null}
 
         {/* Barra de atenção operacional no rodapé do Hero com botões Expo Glass */}
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--line)] bg-[var(--surface-muted)] px-4 py-2.5">
-          <div className="flex min-w-0 items-center gap-2.5 text-xs">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[var(--line)] bg-[var(--surface-muted)] px-3.5 py-2.5 sm:gap-3 sm:px-4">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5 text-xs">
             <span className="grid h-7 w-7 shrink-0 place-items-center rounded-xl bg-[var(--rail-bg)] text-[var(--rail-ink)]">
               <AlertTriangle className="h-3.5 w-3.5" />
             </span>
@@ -685,7 +688,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 : 'Operação dentro dos prazos e padrões configurados.'}
             </span>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {mainAlertBanner?.targetId ? (
               <GlassView
                 glassEffectStyle="dark"
@@ -705,7 +708,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     onNavigate('ajustes');
                   }
                 }}
-                className="rounded-full px-3.5 py-1.5 text-[11px] font-semibold"
+                className="rounded-full px-3.5 py-1.5 text-[11px] font-semibold whitespace-nowrap"
               >
                 Abrir ocorrência
               </GlassView>
@@ -713,7 +716,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             <GlassView
               glassEffectStyle="regular"
               onClick={onOpenSearch}
-              className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-[11px] font-semibold text-[var(--ink)]"
+              className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-[11px] font-semibold whitespace-nowrap text-[var(--ink)]"
             >
               <Search className="h-3 w-3" />
               Rastrear
@@ -786,7 +789,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                             : 'border-[var(--line)] bg-[var(--surface-muted)]'
                       }`}
                     >
-                      <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:flex-none">
+                      <div className="flex min-w-[160px] basis-full items-center gap-1.5 sm:basis-auto sm:min-w-0 sm:flex-none">
                         <Clock className="h-3 w-3 shrink-0 text-[var(--ink-3)]" />
                         <span className="mono shrink-0 font-bold text-[var(--ink)]">{item.code}</span>
                         <span
@@ -831,7 +834,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       <section
         data-testid="clay-pipeline-card"
         aria-label="Andamento dos serviços"
-        className="studio-panel flex flex-col justify-between rounded-[26px] p-5"
+        className="studio-panel flex flex-col justify-between rounded-[26px] p-3.5 sm:p-5"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -854,7 +857,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         {(() => {
           const maxStage = Math.max(1, ...metrics.pipelineStages.map((s) => s.count));
           return (
-            <div className="mt-4 grid grid-cols-4 items-end gap-3 sm:gap-8">
+            <div className="mt-4 grid grid-cols-4 items-end gap-2 sm:gap-8">
               {metrics.pipelineStages.map((stage) => {
                 const pct = stage.count <= 0 ? 0.08 : Math.max(0.18, stage.count / maxStage);
                 const scaleVal = barsReady ? pct : 0.06;
@@ -878,7 +881,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                         style={{ transform: `scaleY(${scaleVal})` }}
                       />
                     </span>
-                    <span className="text-[11px] font-medium text-[var(--ink-3)] transition-colors group-hover:text-[var(--ink)]">
+                    <span className="text-[10px] font-medium text-[var(--ink-3)] transition-colors group-hover:text-[var(--ink)] sm:text-[11px]">
                       {stage.label}
                     </span>
                   </button>
@@ -892,7 +895,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       {/* Lista de Pedidos Ativos em largura integral */}
       <div className="grid gap-4">
         {/* Workflows / Pedidos Ativos com Sparkbars */}
-        <section className="studio-panel rounded-[26px] p-5">
+        <section className="studio-panel rounded-[26px] p-3.5 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
             <div className="flex flex-wrap items-center gap-2 sm:gap-3">
               <h2 className="text-[15px] font-semibold text-[var(--ink)]">Pedidos ativos</h2>
@@ -928,7 +931,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           </div>
 
           {listItems.length > 0 ? (
-            <div className="hidden grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-4 border-b border-[var(--line)] pb-2 text-[10px] font-semibold tracking-[0.08em] text-[var(--ink-3)] uppercase sm:grid">
+            <div className="hidden grid-cols-[minmax(0,1fr)_106px_132px] items-center gap-4 border-b border-[var(--line)] pb-2 text-[10px] font-semibold tracking-[0.08em] text-[var(--ink-3)] uppercase sm:grid">
               <span>Fluxo / Ordem</span>
               <span>Progresso da etapa</span>
               <span className="text-right">Status</span>
@@ -957,7 +960,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     key={p.id}
                     type="button"
                     onClick={() => onOpenOrder(p.id)}
-                    className="studio-pill-row grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-2xl px-3 py-2.5 text-left sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:gap-4 sm:rounded-full"
+                    className="studio-pill-row grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-2xl px-3 py-2.5 text-left sm:grid-cols-[minmax(0,1fr)_106px_132px] sm:gap-4 sm:rounded-full"
                   >
                     <div className="flex min-w-0 items-center gap-2.5">
                       <span className="tactile-circle-btn grid h-7 w-7 shrink-0 place-items-center rounded-full text-[var(--ink-2)]">
@@ -965,7 +968,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                       </span>
                       <div className="min-w-0">
                         <div className="truncate text-[13px] font-medium text-[var(--ink)]">{cli}</div>
-                        <div className="mono text-[11px] text-[var(--ink-3)]">
+                        <div className="mono truncate text-[11px] text-[var(--ink-3)]">
                           {orderCode(p)} · {p.itens.length} item(ns)
                         </div>
                       </div>
@@ -994,18 +997,18 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                       })}
                     </div>
 
-                    <div>
+                    <div className="justify-self-end">
                       {late ? (
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--red-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--red)]">
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--red-soft)] px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-[var(--red)]">
                           <span className="h-1.5 w-1.5 rounded-full bg-[var(--red)]" />
                           Atrasado
                         </span>
                       ) : waiting ? (
-                        <span className="expo-glass-lime inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold">
+                        <span className="expo-glass-lime inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap">
                           Aguardando você
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--surface-muted)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--ink-2)]">
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--surface-muted)] px-2.5 py-0.5 text-[11px] font-medium whitespace-nowrap text-[var(--ink-2)]">
                           <span className="h-2 w-2 rounded-full border-2 border-[var(--lime-strong)]" />
                           No prazo
                         </span>

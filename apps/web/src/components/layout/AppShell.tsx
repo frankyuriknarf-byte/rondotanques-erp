@@ -26,7 +26,6 @@ import { todayIso } from '../../domain/dates.js';
 import { useErp } from '../../store/erpStore.js';
 import { getCloudDirty, getStoredCloudRev } from '../../store/cloudSync.js';
 import { BrandWordmark } from '../common/BrandWordmark.js';
-import { CreatorSignature } from '../common/CreatorSignature.js';
 import { TactileCalculatorModal } from '../common/TactileCalculatorModal.js';
 import { GlassContainer, GlassView } from '../ui/ExpoGlass.js';
 import { SidebarNav, type SidebarNavItem, type SidebarQuickSummary } from './SidebarNav.js';
@@ -170,6 +169,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                 ? `Nuvem · r${cloudRev}`
                 : 'Nuvem'
               : 'Local (entrar p/ nuvem)';
+  const syncShortLabel = syncStatus === 'idle' ? 'Local' : syncLabel;
   const syncTitle =
     syncStatus === 'idle'
       ? 'Modo local — entre com sua conta da nuvem para sincronizar automaticamente entre dispositivos'
@@ -204,8 +204,8 @@ export const AppShell: React.FC<AppShellProps> = ({
 
         {/* Área principal Workspace Studio com cabeçalho limpo */}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 sm:px-5">
-            <div className="flex min-w-0 flex-wrap items-center gap-2.5 text-xs">
+          <header className="mx-auto flex w-full max-w-[1520px] shrink-0 flex-wrap items-center justify-between gap-2 px-3 py-2 sm:flex-nowrap sm:px-5 sm:py-2.5">
+            <div className="flex min-w-0 items-center gap-2 text-xs">
               <button
                 type="button"
                 data-testid="header-brand-wordmark"
@@ -216,10 +216,10 @@ export const AppShell: React.FC<AppShellProps> = ({
               >
                 <BrandWordmark companyName={db.config.empresa} variant="desktop" />
               </button>
-              <span className="hidden h-6 items-center rounded-full border border-[var(--line)] bg-[var(--surface)]/85 px-2.5 text-[11px] font-semibold tracking-tight whitespace-nowrap text-[var(--ink-2)] md:inline-flex">
+              <span className="hidden h-6 items-center rounded-full border border-[var(--line)] bg-[var(--surface)]/85 px-2.5 text-[11px] font-semibold tracking-tight whitespace-nowrap text-[var(--ink-2)] xl:inline-flex">
                 {activeNavMeta?.label ?? (activeTab === 'alertas' ? 'Alertas' : 'Gestão')}
               </span>
-              <span className="text-[15px] font-bold tracking-[-0.02em] text-[var(--ink)] md:hidden">
+              <span className="truncate text-[15px] font-bold tracking-[-0.02em] text-[var(--ink)] md:hidden">
                 {activeNavMeta?.label ?? (activeTab === 'alertas' ? 'Alertas' : 'Gestão')}
               </span>
               <button
@@ -227,7 +227,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                 onClick={() => void syncNow()}
                 title={syncTitle}
                 aria-label={`Status de sincronização: ${syncLabel}`}
-                className={`pressable inline-flex h-6 items-center gap-1 rounded-full border px-2 text-[10.5px] font-semibold whitespace-nowrap transition-colors ${
+                className={`pressable inline-flex h-6 shrink-0 items-center gap-1 rounded-full border px-2 text-[10.5px] font-semibold whitespace-nowrap transition-colors ${
                   syncStatus === 'syncing'
                     ? 'border-[var(--line-strong)] bg-[var(--surface)] text-[var(--ink)]'
                     : syncStatus === 'error'
@@ -248,12 +248,12 @@ export const AppShell: React.FC<AppShellProps> = ({
                 ) : (
                   <Cloud className="h-3 w-3" />
                 )}
-                <span className="hidden sm:inline">{syncLabel}</span>
+                <span className="hidden lg:inline">{syncShortLabel}</span>
               </button>
             </div>
 
             {/* Grupo focal com Expo Glass Container + Theme/Accent Switcher + Calculadora rápida */}
-            <div className="flex max-w-full flex-wrap items-center justify-end gap-1.5 sm:gap-2">
+            <div className="flex w-full shrink-0 items-center justify-between gap-1 sm:w-auto sm:justify-end sm:gap-2">
               <ThemeSwitcher />
 
               <button
@@ -267,17 +267,17 @@ export const AppShell: React.FC<AppShellProps> = ({
                 <Calculator className="h-3.5 w-3.5" />
               </button>
 
-              <GlassContainer spacing="tight" className="inline-flex">
+              <GlassContainer spacing="tight" nowrap className="inline-flex shrink-0">
                 <GlassView
                   glassEffectStyle="none"
                   onClick={onOpenSearch}
                   aria-label="Rastrear pedido, placa ou cliente"
                   title="Rastrear pedido, placa ou cliente (Ctrl+K)"
-                  className="search-pill-well inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-[var(--ink-2)] hover:text-[var(--ink)] sm:px-3"
+                  className="search-pill-well inline-flex h-8 items-center gap-1.5 rounded-full px-2 text-xs font-medium text-[var(--ink-2)] hover:text-[var(--ink)] sm:px-2.5 lg:px-3"
                 >
-                  <Search className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Rastrear</span>
-                  <kbd className="hidden rounded bg-[var(--ink)]/7 px-1.5 py-0.5 font-sans text-xs font-semibold text-[var(--ink-3)] md:inline">
+                  <Search className="h-3.5 w-3.5 shrink-0" />
+                  <span className="hidden lg:inline">Rastrear</span>
+                  <kbd className="hidden rounded bg-[var(--ink)]/7 px-1.5 py-0.5 font-sans text-xs font-semibold text-[var(--ink-3)] xl:inline">
                     Ctrl+K
                   </kbd>
                 </GlassView>
@@ -286,7 +286,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                   glassEffectStyle="none"
                   onClick={() => onSelectTab('alertas')}
                   aria-label={`Notificações: ${counts.alertCount}`}
-                  className={`inline-flex h-7 items-center gap-1 rounded-full px-2 ${
+                  className={`inline-flex h-8 items-center gap-1 rounded-full px-1.5 sm:px-2 ${
                     counts.criticalCount > 0 ? 'text-[var(--red)]' : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
                   }`}
                 >
@@ -305,7 +305,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                 </GlassView>
               </GlassContainer>
 
-              <div className="hidden items-center -space-x-1.5 xl:flex" aria-hidden="true">
+              <div className="hidden items-center -space-x-1.5 2xl:flex" aria-hidden="true">
                 {users.slice(0, 3).map((u) => (
                   <span
                     key={u.id}
@@ -321,34 +321,27 @@ export const AppShell: React.FC<AppShellProps> = ({
                 type="button"
                 onClick={onNewQuote}
                 aria-label="Novo orçamento"
-                className="clay-nav-active-pill pressable inline-flex h-9 items-center gap-2 rounded-full pr-3.5 pl-1.5 text-xs font-semibold whitespace-nowrap text-[var(--ink)] sm:pr-4"
+                className="clay-nav-active-pill pressable inline-flex h-9 shrink-0 items-center gap-1 rounded-full pr-2.5 pl-1 text-xs font-semibold whitespace-nowrap text-[var(--ink)] sm:gap-2 sm:pr-3 sm:pl-1.5 lg:pr-4"
               >
                 <span className="clay-cta-circle grid h-6.5 w-6.5 shrink-0 place-items-center rounded-full">
                   <Plus className="h-3.5 w-3.5 shrink-0" />
                 </span>
-                <span className="sm:hidden">Novo</span>
-                <span className="hidden sm:inline">Novo orçamento</span>
+                <span className="lg:hidden">Novo</span>
+                <span className="hidden lg:inline">Novo orçamento</span>
               </button>
             </div>
           </header>
 
-          <main className="@container/main ios-scroll min-h-0 min-w-0 flex-1 overflow-y-auto px-3.5 pt-1 pb-32 [scrollbar-gutter:stable] sm:px-5 sm:pt-1.5 md:flex md:flex-col md:pb-24">
-            <div className="pointer-events-none mb-1 flex shrink-0 justify-end">
-              <CreatorSignature testId="app-creator-top-right" className="text-[11px] opacity-60" />
-            </div>
+          <main className="@container/main ios-scroll min-h-0 min-w-0 flex-1 overflow-y-auto px-3 pt-1 pb-32 [scrollbar-gutter:stable] sm:px-5 sm:pt-1.5 md:pb-24">
             <motion.div
               key={activeTab}
               initial={reduceMotion ? false : { opacity: 0.88, y: 4 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.16, ease: [0.23, 1, 0.32, 1] }}
-              className="md:min-h-0 md:flex-1"
+              className="md:h-full md:min-h-0"
             >
               {children}
             </motion.div>
-            <footer className="mt-4 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[var(--line)]/55 pt-2 pb-1 text-[10.5px] text-[var(--ink-3)] opacity-70 md:mt-2">
-              <span className="truncate">{db.config.empresa} · {db.config.cidade}</span>
-              <CreatorSignature prefix="Sistema por" testId="app-creator-footer" />
-            </footer>
           </main>
         </div>
       </div>
@@ -443,7 +436,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                   }`}
                 />
               </span>
-              <span className="relative z-10 truncate">{item.label.split(' ')[0]}</span>
+              <span className="relative z-10 max-w-full truncate">{item.label.split(' ')[0]}</span>
             </button>
           );
         })}
@@ -476,7 +469,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                 }`}
               />
             </span>
-            <span className="relative z-10 truncate">Mais</span>
+            <span className="relative z-10 max-w-full truncate">Mais</span>
           </button>
         ) : null}
       </nav>

@@ -33,7 +33,7 @@ export const ThemeSwitcher: React.FC = () => {
   const isDark = prefs.mode === 'graphite';
 
   return (
-    <div className="relative inline-flex items-center gap-2" ref={popRef}>
+    <div className="relative inline-flex items-center gap-1 sm:gap-2" ref={popRef}>
       <TactileToggle
         variant="theme"
         size="sm"
@@ -51,7 +51,7 @@ export const ThemeSwitcher: React.FC = () => {
         aria-label="Selecionar paleta dinâmica"
         aria-expanded={open}
         title="Paleta dinâmica (Laranja no Claro / Limão no Preto)"
-        className="wing-trigger-btn inline-flex h-8 min-w-[32px] items-center justify-center gap-1.5 rounded-full px-2.5 text-[11px] font-semibold"
+        className="wing-trigger-btn inline-flex h-8 min-w-[32px] items-center justify-center gap-1 rounded-full px-2 text-[11px] font-semibold sm:gap-1.5 sm:px-2.5"
       >
         <span
           aria-hidden="true"

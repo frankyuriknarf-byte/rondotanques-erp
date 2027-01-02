@@ -93,8 +93,10 @@
   --accent-glow: rgba(242, 100, 25, 0.28);
   --accent-grad: linear-gradient(135deg, #ea580c 0%, #f97316 54%, #fb923c 100%);
   --accent-grad-animated: linear-gradient(90deg, #ea580c 0%, #f97316 38%, #fb923c 58%, #ea580c 100%);
-  --wordmark-accent-grad: linear-gradient(118deg, #9a3412 0%, #c2410c 46%, #ea580c 100%);
-  --wordmark-glow: rgba(194, 65, 12, 0.28);
+  --wordmark-mono-grad: linear-gradient(108deg, #0c0d0f 0%, #0c0d0f 34%, #5e6570 48%, #9aa2ad 51%, #0c0d0f 66%, #0c0d0f 100%);
+  --wordmark-accent-grad: linear-gradient(108deg, #1d2128 0%, #1d2128 32%, #68707d 48%, #a8b0bc 51%, #1d2128 68%, #1d2128 100%);
+  --wordmark-mono-grad-v: linear-gradient(198deg, #1d2128 0%, #1d2128 34%, #666d79 48%, #a2aab6 51%, #1d2128 66%, #1d2128 100%);
+  --wordmark-glow: rgba(14, 14, 16, 0.2);
 
   /* Aliases compatíveis com todo o ERP (sincronizados com --accent dinâmico) */
   --lime: var(--accent);
@@ -168,8 +170,10 @@
   --accent-glow: rgba(168, 232, 24, 0.24);
   --accent-grad: linear-gradient(135deg, #c6f64f 0%, #9fe212 52%, #6ec100 100%);
   --accent-grad-animated: linear-gradient(90deg, #6ec100 0%, #9fe212 36%, #c6f64f 58%, #6ec100 100%);
-  --wordmark-accent-grad: linear-gradient(118deg, #d9ff5b 0%, #a8e818 52%, #72c800 100%);
-  --wordmark-glow: rgba(168, 232, 24, 0.28);
+  --wordmark-mono-grad: linear-gradient(108deg, #d7dce3 0%, #d7dce3 34%, #ffffff 50%, #d7dce3 66%, #d7dce3 100%);
+  --wordmark-accent-grad: linear-gradient(108deg, #d0d6e0 0%, #d0d6e0 32%, #ffffff 50%, #d0d6e0 68%, #d0d6e0 100%);
+  --wordmark-mono-grad-v: linear-gradient(198deg, #c6ccd6 0%, #c6ccd6 34%, #ffffff 50%, #c6ccd6 66%, #c6ccd6 100%);
+  --wordmark-glow: rgba(255, 255, 255, 0.3);
 
   /* Semântica adaptada para contraste Dark */
   --red: #f87171;
@@ -980,13 +984,32 @@ body {
     border-color: #111214;
     color: #000000;
   }
+  .brand-wordmark-main,
   .brand-wordmark-sub {
     background-image: none;
-    color: var(--accent-text);
+    color: var(--ink);
   }
 }
 
-/* Wordmark principal — Poppins SemiBold (600) + Poppins Thin Italic (100) com faixa diagonal */
+/* Wordmark principal — monocromático Poppins SemiBold (600) + Thin Italic (100) com brilho dinâmico sutil */
+@keyframes brand-mono-sheen {
+  0%, 16% {
+    background-position: 120% 50%;
+  }
+  58%, 100% {
+    background-position: -40% 50%;
+  }
+}
+
+@keyframes brand-mono-sheen-v {
+  0%, 16% {
+    background-position: 50% 120%;
+  }
+  58%, 100% {
+    background-position: 50% -40%;
+  }
+}
+
 @layer components {
   .brand-wordmark {
     display: inline-flex;
@@ -1000,25 +1023,63 @@ body {
   }
 
   .brand-wordmark--desktop {
-    font-size: clamp(1.12rem, 1.3vw + 0.52rem, 1.72rem);
+    font-size: clamp(0.95rem, 0.9vw + 0.44rem, 1.44rem);
   }
 
   .brand-wordmark--mobile {
-    font-size: clamp(0.76rem, 3.3vw, 1.04rem);
+    font-size: clamp(0.72rem, 3.1vw, 0.98rem);
+    max-width: 100%;
+    overflow: hidden;
+  }
+
+  .brand-wordmark--vertical {
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+    align-items: center;
+    font-size: 0.61rem;
+    letter-spacing: 0.09em;
   }
 
   .brand-wordmark-row {
     display: inline-flex;
     align-items: baseline;
     gap: 0.28em;
+    min-width: 0;
+  }
+
+  .brand-wordmark--mobile .brand-wordmark-row {
+    max-width: 100%;
+    overflow: hidden;
+  }
+
+  .brand-wordmark--vertical .brand-wordmark-row {
+    gap: 0.42em;
   }
 
   .brand-wordmark-main {
     font-weight: 600;
     font-style: normal;
     letter-spacing: -0.028em;
-    color: var(--ink);
+    color: transparent;
+    background-image: var(--wordmark-mono-grad);
+    background-size: 260% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
     text-rendering: geometricPrecision;
+    animation: brand-mono-sheen 7.5s var(--ease-clay) infinite;
+    filter: drop-shadow(0 0 6px var(--wordmark-glow));
+  }
+
+  .brand-wordmark--mobile .brand-wordmark-main {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .brand-wordmark--vertical .brand-wordmark-main {
+    letter-spacing: 0.14em;
+    background-image: var(--wordmark-mono-grad-v);
+    background-size: 100% 260%;
+    animation-name: brand-mono-sheen-v;
   }
 
   .brand-wordmark-accent-wrap {
@@ -1037,22 +1098,39 @@ body {
     margin-right: -0.08em;
     color: transparent;
     background-image: var(--wordmark-accent-grad);
+    background-size: 260% 100%;
     -webkit-background-clip: text;
     background-clip: text;
     transform: translateX(0);
+    animation: brand-mono-sheen 7.5s var(--ease-clay) infinite;
+    animation-delay: 0.35s;
+    filter: drop-shadow(0 0 5px var(--wordmark-glow));
     transition:
       transform 280ms var(--ease-out),
       filter 280ms var(--ease-out);
   }
 
+  .brand-wordmark--vertical .brand-wordmark-sub {
+    letter-spacing: 0.2em;
+    padding-right: 0;
+    margin-right: 0;
+    padding-bottom: 0.14em;
+    background-image: var(--wordmark-mono-grad-v);
+    background-size: 100% 260%;
+    animation-name: brand-mono-sheen-v;
+  }
+
   .brand-wordmark-line {
     display: block;
-    height: 2px;
+    height: 1.75px;
     width: 100%;
     margin-top: 2px;
     border-radius: 999px;
     background-image: var(--wordmark-accent-grad);
-    opacity: 0.9;
+    background-size: 260% 100%;
+    animation: brand-mono-sheen 7.5s var(--ease-clay) infinite;
+    animation-delay: 0.45s;
+    opacity: 0.82;
     transform: skewX(-24deg) scaleX(0.46);
     transform-origin: left center;
     transition:
@@ -1064,6 +1142,20 @@ body {
     height: 1.5px;
     margin-top: 1px;
     transform: skewX(-24deg) scaleX(0.58);
+  }
+
+  .brand-wordmark--vertical .brand-wordmark-line {
+    width: 1.25px;
+    height: auto;
+    align-self: stretch;
+    margin-top: 0;
+    margin-left: 2px;
+    background-image: var(--wordmark-mono-grad-v);
+    background-size: 100% 260%;
+    animation-name: brand-mono-sheen-v;
+    opacity: 0.52;
+    transform: skewY(-24deg) scaleY(0.56);
+    transform-origin: top center;
   }
 
   .brand-wordmark-trigger:hover .brand-wordmark-sub,
@@ -1080,8 +1172,11 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .brand-wordmark-main,
   .brand-wordmark-sub,
   .brand-wordmark-line {
+    animation: none !important;
     transition: none;
+    background-position: 0% 50%;
   }
 }

@@ -33,6 +33,7 @@ export const ErpWorkspace: React.FC = () => {
   useTheme();
   const [activeTab, setActiveTab] = useState('overview');
   const [idleLocked, setIdleLocked] = useState<boolean>(() => readPersistedIdleLock());
+  const [lockReason, setLockReason] = useState<'idle' | 'manual'>('idle');
 
   const buildSilentBackupJson = useCallback(
     () =>
@@ -99,21 +100,44 @@ export const ErpWorkspace: React.FC = () => {
     }
   }, [activeTab, safeTab]);
 
-  // Atalho Ctrl+K para busca global (sem animação, conforme emil-design-eng)
+  // Atalhos de teclado: Ctrl+K (busca global) e Ctrl+Alt+K (bloqueio manual imediato da tela)
+  const lockManually = useCallback(() => {
+    setLockReason('manual');
+    setSearchOpen(false);
+    setCalendarOpen(false);
+    persistIdleLock(true);
+    setIdleLocked(true);
+    mutate((draft) => {
+      appendAudit(
+        draft,
+        'BLOQUEIO_MANUAL',
+        'usuario',
+        user.codigo,
+        `Tela bloqueada manualmente por ${user.nome} (Ctrl+Alt+K)`,
+        user.nome,
+      );
+    });
+  }, [mutate, user.codigo, user.nome]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (idleLocked) return;
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      if (!isAuthenticated || idleLocked) return;
+      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'k') return;
+      if (e.altKey) {
         e.preventDefault();
-        setSearchOpen((v) => !v);
+        lockManually();
+        return;
       }
+      e.preventDefault();
+      setSearchOpen((v) => !v);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [idleLocked]);
+  }, [idleLocked, isAuthenticated, lockManually]);
 
   // Bloqueio automático após 15 min sem interação (preserva abas, modais e rascunhos)
   const lockForInactivity = useCallback(() => {
+    setLockReason('idle');
     persistIdleLock(true);
     setIdleLocked(true);
     mutate((draft) => {
@@ -129,15 +153,23 @@ export const ErpWorkspace: React.FC = () => {
   }, [mutate, user.codigo, user.nome]);
   useIdleLock(DEFAULT_IDLE_LOCK_MINUTES * 60 * 1000, isAuthenticated && !idleLocked, lockForInactivity);
 
-  const unlockFromIdle = useCallback(() => {
-    persistIdleLock(false);
-    setIdleLocked(false);
-  }, []);
+  const unlockFromIdle = useCallback(
+    (targetTab?: string) => {
+      persistIdleLock(false);
+      setIdleLocked(false);
+      setLockReason('idle');
+      if (targetTab && (allowedMods === '*' || allowedMods.includes(targetTab))) {
+        setActiveTab(targetTab);
+      }
+    },
+    [allowedMods],
+  );
 
   useEffect(() => {
     if (!isAuthenticated) {
       persistIdleLock(false);
       setIdleLocked(false);
+      setLockReason('idle');
     }
   }, [isAuthenticated]);
 
@@ -238,7 +270,7 @@ export const ErpWorkspace: React.FC = () => {
         </Modal>
       </div>
 
-      {idleLocked ? <IdleLockOverlay onUnlocked={unlockFromIdle} /> : null}
+      {idleLocked ? <IdleLockOverlay reason={lockReason} onUnlocked={unlockFromIdle} /> : null}
 
       <Toaster toasts={toasts} onDismiss={dismissToast} />
     </ContextMenuProvider>

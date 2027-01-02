@@ -17,6 +17,7 @@ import { ORBITAL_EMBLEM_PATH_DS, ORBITAL_EMBLEM_VIEWBOX } from '../../domain/bra
 import { PERFIS } from '../../domain/constants.js';
 import type { ErpUser } from '../../domain/types.js';
 import { BrandWordmark } from '../common/BrandWordmark.js';
+import { CreatorSignature } from '../common/CreatorSignature.js';
 
 export interface SidebarNavItem {
   id: string;
@@ -409,6 +410,9 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
           <span>Bloquear / Sair</span>
         </button>
       </div>
+      <div className="mt-2 flex justify-center border-t border-[var(--line)] pt-2">
+        <CreatorSignature testId="user-menu-creator-signature" className="text-[11px] opacity-75" />
+      </div>
     </div>
   ) : null;
 
@@ -417,12 +421,12 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
       ref={asideRef}
       data-sidebar-state="collapsed"
       aria-label="Barra lateral de navegação"
-      className={`sidebar-shell studio-rail relative flex shrink-0 flex-row items-center justify-between gap-2 rounded-[20px] px-3 py-2 text-[var(--ink)] sm:rounded-[24px] sm:py-2.5 md:my-2.5 md:ml-2.5 md:h-[calc(100dvh-2.25rem)] md:w-[68px] md:flex-col md:rounded-[28px] md:px-2 md:py-3 ${
+      className={`sidebar-shell studio-rail relative flex shrink-0 flex-row items-center justify-between gap-2 rounded-[20px] px-3 py-2 text-[var(--ink)] sm:rounded-[24px] sm:py-2.5 md:my-2.5 md:ml-2.5 md:h-[calc(100dvh-2.25rem)] md:w-[74px] md:flex-col md:rounded-[28px] md:px-2 md:py-3 ${
         userMenuOpen || summaryOpen ? 'z-[60]' : 'z-30'
       }`}
     >
-      {/* Logo superior com aura prismática dinâmica na proporção squircle */}
-      <div className="flex min-w-0 shrink-0 items-center gap-2.5 md:w-full md:flex-col md:gap-2">
+      {/* Logo superior monocromática com brilho dinâmico sutil na proporção squircle */}
+      <div className="flex min-w-0 items-center gap-2.5 overflow-hidden md:w-full md:shrink-0 md:flex-col md:gap-2 md:overflow-visible">
         <span className="brand-logo-aura shrink-0">
           <button
             type="button"
@@ -455,7 +459,7 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
         aria-label="Navegação principal"
         onMouseEnter={handleRailEnter}
         onMouseLeave={handleRailLeave}
-        className="hidden min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-1 py-2 [scrollbar-width:none] md:flex md:w-full md:flex-col md:items-center md:gap-2"
+        className="hidden min-h-0 flex-1 overflow-x-hidden overflow-y-auto py-2 [scrollbar-width:none] md:flex md:w-full md:flex-col md:items-center md:gap-2"
       >
         {visibleNav.map((item) => {
           const Icon = item.icon;
@@ -464,6 +468,12 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
           const ringPct = active ? getActiveRingPct(item.id, counts) : 0;
           return (
             <div key={item.id} className="relative flex w-full shrink-0 items-center justify-center">
+              {active ? (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-1/2 left-0 h-4 w-[3px] -translate-y-1/2 rounded-r-full bg-[var(--accent)]"
+                />
+              ) : null}
               <button
                 type="button"
                 onClick={() => {
@@ -477,7 +487,7 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
                 title={item.label}
                 aria-current={active ? 'page' : undefined}
                 className={`rail-squircle-key relative grid h-10 w-10 place-items-center rounded-[14px] ${
-                  active ? 'text-[var(--accent-text)]' : ''
+                  active ? 'text-[var(--ink)]' : ''
                 }`}
               >
                 {active ? (
@@ -491,7 +501,7 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
                     <svg
                       viewBox="0 0 42 42"
                       aria-hidden="true"
-                      className="rail-sector-ring pointer-events-none absolute -inset-[1px] h-[calc(100%+2px)] w-[calc(100%+2px)]"
+                      className="rail-sector-ring pointer-events-none absolute -inset-[1px] h-[calc(100%+2px)] w-[calc(100%+2px)] opacity-55"
                     >
                       <rect
                         x="1.5"
@@ -501,8 +511,8 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
                         rx="13.5"
                         fill="none"
                         stroke="currentColor"
-                        strokeOpacity="0.18"
-                        strokeWidth="1.6"
+                        strokeOpacity="0.14"
+                        strokeWidth="1.25"
                       />
                       <rect
                         x="1.5"
@@ -512,7 +522,7 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
                         rx="13.5"
                         fill="none"
                         stroke="currentColor"
-                        strokeWidth="1.75"
+                        strokeWidth="1.5"
                         strokeLinecap="round"
                         pathLength="100"
                         strokeDasharray="100"
@@ -523,7 +533,7 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
                 ) : null}
                 <Icon className="relative z-10 h-4 w-4" />
                 {showPipe ? (
-                  <span className="num absolute -top-1 -right-1 z-20 grid h-4 min-w-4 place-items-center rounded-full bg-[var(--red)] px-1 text-[9px] font-bold text-white shadow-sm">
+                  <span className="num absolute top-0 right-0 z-20 grid h-4 min-w-4 place-items-center rounded-full bg-[var(--red)] px-1 text-[9px] font-bold text-white shadow-sm">
                     {counts.quotes}
                   </span>
                 ) : null}
@@ -532,13 +542,8 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
           );
         })}
 
-        <div className="mt-auto hidden shrink-0 flex-col items-center pt-2 [@media(min-height:820px)]:flex">
-          <span
-            aria-hidden="true"
-            className="select-none [writing-mode:vertical-rl] rotate-180 text-[8px] font-semibold tracking-[0.2em] text-[var(--ink-mark)] uppercase"
-          >
-            {companyName.toUpperCase()}
-          </span>
+        <div className="mt-auto hidden shrink-0 flex-col items-center pt-3 [@media(min-height:760px)]:flex">
+          <BrandWordmark companyName={companyName} variant="vertical" includeSrLabel />
         </div>
       </nav>
 
@@ -582,7 +587,7 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
           >
             <ChevronRight
               className={`h-4 w-4 transition-transform duration-200 motion-reduce:transition-none ${
-                summaryOpen ? 'rotate-180' : 'rotate-0'
+                summaryOpen ? '-rotate-90 md:rotate-180' : 'rotate-90 md:rotate-0'
               }`}
               style={{ transitionTimingFunction: 'var(--ease-out)' }}
               strokeWidth={2.2}
@@ -648,7 +653,7 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
                         }
                 }
                 transition={reduceMotion ? { duration: 0.12 } : { duration: 0.24, ease: wingEase }}
-                className="rail-sector-popover rail-quick-summary-popover fixed top-16 right-3 left-auto z-[62] max-h-[calc(100dvh-6rem)] w-[min(19.5rem,calc(100vw-1.5rem))] overflow-y-auto rounded-[22px] p-3 text-[var(--ink)] md:absolute md:top-auto md:right-auto md:bottom-0 md:left-[calc(100%+26px)] md:max-h-[calc(100dvh-3.5rem)] md:w-[20.5rem]"
+                className="rail-sector-popover rail-quick-summary-popover fixed top-[calc(max(0.375rem,env(safe-area-inset-top))+4.25rem)] right-3 left-auto z-[62] max-h-[calc(100dvh-max(0.375rem,env(safe-area-inset-top))-5.25rem)] w-[min(19.5rem,calc(100vw-1.5rem))] overflow-y-auto rounded-[22px] p-3 text-[var(--ink)] md:absolute md:top-auto md:right-auto md:bottom-0 md:left-[calc(100%+26px)] md:max-h-[calc(100dvh-3.5rem)] md:w-[20.5rem]"
               >
                 <div className="flex items-start justify-between gap-2 pb-2.5">
                   <div className="min-w-0">

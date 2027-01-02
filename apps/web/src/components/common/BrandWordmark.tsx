@@ -1,6 +1,6 @@
 interface BrandWordmarkProps {
   companyName?: string;
-  variant: 'desktop' | 'mobile';
+  variant: 'desktop' | 'mobile' | 'vertical';
   includeSrLabel?: boolean;
   className?: string;
 }
@@ -33,7 +33,9 @@ export function BrandWordmark({
       className={`brand-wordmark brand-wordmark--${variant} ${className}`.trim()}
       data-testid={`brand-wordmark-${variant}`}
     >
-      {includeSrLabel ? <span className="sr-only">{full}</span> : null}
+      {includeSrLabel ? (
+        <span className="sr-only">{variant === 'vertical' ? full.toUpperCase() : full}</span>
+      ) : null}
       <span aria-hidden="true" className="brand-wordmark-row">
         <span className="brand-wordmark-main">{main}</span>
         {accent ? (

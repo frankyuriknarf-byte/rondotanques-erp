@@ -237,7 +237,7 @@ export const FlowPulseCard: React.FC<FlowPulseCardProps> = ({ db, alerts, onNavi
 
   const safeSlideIdx = kpiSlide % slides.length;
   const activeSlide = slides[safeSlideIdx] ?? slides[0];
-  const visibleSignals = showAllSignals ? pulse.signals : pulse.signals.slice(0, 3);
+  const visibleSignals = showAllSignals ? pulse.signals : pulse.signals.slice(0, 2);
   const maxTrendRev = Math.max(1, ...pulse.trend.map((t) => Math.max(t.revenueCents, t.ordersCount * 100)));
   const maxFinBar = Math.max(
     1,
@@ -320,7 +320,7 @@ export const FlowPulseCard: React.FC<FlowPulseCardProps> = ({ db, alerts, onNavi
                 onClick={() =>
                   setQuery((prev) => ({ ...prev, monthYm: shiftFlowPulseMonth(prev.monthYm, -1) }))
                 }
-                className="tactile-circle-btn grid h-7 w-7 shrink-0 place-items-center rounded-full"
+                className="tactile-circle-btn grid h-10 w-10 shrink-0 place-items-center rounded-full sm:h-7 sm:w-7"
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
               </button>
@@ -341,7 +341,7 @@ export const FlowPulseCard: React.FC<FlowPulseCardProps> = ({ db, alerts, onNavi
                 onClick={() =>
                   setQuery((prev) => ({ ...prev, monthYm: shiftFlowPulseMonth(prev.monthYm, 1) }))
                 }
-                className="tactile-circle-btn grid h-7 w-7 shrink-0 place-items-center rounded-full"
+                className="tactile-circle-btn grid h-10 w-10 shrink-0 place-items-center rounded-full sm:h-7 sm:w-7"
               >
                 <ChevronRight className="h-3.5 w-3.5" />
               </button>
@@ -378,7 +378,7 @@ export const FlowPulseCard: React.FC<FlowPulseCardProps> = ({ db, alerts, onNavi
           ) : null}
 
           {query.mode === 'range' ? (
-            <div className="grid w-full grid-cols-2 gap-1.5">
+            <div className="grid w-full grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-1">
               <input
                 type="date"
                 data-testid="pulse-from-input"
@@ -439,7 +439,7 @@ export const FlowPulseCard: React.FC<FlowPulseCardProps> = ({ db, alerts, onNavi
           className={`mt-2.5 rounded-2xl border px-3 py-2 text-[11px] ${verdictBadgeClasses(pulse.verdict)}`}
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 font-bold">
+            <span className="inline-flex min-w-0 items-center gap-1.5 font-bold">
               {pulse.verdict === 'good' ? (
                 <TrendingUp className="h-3.5 w-3.5 shrink-0" />
               ) : pulse.verdict === 'risk' ? (
@@ -449,7 +449,7 @@ export const FlowPulseCard: React.FC<FlowPulseCardProps> = ({ db, alerts, onNavi
               ) : (
                 <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
               )}
-              {pulse.headline}
+              <span className="truncate">{pulse.headline}</span>
             </span>
             {pulse.hasData ? (
               <span className="num shrink-0 rounded-full bg-black/5 px-1.5 py-0.5 text-[10px] font-bold dark:bg-white/10">
@@ -461,7 +461,7 @@ export const FlowPulseCard: React.FC<FlowPulseCardProps> = ({ db, alerts, onNavi
         </div>
 
         {/* Dial radial + gráficos dinâmicos por aba */}
-        <div className="lunar-dot-display mt-2.5 flex flex-col items-center rounded-2xl p-4">
+        <div className="lunar-dot-display mt-2.5 flex flex-col items-center rounded-2xl p-3">
           <AnimatePresence mode="wait" initial={false}>
             {activeSlide ? (
               <motion.div
@@ -532,21 +532,21 @@ export const FlowPulseCard: React.FC<FlowPulseCardProps> = ({ db, alerts, onNavi
                         );
                       })}
                     </div>
-                    <div className="mt-1 flex items-center justify-between text-[9.5px] text-[var(--ink-3)]">
-                      <span>{pulse.trend[0]?.label}</span>
-                      <span>
+                    <div className="mt-1 flex items-center justify-between gap-2 text-[9.5px] text-[var(--ink-3)]">
+                      <span className="shrink-0">{pulse.trend[0]?.label}</span>
+                      <span className="min-w-0 truncate text-center">
                         {pulse.serviceMix[0]
                           ? `${pulse.serviceMix[0].label} (${pulse.serviceMix[0].sharePct}%)`
                           : `${pulse.approvedCount} serv. no período`}
                       </span>
-                      <span>{pulse.trend[pulse.trend.length - 1]?.label}</span>
+                      <span className="shrink-0">{pulse.trend[pulse.trend.length - 1]?.label}</span>
                     </div>
                   </div>
                 ) : null}
 
                 {activeSlide.id === 'aprovacao' ? (
                   <div className="mt-3 w-full space-y-1.5" data-testid="pulse-compare-bars">
-                    <div className="flex items-center justify-between text-[10px] text-[var(--ink-3)]">
+                    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10px] text-[var(--ink-3)]">
                       <span>Atual ({formatBrl(pulse.revenueApprovedCents)})</span>
                       <span>Ant. ({formatBrl(pulse.prevRevenueCents)})</span>
                     </div>
@@ -708,19 +708,19 @@ export const FlowPulseCard: React.FC<FlowPulseCardProps> = ({ db, alerts, onNavi
       </div>
 
       {/* Linhas sintéticas da métrica ativa */}
-      <dl className="mt-3 space-y-1.5 border-t border-[var(--line)] pt-3 text-xs">
+      <dl className="mt-3 space-y-1.5 border-t border-[var(--line)] pt-2.5 text-xs">
         {(activeSlide?.rows ?? []).map((row) => (
-          <div key={row.label} className="flex items-center justify-between gap-2">
-            <dt className="truncate text-[var(--ink-3)]">{row.label}</dt>
-            <dd className="num shrink-0 font-semibold text-[var(--ink)]">{row.value}</dd>
+          <div key={row.label} className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+            <dt className="text-[var(--ink-3)]">{row.label}</dt>
+            <dd className="num ml-auto text-right font-semibold text-[var(--ink)]">{row.value}</dd>
           </div>
         ))}
       </dl>
 
       {/* Alertas inteligentes: coisas boas e ruins */}
       {pulse.signals.length > 0 ? (
-        <div className="mt-3 border-t border-[var(--line)] pt-3" data-testid="pulse-signals-list">
-          <div className="mb-2 flex items-center justify-between gap-2 text-[10.5px]">
+        <div className="mt-2.5 border-t border-[var(--line)] pt-2.5" data-testid="pulse-signals-list">
+          <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1 text-[10.5px]">
             <span className="font-semibold tracking-wide text-[var(--ink-3)] uppercase">
               Sinais do algoritmo
             </span>
@@ -760,13 +760,13 @@ export const FlowPulseCard: React.FC<FlowPulseCardProps> = ({ db, alerts, onNavi
                     </span>
                   </span>
                   {sig.actionTab ? (
-                    <ArrowRight className="mt-1 h-3 w-3 shrink-0 text-[var(--ink-3)]" />
+                    <ArrowRight className="h-3 w-3 shrink-0 self-center text-[var(--ink-3)]" />
                   ) : null}
                 </button>
               </li>
             ))}
           </ul>
-          {pulse.signals.length > 3 ? (
+          {pulse.signals.length > 2 ? (
             <button
               type="button"
               onClick={() => setShowAllSignals((v) => !v)}

@@ -14,6 +14,7 @@ interface GlassContainerProps extends React.HTMLAttributes<HTMLDivElement> {
   spacing?: 'tight' | 'normal' | 'loose';
   tint?: 'light' | 'dark';
   unstyled?: boolean;
+  nowrap?: boolean;
   children: React.ReactNode;
 }
 
@@ -25,6 +26,7 @@ export const GlassContainer: React.FC<GlassContainerProps> = ({
   spacing = 'tight',
   tint = 'light',
   unstyled = false,
+  nowrap = false,
   className = '',
   children,
   ...rest
@@ -44,7 +46,7 @@ export const GlassContainer: React.FC<GlassContainerProps> = ({
 
   return (
     <div
-      className={`inline-flex max-w-full flex-wrap items-center ${shellClass} ${gapClass} ${className}`}
+      className={`inline-flex max-w-full ${nowrap ? 'flex-nowrap' : 'flex-wrap'} items-center ${shellClass} ${gapClass} ${className}`}
       {...rest}
     >
       {children}
