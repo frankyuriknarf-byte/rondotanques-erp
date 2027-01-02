@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { DEFAULT_IDLE_LOCK_MINUTES, PERFIS } from './domain/constants.js';
 import { appendAudit } from './domain/audit.js';
 import { ErpProvider, useErp } from './store/erpStore.js';
+import { getCloudDirty, getCloudToken } from './store/cloudSync.js';
 import { SCHEMA_VERSION, STORAGE_KEY } from './store/persistence.js';
 import { useAutoBackupScheduler } from './store/useAutoBackup.js';
 import { persistIdleLock, readPersistedIdleLock, useIdleLock } from './store/useIdleLock.js';
@@ -27,7 +28,7 @@ import { AlertsView, AuditView } from './views/AuditAndAlertsViews.js';
 import { SettingsView } from './views/SettingsView.js';
 
 export const ErpWorkspace: React.FC = () => {
-  const { db, user, alerts, isAuthenticated, toasts, dismissToast, mutate } = useErp();
+  const { db, user, alerts, isAuthenticated, toasts, dismissToast, mutate, syncNow } = useErp();
   useTheme();
   const [activeTab, setActiveTab] = useState('overview');
   const [idleLocked, setIdleLocked] = useState<boolean>(() => readPersistedIdleLock());
@@ -57,13 +58,25 @@ export const ErpWorkspace: React.FC = () => {
     [mutate],
   );
 
+  const handleCloudBackup = useCallback(async (): Promise<boolean> => {
+    if (!getCloudToken()) return false;
+    await syncNow();
+    return !getCloudDirty();
+  }, [syncNow]);
+
   const effectiveAutoBackup = db.config.autoBackup ?? {
     enabled: true,
     every: 24,
     unit: 'hours' as const,
     lastRunAt: db.config.ultimoBackup ?? null,
   };
-  useAutoBackupScheduler(isAuthenticated && !idleLocked, effectiveAutoBackup, buildSilentBackupJson, handleAutoBackupDone);
+  useAutoBackupScheduler(
+    isAuthenticated && !idleLocked,
+    effectiveAutoBackup,
+    buildSilentBackupJson,
+    handleAutoBackupDone,
+    handleCloudBackup,
+  );
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [quoteModalState, setQuoteModalState] = useState<{ open: boolean; orderId: string | null }>({
     open: false,
@@ -231,14 +244,23 @@ export const ErpWorkspace: React.FC = () => {
   );
 };
 
-class ErpErrorBoundary extends React.Component<{ children: React.ReactNode }, { hasError: boolean }> {
+class ErpErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { hasError: boolean; errorDetail: string }
+> {
   constructor(props: { children: React.ReactNode }) {
     super(props);
-    this.state = { hasError: false };
+    this.state = { hasError: false, errorDetail: '' };
   }
 
-  static getDerivedStateFromError(): { hasError: boolean } {
-    return { hasError: true };
+  static getDerivedStateFromError(err: Error): { hasError: boolean; errorDetail: string } {
+    return { hasError: true, errorDetail: err instanceof Error ? err.message : '' };
+  }
+
+  override componentDidCatch(error: Error): void {
+    if (error.message && !this.state.errorDetail) {
+      this.setState({ errorDetail: error.message });
+    }
   }
 
   override render(): React.ReactNode {
@@ -250,6 +272,11 @@ class ErpErrorBoundary extends React.Component<{ children: React.ReactNode }, { 
             <p className="mt-2 text-xs text-[var(--ink-2)]">
               Os dados locais permaneceram protegidos. Recarregue a página ou reinicie o armazenamento local para continuar.
             </p>
+            {this.state.errorDetail ? (
+              <p className="mt-2 rounded-lg bg-[var(--surface-muted)] px-2.5 py-1.5 font-mono text-[10.5px] text-[var(--ink-3)]">
+                {this.state.errorDetail}
+              </p>
+            ) : null}
             <div className="mt-4 flex justify-center gap-2">
               <button
                 type="button"
@@ -262,6 +289,9 @@ class ErpErrorBoundary extends React.Component<{ children: React.ReactNode }, { 
                 type="button"
                 onClick={() => {
                   localStorage.removeItem(STORAGE_KEY);
+                  localStorage.removeItem('rondotanques_cloud_rev_v1');
+                  localStorage.removeItem('rondotanques_cloud_dirty_v1');
+                  localStorage.removeItem('rondotanques_idle_locked_v1');
                   window.location.reload();
                 }}
                 className="pressable rounded-full border border-[var(--line)] px-4 py-2 text-xs font-medium text-[var(--ink-2)]"

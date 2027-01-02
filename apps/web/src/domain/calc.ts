@@ -128,7 +128,13 @@ export function isOrderParked(order: Order, db: ErpDatabase): boolean {
 }
 
 export function isNfPending(order: Order): boolean {
-  return order.fase === 'concluido' && !order.nf && !order.nfDispensa;
+  if (order.fase !== 'concluido' || order.nf || order.nfDispensa) return false;
+  const hasSignedOs =
+    Boolean(order.osAssinadaAnexoId) ||
+    Boolean(order.arquivos?.some((a) => a.categoria === 'os_assinada'));
+  const hasAuthorizedException =
+    Boolean(order.semNotaAutorizadorDoc?.trim()) && Boolean(order.semNotaJustificativa?.trim());
+  return !hasSignedOs && !hasAuthorizedException;
 }
 
 export function calcItem(item: OrderItem, db: ErpDatabase): OrderItem {

@@ -156,6 +156,9 @@ export const ClientServiceHistoryModal: React.FC<ClientServiceHistoryModalProps>
         bairro: client.bairro,
         cidade: client.cidade,
         cep: client.cep,
+        ...(client.verifiedCoords && typeof client.lat === 'number' && typeof client.lng === 'number'
+          ? { lat: client.lat, lng: client.lng, verifiedCoords: true }
+          : {}),
       })
     : null;
 

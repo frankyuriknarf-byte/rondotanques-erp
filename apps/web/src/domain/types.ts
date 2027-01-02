@@ -138,10 +138,14 @@ export interface Client {
   numero?: string;
   bairro?: string;
   cep?: string;
+  lat?: number;
+  lng?: number;
+  verifiedCoords?: boolean;
   inativo?: boolean;
   inativadoEm?: number | null;
   inativadoPor?: string;
   motivoInativacao?: string;
+  updatedAt?: number;
   criado: number;
 }
 

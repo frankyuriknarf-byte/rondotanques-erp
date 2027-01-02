@@ -499,18 +499,14 @@ async function handlePost(request: Request, key: Buffer): Promise<Response> {
       let envelope = await readEnvelope();
       let initialized = false;
       if (!envelope) {
-        const seedDb = isValidDbShape(body.seedDb) ? body.seedDb : null;
-        const seedUsers =
-          Array.isArray(body.seedUsers) && body.seedUsers.length > 0
-            ? (body.seedUsers as SyncUserRecord[])
-            : [DEFAULT_ADMIN_RECORD];
+        // Nunca aceitar seedDb/seedUsers arbitrários de chamada login não autenticada
         envelope = {
           version: 1,
-          rev: seedDb ? 1 : 0,
+          rev: 0,
           updatedAt: Date.now(),
           updatedBy: 'bootstrap',
-          db: seedDb,
-          users: seedUsers,
+          db: null,
+          users: [DEFAULT_ADMIN_RECORD],
         };
         initialized = true;
       }
@@ -655,6 +651,7 @@ async function handlePost(request: Request, key: Buffer): Promise<Response> {
       if (actor.perfil === 'operador' && envelope.db) {
         incomingDb.config = envelope.db.config;
         incomingDb.compras = envelope.db.compras;
+        incomingDb.legal = envelope.db.legal;
       } else if (actor.perfil === 'gestor' && envelope.db) {
         const prevCfg = envelope.db.config as Record<string, unknown> | undefined;
         const nextCfg = incomingDb.config as Record<string, unknown> | undefined;

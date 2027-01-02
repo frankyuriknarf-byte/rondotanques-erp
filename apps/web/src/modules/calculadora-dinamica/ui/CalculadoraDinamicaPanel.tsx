@@ -116,6 +116,8 @@ export const CalculadoraDinamicaPanel: React.FC<CalculadoraDinamicaPanelProps> =
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.altKey && e.key.toLowerCase() === 'c') {
+        const tag = (e.target as HTMLElement | null)?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
         e.preventDefault();
         setClientMode((prev) => !prev);
       }
@@ -151,7 +153,10 @@ export const CalculadoraDinamicaPanel: React.FC<CalculadoraDinamicaPanelProps> =
         heightMm: Math.max(10, Math.round(activeLine.heightCm * 10)),
         thicknessMm: activeLine.category === 'acm' ? 3 : 0.5,
         quantity: Math.max(1, Math.round(activeLine.quantity)),
-        stockWidthMm: activeLine.supplyMode === 'chapa' ? 2440 : 3200,
+        stockWidthMm:
+          activeLine.supplyMode === 'chapa'
+            ? 2440
+            : (DEFAULT_MATERIAL_TEMPLATES.find((t) => t.category === activeLine.category && t.supplyMode === activeLine.supplyMode)?.defaultWidthMm ?? 3200),
         stockHeightMm: activeLine.supplyMode === 'chapa' ? 1220 : 0,
         wastePercent: activeLine.wastePercent ?? 0,
         materialCostPerM2Cents: activeLine.unitCostCents ?? 0,
@@ -545,6 +550,7 @@ export const CalculadoraDinamicaPanel: React.FC<CalculadoraDinamicaPanelProps> =
                     <label className="block">
                       <span className="block text-[9.5px] text-[var(--ink-3)]">Qtd</span>
                       <input
+                        inputMode="numeric"
                         value={String(line.quantity)}
                         onChange={(e) => updateLine(line.id, { quantity: Math.max(0, Math.round(Number(e.target.value) || 0)) })}
                         className="num h-7 w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-1.5 text-[11px] outline-none"
@@ -555,11 +561,17 @@ export const CalculadoraDinamicaPanel: React.FC<CalculadoraDinamicaPanelProps> =
                         <label className="block">
                           <span className="block text-[9.5px] text-[var(--ink-3)]">Custo/m²</span>
                           <input
+                            inputMode="decimal"
                             placeholder="opc."
-                            value={line.unitCostCents ? (line.unitCostCents / 100).toFixed(2) : ''}
+                            value={line.unitCostCents !== undefined && line.unitCostCents > 0 ? (line.unitCostCents / 100).toFixed(2) : ''}
                             onChange={(e) => {
-                              const next = parseOptionalReaisToCents(e.target.value);
-                              updateLine(line.id, next !== undefined ? { unitCostCents: next } : {});
+                              const raw = e.target.value.trim();
+                              if (raw === '') {
+                                updateLine(line.id, { unitCostCents: 0 });
+                                return;
+                              }
+                              const next = parseOptionalReaisToCents(raw);
+                              if (next !== undefined) updateLine(line.id, { unitCostCents: next });
                             }}
                             className="num h-7 w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-1.5 text-[11px] outline-none"
                           />
@@ -567,11 +579,17 @@ export const CalculadoraDinamicaPanel: React.FC<CalculadoraDinamicaPanelProps> =
                         <label className="block">
                           <span className="block text-[9.5px] text-[var(--ink-3)]">Desej./m²</span>
                           <input
+                            inputMode="decimal"
                             placeholder="opc."
-                            value={line.sellPricePerM2Cents ? (line.sellPricePerM2Cents / 100).toFixed(2) : ''}
+                            value={line.sellPricePerM2Cents !== undefined && line.sellPricePerM2Cents > 0 ? (line.sellPricePerM2Cents / 100).toFixed(2) : ''}
                             onChange={(e) => {
-                              const next = parseOptionalReaisToCents(e.target.value);
-                              updateLine(line.id, next !== undefined ? { sellPricePerM2Cents: next } : {});
+                              const raw = e.target.value.trim();
+                              if (raw === '') {
+                                updateLine(line.id, { sellPricePerM2Cents: 0 });
+                                return;
+                              }
+                              const next = parseOptionalReaisToCents(raw);
+                              if (next !== undefined) updateLine(line.id, { sellPricePerM2Cents: next });
                             }}
                             className="num h-7 w-full rounded-lg border border-[var(--line)] bg-[var(--surface)] px-1.5 text-[11px] outline-none"
                           />
@@ -579,6 +597,7 @@ export const CalculadoraDinamicaPanel: React.FC<CalculadoraDinamicaPanelProps> =
                         <label className="block">
                           <span className="block text-[9.5px] text-[var(--ink-3)]">Perda%</span>
                           <input
+                            inputMode="decimal"
                             placeholder="opc."
                             value={line.wastePercent !== undefined ? String(line.wastePercent) : ''}
                             onChange={(e) => {
@@ -688,8 +707,14 @@ export const CalculadoraDinamicaPanel: React.FC<CalculadoraDinamicaPanelProps> =
                   <span className="text-[var(--ink-3)]">
                     Custo pago: <b className="num text-[var(--ink)]">{formatBrl(summary.totalCostCents)}</b>
                   </span>
-                  <span className="num font-semibold text-[var(--accent-text)]">
-                    Lucro prev.: {formatBrl(Math.max(0, summary.totalSuggestedCents - summary.totalCostCents))} (
+                  <span
+                    className={`num font-semibold ${
+                      summary.totalSuggestedCents - summary.totalCostCents < 0
+                        ? 'text-[var(--red-ink)]'
+                        : 'text-[var(--accent-text)]'
+                    }`}
+                  >
+                    Lucro prev.: {formatBrl(summary.totalSuggestedCents - summary.totalCostCents)} (
                     {summary.totalSuggestedCents > 0
                       ? (((summary.totalSuggestedCents - summary.totalCostCents) / summary.totalSuggestedCents) * 100).toFixed(1)
                       : '0.0'}

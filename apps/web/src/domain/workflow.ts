@@ -1170,6 +1170,7 @@ export function receivePurchaseOrder(
   const c = db.compras.find((x) => x.id === purchaseId);
   if (!c) return { ok: false, error: 'Ordem de compra não encontrada.' };
   if (c.status === 'recebido') return { ok: false, error: 'Ordem de compra já recebida.' };
+  if (c.status === 'cancelado') return { ok: false, error: 'Ordem de compra cancelada não pode ser recebida.' };
 
   const effectiveNf = (payload.nf ?? c.nf).trim();
   const hasSignedOs = Boolean(
@@ -1192,6 +1193,7 @@ export function receivePurchaseOrder(
   const isException = ev.ok && ev.kind === 'excecao_autorizada';
   const isSignedOs = ev.ok && ev.kind === 'os_assinada';
 
+  const dbBackup = JSON.stringify(db);
   c.status = 'recebido';
   c.recebidoEm = ts;
   c.nf = effectiveNf;
@@ -1218,7 +1220,9 @@ export function receivePurchaseOrder(
   let totalCents = 0;
   const div: string[] = [];
 
-  c.itens.forEach((it, idx) => {
+  for (let idx = 0; idx < c.itens.length; idx++) {
+    const it = c.itens[idx];
+    if (!it) continue;
     const r = payload.itens[idx] ?? { qtd: 0, conforme: false };
     const rec = parseDecimal(r.qtd);
     it.recebido = rec;
@@ -1228,11 +1232,12 @@ export function receivePurchaseOrder(
 
     if (rec !== it.qtd) div.push(`${it.descricao}: pedido ${formatNum(it.qtd)} · recebido ${formatNum(rec)}`);
     if (!r.conforme && rec > 0) div.push(`${it.descricao}: não conforme${r.obs ? ` (${r.obs})` : ''}`);
-    if (rec <= 0) return;
+    if (rec <= 0) continue;
 
     if (it.tipo === 'insumo' && it.materialId) {
       const m = db.materiais.find((mat) => mat.id === it.materialId);
-      registerCoilLotInDb(
+      const effectiveChave = payload.anexoNf?.chaveAcesso ?? c.anexoNf?.chaveAcesso;
+      const lotRes = registerCoilLotInDb(
         db,
         {
           materialId: it.materialId,
@@ -1243,7 +1248,7 @@ export function receivePurchaseOrder(
           loteFab: (r.lote ?? '').trim().toUpperCase(),
           nf: c.nf,
           ...(payload.anexoNf ? { anexoNf: payload.anexoNf } : {}),
-          ...(payload.anexoNf?.chaveAcesso ? { chaveNfe: payload.anexoNf.chaveAcesso } : {}),
+          ...(effectiveChave ? { chaveNfe: effectiveChave } : {}),
           compraId: c.id,
           allowDuplicateNfAuthorized: true,
           validade: r.validade || addDaysIso(isoDate(new Date(ts)), 730),
@@ -1254,6 +1259,10 @@ export function receivePurchaseOrder(
         user,
         ts,
       );
+      if (!lotRes.ok) {
+        Object.assign(db, JSON.parse(dbBackup) as ErpDatabase);
+        return { ok: false, error: `Falha ao dar entrada no lote (${it.descricao}): ${lotRes.error}` };
+      }
     } else if (it.tipo !== 'insumo') {
       const count = Math.min(50, Math.max(1, Math.round(rec)));
       for (let i = 0; i < count; i++) {
@@ -1285,7 +1294,7 @@ export function receivePurchaseOrder(
         });
       }
     }
-  });
+  }
 
   c.totalRecebidoCents = totalCents;
   c.divergencias = div;
@@ -1408,6 +1417,7 @@ export function reverseFinancialEntry(
   f.pagoEm = null;
   delete f.verificadoEm;
   delete f.verificacaoRef;
+  (f as unknown as Record<string, unknown>).updatedAt = ts;
   addAnomaly(db, 'estorno', 'Estorno de baixa', `${f.codigo} · ${f.descricao} · ${formatBrl(f.valorCents)}`, f.ref ?? '', 'atencao', f.codigo, user, ts);
   appendAudit(db, 'ESTORNO', 'financeiro', f.codigo, formatBrl(f.valorCents), user, ts, { refId: f.id });
 }

@@ -1271,13 +1271,12 @@ export const KanbanView: React.FC<KanbanViewProps> = ({ onNewQuote, onOpenOrder 
             .map((c) => ({ id: c.id, nome: c.nome }))}
           integrations={{
             onSendToQuote: (summary: MultiMaterialSummary, clientId: string, briefing: string) => {
-              const chosenClientId = clientId || db.clientes[0]?.id || '';
-              if (!chosenClientId) {
-                notify('Cadastre ao menos um cliente antes de gerar orçamento.', 'info');
+              if (!clientId) {
+                notify('Selecione um cliente antes de enviar para orçamento.', 'info');
                 return;
               }
               const created = saveOrder({
-                clienteId: chosenClientId,
+                clienteId: clientId,
                 veiculoIds: [],
                 itens: summary.items.map((it, idx) => ({
                   id: `calc-it-${String(Date.now())}-${String(idx)}`,
@@ -1309,13 +1308,12 @@ export const KanbanView: React.FC<KanbanViewProps> = ({ onNewQuote, onOpenOrder 
               onOpenOrder(created.id);
             },
             onCreateAuthorizedOs: (summary: MultiMaterialSummary, clientId: string, briefing: string) => {
-              const chosenClientId = clientId || db.clientes[0]?.id || '';
-              if (!chosenClientId) {
-                notify('Cadastre ao menos um cliente antes de gerar OS autorizada.', 'info');
+              if (!clientId) {
+                notify('Selecione um cliente antes de gerar OS autorizada.', 'info');
                 return;
               }
               const created = saveOrder({
-                clienteId: chosenClientId,
+                clienteId: clientId,
                 veiculoIds: [],
                 itens: summary.items.map((it, idx) => ({
                   id: `calc-os-${String(Date.now())}-${String(idx)}`,

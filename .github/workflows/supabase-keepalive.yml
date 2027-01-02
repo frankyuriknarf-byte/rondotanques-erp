@@ -11,6 +11,6 @@ jobs:
     steps:
       - name: Ping Supabase erp-sync Edge Function
         run: |
-          status=$(curl -s -o /dev/null -w "%{http_code}" https://ewijijflfqbcfctmrlvh.supabase.co/functions/v1/erp-sync)
+          status=$(curl -s --max-time 15 --retry 2 -o /dev/null -w "%{http_code}" https://ewijijflfqbcfctmrlvh.supabase.co/functions/v1/erp-sync)
           echo "Supabase erp-sync status: $status"
           test "$status" -eq 401 -o "$status" -eq 200

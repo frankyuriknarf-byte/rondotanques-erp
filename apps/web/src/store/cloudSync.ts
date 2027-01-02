@@ -86,8 +86,12 @@ async function fetchWithTimeout(
   }
 }
 
-export function clearCloudSession(): void {
+export function clearCloudSession(clearSyncMeta = false): void {
   setCloudToken(null);
+  if (clearSyncMeta) {
+    setCloudDirty(false);
+    setStoredCloudRev(0);
+  }
 }
 
 function canUseCloudSync(): boolean {
@@ -302,6 +306,15 @@ export async function cloudSyncUsers(
         users,
       }),
     });
+    if (res.status === 401) {
+      const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      clearCloudSession();
+      return {
+        ok: false,
+        revoked: data.code === 'SESSION_REVOKED',
+        error: typeof data.error === 'string' ? data.error : 'Sessão expirada.',
+      };
+    }
     if (res.status === 404 || res.status === 503 || res.status >= 500) {
       return { ok: false, unavailable: true, error: 'Nuvem indisponível.' };
     }

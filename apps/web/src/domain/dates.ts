@@ -12,21 +12,24 @@ export function isoDate(d: Date = new Date()): string {
 export const todayIso = (): string => isoDate(new Date());
 export const isoOfTs = (ts: number): string => isoDate(new Date(ts));
 
+const STRICT_ISO_RE = /^(\d{4})-(\d{2})-(\d{2})/;
+
 export function addDaysIso(iso: string, days: number): string {
-  const [y = 2026, m = 1, d = 1] = iso.split('-').map(Number);
-  return isoDate(new Date(y, m - 1, d + days));
+  const m = STRICT_ISO_RE.exec(iso);
+  if (!m) return todayIso();
+  return isoDate(new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + days));
 }
 
 export function addBusinessDaysIso(iso: string, days: number): string {
-  const [y = 2026, m = 1, d = 1] = iso.split('-').map(Number);
-  const target = new Date(y, m - 1, d);
+  const m = STRICT_ISO_RE.exec(iso);
+  const base = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date();
   let left = Math.max(0, Math.round(days));
   while (left > 0) {
-    target.setDate(target.getDate() + 1);
-    const day = target.getDay();
+    base.setDate(base.getDate() + 1);
+    const day = base.getDay();
     if (day !== 0 && day !== 6) left--;
   }
-  return isoDate(target);
+  return isoDate(base);
 }
 
 export function formatDateBr(iso: string | undefined | null): string {
@@ -52,8 +55,20 @@ export function formatDateTimeSecBr(ts: number | undefined | null): string {
 
 export function daysToIso(iso: string | undefined | null): number | null {
   if (!iso) return null;
-  const [y = 2026, m = 1, d = 1] = iso.slice(0, 10).split('-').map(Number);
+  const match = STRICT_ISO_RE.exec(iso.trim());
+  if (!match) return null;
+  const y = Number(match[1]);
+  const m = Number(match[2]);
+  const d = Number(match[3]);
   const target = new Date(y, m - 1, d);
+  if (
+    !Number.isFinite(target.getTime()) ||
+    target.getFullYear() !== y ||
+    target.getMonth() !== m - 1 ||
+    target.getDate() !== d
+  ) {
+    return null;
+  }
   const now = new Date();
   now.setHours(0, 0, 0, 0);
   return Math.round((target.getTime() - now.getTime()) / 86_400_000);

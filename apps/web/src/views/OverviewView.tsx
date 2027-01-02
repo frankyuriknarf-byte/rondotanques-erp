@@ -152,7 +152,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   onNavigate,
   onOpenSearch,
 }) => {
-  const { db, alerts, approve, acknowledgeAlert, snoozeAlertItem, notify } = useErp();
+  const { db, alerts, approve, acknowledgeAlert, snoozeAlertItem, notify, syncNow } = useErp();
   const { requestAuthorization, authorizerModal } = useApprovalAuthorizer();
   const shouldReduceMotion = useReducedMotion();
 
@@ -520,9 +520,11 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
             glassEffectStyle="regular"
             onClick={() => {
               setSpinning(true);
-              notify('Indicadores atualizados', 'info');
-              const id = window.setTimeout(() => setSpinning(false), 380);
-              timersRef.current.push(id);
+              void syncNow().finally(() => {
+                notify('Sincronização e indicadores atualizados', 'info');
+                const id = window.setTimeout(() => setSpinning(false), 380);
+                timersRef.current.push(id);
+              });
             }}
             aria-label="Atualizar dados"
             className="grid h-9 w-9 place-items-center rounded-full text-[var(--ink-2)] hover:text-[var(--ink)]"

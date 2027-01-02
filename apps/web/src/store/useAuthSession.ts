@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AuthState, AuthUserRecord, ErpDatabase, ErpUser, UserRole } from '../domain/types.js';
 import { appendAudit } from '../domain/workflow.js';
-import { clearCloudSession, cloudLogin, cloudSyncUsers } from './cloudSync.js';
+import { clearCloudSession, cloudLogin, cloudSyncUsers, getCloudToken } from './cloudSync.js';
 import {
   authenticateUser,
   changeUserPassword,
@@ -180,6 +180,10 @@ export function useAuthSession(
       runSerializedAuth(async () => {
         const res = await recoverUserWithPdfKey(authRef.current, input);
         if (!res.ok) {
+          if (res.state) {
+            authRef.current = res.state;
+            setAuthState(res.state);
+          }
           mutate((draft) => {
             appendAudit(
               draft,
@@ -194,6 +198,13 @@ export function useAuthSession(
         }
         authRef.current = res.state;
         setAuthState(res.state);
+        void cloudSyncUsers(res.state.users).then((syncRes) => {
+          if (syncRes.ok) {
+            cloudHooks?.onCloudRevUpdate(syncRes.rev, syncRes.updatedAt);
+          } else if (!syncRes.unavailable) {
+            notify(`Falha ao sincronizar recuperação na nuvem: ${syncRes.error}`, 'error');
+          }
+        });
         mutate((draft) => {
           appendAudit(
             draft,
@@ -207,12 +218,12 @@ export function useAuthSession(
         notify(`Acesso recuperado para ${res.user.nome}. Salve o novo PDF da chave de recuperação.`);
         return { ok: true as const, user: toPublicUser(res.user), nextRecoveryKey: res.nextRecoveryKey };
       }),
-    [mutate, notify, runSerializedAuth],
+    [cloudHooks, mutate, notify, runSerializedAuth],
   );
 
   const logout = useCallback(() => {
     const actor = resolveCurrentActor(authRef.current);
-    clearCloudSession();
+    clearCloudSession(true);
     const next = logoutAuth(authRef.current);
     authRef.current = next;
     setAuthState(next);
@@ -256,7 +267,11 @@ export function useAuthSession(
         authRef.current = res.state;
         setAuthState(res.state);
         void cloudSyncUsers(res.state.users).then((syncRes) => {
-          if (syncRes.ok) cloudHooks?.onCloudRevUpdate(syncRes.rev, syncRes.updatedAt);
+          if (syncRes.ok) {
+            cloudHooks?.onCloudRevUpdate(syncRes.rev, syncRes.updatedAt);
+          } else if (getCloudToken()) {
+            notify(`Usuário salvo localmente, mas falha ao sincronizar na nuvem: ${syncRes.error}`, 'error');
+          }
         });
         mutate((draft) => {
           appendAudit(draft, 'CRIAR', 'usuario', res.user.codigo, `${res.user.nome} (${res.user.perfil}) · Chave PDF emitida`, actor.nome);
@@ -264,7 +279,7 @@ export function useAuthSession(
         notify(`Usuário ${res.user.nome} cadastrado · Chave de recuperação PDF gerada`);
         return { ok: true as const, user: toPublicUser(res.user), recoveryKey: res.recoveryKey };
       }),
-    [mutate, notify, runSerializedAuth],
+    [cloudHooks, mutate, notify, runSerializedAuth],
   );
 
   const regenerateRecoveryKey = useCallback(
@@ -281,7 +296,11 @@ export function useAuthSession(
         authRef.current = res.state;
         setAuthState(res.state);
         void cloudSyncUsers(res.state.users).then((syncRes) => {
-          if (syncRes.ok) cloudHooks?.onCloudRevUpdate(syncRes.rev, syncRes.updatedAt);
+          if (syncRes.ok) {
+            cloudHooks?.onCloudRevUpdate(syncRes.rev, syncRes.updatedAt);
+          } else if (getCloudToken()) {
+            notify(`Chave salva localmente, mas falha ao sincronizar na nuvem: ${syncRes.error}`, 'error');
+          }
         });
         mutate((draft) => {
           appendAudit(
@@ -296,7 +315,7 @@ export function useAuthSession(
         notify(`Chave de recuperação PDF gerada para ${res.user.nome}`);
         return { ok: true as const, user: toPublicUser(res.user), recoveryKey: res.recoveryKey };
       }),
-    [mutate, notify, runSerializedAuth],
+    [cloudHooks, mutate, notify, runSerializedAuth],
   );
 
   const updateUserPassword = useCallback(
@@ -319,7 +338,11 @@ export function useAuthSession(
         authRef.current = res.state;
         setAuthState(res.state);
         void cloudSyncUsers(res.state.users).then((syncRes) => {
-          if (syncRes.ok) cloudHooks?.onCloudRevUpdate(syncRes.rev, syncRes.updatedAt);
+          if (syncRes.ok) {
+            cloudHooks?.onCloudRevUpdate(syncRes.rev, syncRes.updatedAt);
+          } else if (getCloudToken()) {
+            notify(`Senha salva localmente, mas falha ao sincronizar na nuvem: ${syncRes.error}`, 'error');
+          }
         });
         mutate((draft) => {
           appendAudit(
@@ -334,7 +357,7 @@ export function useAuthSession(
         notify('Senha atualizada com segurança');
         return { ok: true as const };
       }),
-    [mutate, notify, runSerializedAuth],
+    [cloudHooks, mutate, notify, runSerializedAuth],
   );
 
   const authorizeAction = useCallback(
@@ -347,6 +370,42 @@ export function useAuthSession(
     ) =>
       runSerializedAuth(async () => {
         const actor = resolveCurrentActor(authRef.current);
+        const localTarget = authRef.current.users.find(
+          (u) => u.login.toLowerCase() === loginInput.trim().toLowerCase() && u.ativo,
+        );
+        // Usuários sincronizados da nuvem chegam com passHash vazio; valida na nuvem para evitar lockout no IdleLockOverlay
+        if (localTarget && !localTarget.passHash && cloudHooks && getCloudToken()) {
+          const cloudCheck = await cloudLogin(loginInput, senha, cloudHooks.getDb(), authRef.current.users);
+          if (cloudCheck.ok) {
+            if (!requiredRoles.includes(cloudCheck.actor.perfil)) {
+              return { ok: false as const, error: 'Perfil sem permissão para esta ação.' };
+            }
+            mutate((draft) => {
+              appendAudit(
+                draft,
+                'AUTORIZACAO_SEGURA',
+                'seguranca',
+                cloudCheck.actor.codigo,
+                `Ação "${actionLabel}" autorizada na nuvem por ${cloudCheck.actor.nome}`,
+                cloudCheck.actor.nome,
+              );
+            });
+            return { ok: true as const, actorName: cloudCheck.actor.nome, usedMaster: cloudCheck.usedMaster };
+          }
+          if (!cloudCheck.unavailable) {
+            mutate((draft) => {
+              appendAudit(
+                draft,
+                'AUTORIZACAO_NEGADA',
+                'seguranca',
+                loginInput || 'anon',
+                `${actionLabel} · ${cloudCheck.error}`,
+                actor?.nome ?? 'anon',
+              );
+            });
+            return { ok: false as const, error: cloudCheck.error };
+          }
+        }
         const res = await verifyCriticalActionCredentials(authRef.current, loginInput, senha, requiredRoles, Date.now(), opts);
         authRef.current = res.state;
         setAuthState(res.state);
@@ -375,7 +434,7 @@ export function useAuthSession(
         });
         return { ok: true as const, actorName: res.user.nome, usedMaster: Boolean(res.usedMaster) };
       }),
-    [mutate, runSerializedAuth],
+    [cloudHooks, mutate, runSerializedAuth],
   );
 
   const toggleUserStatus = useCallback(
@@ -394,7 +453,11 @@ export function useAuthSession(
       authRef.current = next;
       setAuthState(next);
       void cloudSyncUsers(next.users).then((syncRes) => {
-        if (syncRes.ok) cloudHooks?.onCloudRevUpdate(syncRes.rev, syncRes.updatedAt);
+        if (syncRes.ok) {
+          cloudHooks?.onCloudRevUpdate(syncRes.rev, syncRes.updatedAt);
+        } else if (getCloudToken()) {
+          notify(`Status salvo localmente, mas falha ao sincronizar na nuvem: ${syncRes.error}`, 'error');
+        }
       });
       mutate((draft) => {
         appendAudit(
@@ -408,7 +471,7 @@ export function useAuthSession(
       });
       notify(ativo ? 'Usuário reativado' : 'Usuário desativado', 'info');
     },
-    [mutate, notify],
+    [cloudHooks, mutate, notify],
   );
 
   return {

@@ -56,26 +56,32 @@ function buildAuditSerialization(entry) {
 }
 
 function validateAuditChain(entries) {
+  // Aceita cadeia linear estrita E forks legítimos de sync multi-dispositivo (hashes individuais íntegros
+  // e prev existente em GENESIS ou em hash já visto); continua rejeitando qualquer adulteração ou órfão.
+  const seenHashes = new Set([GENESIS_PREV]);
+  const seenSeqs = new Set();
   let expectedPrev = GENESIS_PREV;
+  let hasSyncBranch = false;
+
   for (let i = 0; i < entries.length; i += 1) {
     const entry = entries[i];
     const position = i + 1;
     if (!isPlainObject(entry)) {
       return { ok: false, error: `Audit entry #${position} must be an object.` };
     }
-    if (entry.n !== position) {
+    if (!Number.isInteger(entry.n) || entry.n <= 0) {
       return {
         ok: false,
-        error: `Audit sequence broken at index ${i}: expected n=${position}, got n=${String(entry.n)}.`,
+        error: `Audit sequence invalid at index ${i}: expected positive integer n, got ${String(entry.n)}.`,
       };
     }
     if (typeof entry.id !== 'string' || entry.id.length === 0) {
       return { ok: false, error: `Audit entry #${position} is missing a valid string id.` };
     }
-    if (typeof entry.prev !== 'string' || entry.prev !== expectedPrev) {
+    if (typeof entry.prev !== 'string' || !seenHashes.has(entry.prev)) {
       return {
         ok: false,
-        error: `Audit link broken at n=${position}: expected prev="${expectedPrev}", got prev="${String(entry.prev)}".`,
+        error: `Audit link broken at index ${i} (n=${entry.n}): prev="${String(entry.prev)}" not found in prior chain.`,
       };
     }
     if (typeof entry.hash !== 'string' || entry.hash.length === 0) {
@@ -85,12 +91,17 @@ function validateAuditChain(entries) {
     if (entry.hash !== computedHash) {
       return {
         ok: false,
-        error: `Audit hash mismatch at n=${position}: expected "${computedHash}", got "${entry.hash}".`,
+        error: `Audit hash mismatch at n=${entry.n}: expected "${computedHash}", got "${entry.hash}".`,
       };
     }
+    if (entry.n !== position || entry.prev !== expectedPrev || seenSeqs.has(entry.n)) {
+      hasSyncBranch = true;
+    }
+    seenSeqs.add(entry.n);
+    seenHashes.add(entry.hash);
     expectedPrev = entry.hash;
   }
-  return { ok: true, count: entries.length };
+  return { ok: true, count: entries.length, hasSyncBranch };
 }
 
 function validateCollections(state) {
@@ -254,8 +265,20 @@ function runSelfTest() {
     },
   };
 
+  const validSyncBranchEnvelope = {
+    ...validEnvelope,
+    state: {
+      ...validEnvelope.state,
+      audit: [
+        validEnvelope.state.audit[0],
+        validEnvelope.state.audit[1],
+        makeSyntheticAuditEntry(2, validEnvelope.state.audit[0].hash, 'aud-2-branch', 1_735_000_061_000, 'PEDIDO', 'Forked on iPhone'),
+      ],
+    },
+  };
   const cases = [
     { name: 'valid v6 envelope with linked audit chain', input: JSON.stringify(validEnvelope), expectOk: true },
+    { name: 'valid v6 envelope with multi-device sync_branch fork', input: JSON.stringify(validSyncBranchEnvelope), expectOk: true },
     { name: 'valid v6 envelope with empty audit array', input: JSON.stringify(emptyAuditEnvelope), expectOk: true },
     { name: 'rejects wrong app identifier', input: JSON.stringify(wrongApp), expectOk: false },
     { name: 'rejects unsupported schema version', input: JSON.stringify(wrongVersion), expectOk: false },

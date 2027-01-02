@@ -177,5 +177,37 @@ export function mergeErpDatabases(remote: ErpDatabase, local: ErpDatabase): ErpD
     ativos: Array.from(new Set([...remote.alertas.ativos, ...local.alertas.ativos])),
   };
 
+  // Preserva alterações locais mais recentes em config e legal (antes descartadas por cloneDb(remote))
+  const remoteCfgTs = Math.max(
+    parseTimestampValue((remote.config as unknown as Record<string, unknown>).updatedAt),
+    parseTimestampValue(remote.config.ultimoBackup),
+    parseTimestampValue(remote.config.autoBackup?.lastRunAt),
+  );
+  const localCfgTs = Math.max(
+    parseTimestampValue((local.config as unknown as Record<string, unknown>).updatedAt),
+    parseTimestampValue(local.config.ultimoBackup),
+    parseTimestampValue(local.config.autoBackup?.lastRunAt),
+  );
+  if (localCfgTs > remoteCfgTs) {
+    merged.config = {
+      ...remote.config,
+      ...local.config,
+    };
+  }
+  const legalKeys = new Set([...Object.keys(remote.legal), ...Object.keys(local.legal)]);
+  const mergedLegal: ErpDatabase['legal'] = { ...remote.legal };
+  for (const lk of legalKeys) {
+    const r = remote.legal[lk];
+    const l = local.legal[lk];
+    if (!r && l) {
+      mergedLegal[lk] = l;
+    } else if (r && l) {
+      const rTs = parseTimestampValue((r as unknown as Record<string, unknown>).updatedAt ?? r.verificadoEm);
+      const lTs = parseTimestampValue((l as unknown as Record<string, unknown>).updatedAt ?? l.verificadoEm);
+      if (lTs >= rTs) mergedLegal[lk] = l;
+    }
+  }
+  merged.legal = mergedLegal;
+
   return merged;
 }

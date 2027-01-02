@@ -380,6 +380,7 @@ export const ClientFormModal: React.FC<ClientFormModalProps> = ({ open, onClose,
   const [endereco, setEndereco] = useState('');
   const [numero, setNumero] = useState('');
   const [bairro, setBairro] = useState('');
+  const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [queuedDocs, setQueuedDocs] = useState<QueuedVaultFile[]>([]);
   const [savingDocs, setSavingDocs] = useState(false);
 
@@ -389,6 +390,7 @@ export const ClientFormModal: React.FC<ClientFormModalProps> = ({ open, onClose,
     bairro,
     cidade,
     cep,
+    ...(coords ? { lat: coords.lat, lng: coords.lng, verifiedCoords: true } : {}),
   });
 
   useEffect(() => {
@@ -406,6 +408,11 @@ export const ClientFormModal: React.FC<ClientFormModalProps> = ({ open, onClose,
       setEndereco(extractStreetFromClient(editing));
       setNumero(editing.numero ?? '');
       setBairro(editing.bairro ?? '');
+      setCoords(
+        editing.verifiedCoords && typeof editing.lat === 'number' && typeof editing.lng === 'number'
+          ? { lat: editing.lat, lng: editing.lng }
+          : null,
+      );
     } else {
       setTipo('PJ');
       setNome('');
@@ -417,6 +424,7 @@ export const ClientFormModal: React.FC<ClientFormModalProps> = ({ open, onClose,
       setEndereco('');
       setNumero('');
       setBairro('');
+      setCoords(null);
     }
   }, [editing, open]);
 
@@ -441,6 +449,7 @@ export const ClientFormModal: React.FC<ClientFormModalProps> = ({ open, onClose,
       ...(cleanNum ? { numero: cleanNum } : {}),
       ...(cleanBairro ? { bairro: cleanBairro } : {}),
       ...(cleanCep ? { cep: cleanCep } : {}),
+      ...(coords ? { lat: coords.lat, lng: coords.lng, verifiedCoords: true } : {}),
     });
     if (queuedDocs.length > 0) {
       setSavingDocs(true);
@@ -566,6 +575,11 @@ export const ClientFormModal: React.FC<ClientFormModalProps> = ({ open, onClose,
               setCidade(res.cidade);
               if (res.logradouro) setEndereco(res.logradouro);
               if (res.bairro) setBairro(res.bairro);
+              if (typeof res.lat === 'number' && typeof res.lng === 'number') {
+                setCoords({ lat: res.lat, lng: res.lng });
+              } else {
+                setCoords(null);
+              }
             }}
           />
           <label className="block">

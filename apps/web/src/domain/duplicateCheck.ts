@@ -14,7 +14,8 @@ export function normalizeNfNumber(raw: string | undefined | null): string {
   const cleaned = raw.trim().toUpperCase().replace(/^NF[-:\s#]*/i, '');
   const digits = cleaned.replace(/\D/g, '');
   if (digits.length > 0 && digits.length <= 15) {
-    return digits.replace(/^0+/, '') || '0';
+    const stripped = digits.replace(/^0+/, '');
+    return stripped;
   }
   return cleaned.replace(/\s+/g, '');
 }

@@ -619,7 +619,11 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const conclude = useCallback(
     (orderId: string, data: { recebedor: string; recebedorDoc?: string; checklist: boolean[]; obs?: string }) => {
-      mutate((draft) => concludeOrder(draft, orderId, data, user.nome));
+      const res = mutate((draft) => concludeOrder(draft, orderId, data, user.nome));
+      if (!res.ok) {
+        notify(res.error, 'error');
+        return;
+      }
       notify('Entrega concluída e garantia emitida');
     },
     [mutate, notify, user.nome],
@@ -1128,18 +1132,20 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       dupAuth?: { authorizedBy: string },
     ): boolean => {
       const purchase = dbRef.current.compras.find((c) => c.id === purchaseId);
+      const effectiveChaveNfe = payload.anexoNf?.chaveAcesso ?? purchase?.anexoNf?.chaveAcesso;
       const dup = findDuplicateNf(dbRef.current, payload.nf ?? purchase?.nf, {
         scope: 'entrada',
         excludePurchaseId: purchaseId,
         ...(purchase ? { fornecedorId: purchase.fornecedorId } : {}),
-        ...(payload.anexoNf?.chaveAcesso ? { chaveNfe: payload.anexoNf.chaveAcesso } : {}),
+        ...(effectiveChaveNfe ? { chaveNfe: effectiveChaveNfe } : {}),
       });
       if (dup && !dupAuth) {
         notify(`Nota fiscal duplicada: ${dup.detalhe}. Autorização administrativa necessária.`, 'error');
         return false;
       }
-      mutate((draft) => {
-        receivePurchaseOrder(draft, purchaseId, payload, user.nome);
+      const res = mutate((draft) => {
+        const recRes = receivePurchaseOrder(draft, purchaseId, payload, user.nome);
+        if (!recRes.ok) return recRes;
         if (dup && dupAuth) {
           appendAudit(
             draft,
@@ -1152,7 +1158,12 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             { refId: purchaseId, anteriorRef: dup.refCodigo },
           );
         }
+        return recRes;
       });
+      if (!res.ok) {
+        notify(res.error, 'error');
+        return false;
+      }
       notify('Compra recebida no almoxarifado');
       return true;
     },
@@ -1187,12 +1198,14 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (data.id) {
         const ex = draft.clientes.find((c) => c.id === data.id);
         if (ex) {
-          Object.assign(ex, data);
-          appendAudit(draft, 'EDITAR', 'cliente', ex.codigo, ex.nome, user.nome, Date.now(), { refId: ex.id });
+          const nowTs = Date.now();
+          Object.assign(ex, data, { updatedAt: nowTs });
+          appendAudit(draft, 'EDITAR', 'cliente', ex.codigo, ex.nome, user.nome, nowTs, { refId: ex.id });
           return ex;
         }
       }
-      const cli: Client = { ...data, id: uid(), codigo: '', criado: Date.now() };
+      const nowTs = Date.now();
+      const cli: Client = { ...data, id: uid(), codigo: '', criado: nowTs, updatedAt: nowTs };
       takeSeriesNumber(draft, 'cli', cli, user.nome);
       draft.clientes.push(cli);
       appendAudit(draft, 'CRIAR', 'cliente', cli.codigo, cli.nome, user.nome, Date.now(), { refId: cli.id });
@@ -1574,8 +1587,11 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     dbRef.current = next;
     setDb(next);
+    if (getCloudToken()) {
+      scheduleCloudPush();
+    }
     notify(withDemoData ? 'Base demonstrativa carregada' : 'Sistema zerado com segurança');
-  }, [notify, user.nome, user.perfil]);
+  }, [notify, scheduleCloudPush, user.nome, user.perfil]);
 
   const value = useMemo<ErpContextValue>(
     () => ({

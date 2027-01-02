@@ -64,7 +64,40 @@ export function verifyWebhookHmac(rawBody: string, providedHex: string, secret: 
   return timingSafeEqual(expected, provided);
 }
 
-/** Adapter Pix: QR Code dinâmico com expiração, txid, e2eId e conciliação dupla (HMAC + polling). */
+function tlv(id: string, value: string): string {
+  return `${id}${String(value.length).padStart(2, '0')}${value}`;
+}
+
+function crc16Ccitt(payload: string): string {
+  let crc = 0xffff;
+  for (let i = 0; i < payload.length; i += 1) {
+    crc ^= payload.charCodeAt(i) << 8;
+    for (let bit = 0; bit < 8; bit += 1) {
+      crc = (crc & 0x8000) !== 0 ? ((crc << 1) ^ 0x1021) & 0xffff : (crc << 1) & 0xffff;
+    }
+  }
+  return crc.toString(16).toUpperCase().padStart(4, '0');
+}
+
+function assertNoForbiddenPciKeys(value: unknown, seen = new WeakSet<object>()): void {
+  if (!value || typeof value !== 'object') return;
+  if (seen.has(value)) return;
+  seen.add(value);
+  if (Array.isArray(value)) {
+    for (const item of value) assertNoForbiddenPciKeys(item, seen);
+    return;
+  }
+  for (const [key, nested] of Object.entries(value as Record<string, unknown>)) {
+    if (FORBIDDEN_PCI_KEYS.has(key.toLowerCase().replace(/[^a-z0-9]/g, ''))) {
+      throw new Error(
+        `Violação PCI-DSS bloqueada: campo proibido "${key}" não pode ser recebido ou armazenado.`,
+      );
+    }
+    assertNoForbiddenPciKeys(nested, seen);
+  }
+}
+
+/** Adapter Pix: QR Code dinâmico EMVCo com CRC-16/CCITT válido, expiração e txid. */
 export class PixPaymentAdapter implements PaymentAdapter {
   readonly name = 'pix-dynamic-adapter';
   readonly supportedMethods: readonly PaymentMethod[] = ['pix'];
@@ -77,7 +110,25 @@ export class PixPaymentAdapter implements PaymentAdapter {
   createCharge(req: ChargeAdapterRequest, nowMs = Date.now()): ChargeAdapterResponse {
     assertIntegerCents(req.valorCents, 'valorCents');
     const txid = `RTQ${randomBytes(10).toString('hex').toUpperCase()}`;
-    const qrPayload = `00020126360014br.gov.bcb.pix0114${txid}54${String(req.valorCents)}5802BR6304ABCD`;
+    const amountStr = (req.valorCents / 100).toFixed(2);
+    const merchantKey =
+      typeof req.metadata?.['pixKey'] === 'string' && req.metadata['pixKey'].trim()
+        ? req.metadata['pixKey'].trim()
+        : txid;
+    const merchantAccount = tlv('00', 'br.gov.bcb.pix') + tlv('01', merchantKey);
+    const additionalData = tlv('05', txid);
+    const bodyWithoutCrc =
+      tlv('00', '01') +
+      tlv('26', merchantAccount) +
+      tlv('52', '0000') +
+      tlv('53', '986') +
+      tlv('54', amountStr) +
+      tlv('58', 'BR') +
+      tlv('59', 'RONDOTANQUES') +
+      tlv('60', 'VILHENA') +
+      tlv('62', additionalData) +
+      '6304';
+    const qrPayload = bodyWithoutCrc + crc16Ccitt(bodyWithoutCrc);
     return {
       estadoInicial: 'Pendente',
       taxaMdrBps: 0,
@@ -122,13 +173,7 @@ export class CardPaymentAdapter implements PaymentAdapter {
   createCharge(req: ChargeAdapterRequest, nowMs = Date.now()): ChargeAdapterResponse {
     assertIntegerCents(req.valorCents, 'valorCents');
     const meta = req.metadata ?? {};
-    for (const key of Object.keys(meta)) {
-      if (FORBIDDEN_PCI_KEYS.has(key.toLowerCase().replace(/[^a-z0-9]/g, ''))) {
-        throw new Error(
-          `Violação PCI-DSS bloqueada: campo proibido "${key}" não pode ser recebido ou armazenado.`,
-        );
-      }
-    }
+    assertNoForbiddenPciKeys(meta);
 
     const method = meta['meio'] === 'debito' ? 'debito' : 'credito';
     const parcelasRaw = typeof meta['parcelas'] === 'number' ? meta['parcelas'] : 1;
@@ -139,6 +184,9 @@ export class CardPaymentAdapter implements PaymentAdapter {
         : method === 'debito'
           ? this.defaultDebitMdrBps
           : this.defaultCreditMdrBps;
+    if (!Number.isInteger(mdrBps) || mdrBps < 0 || mdrBps > 10_000) {
+      throw new Error(`Taxa MDR inválida (esperado 0..10000 bps, recebido ${String(mdrBps)}).`);
+    }
     const taxaValorCents = Math.round((req.valorCents * mdrBps) / 10_000);
     const settleDays = method === 'debito' ? 1 : 30;
     const settleDate = new Date(nowMs + settleDays * 86_400_000).toISOString().slice(0, 10);

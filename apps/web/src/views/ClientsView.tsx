@@ -500,6 +500,9 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ onOpenOrder }) => {
             bairro: selected.bairro,
             cidade: selected.cidade,
             cep: selected.cep,
+            ...(selected.verifiedCoords && typeof selected.lat === 'number' && typeof selected.lng === 'number'
+              ? { lat: selected.lat, lng: selected.lng, verifiedCoords: true }
+              : {}),
           });
           return (
           <div className="space-y-5 text-xs">

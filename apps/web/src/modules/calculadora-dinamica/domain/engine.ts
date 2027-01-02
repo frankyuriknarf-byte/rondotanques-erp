@@ -216,7 +216,9 @@ export function calculateMetragem(input: MetragemInput): MetragemResult {
   const marginPercent = appliedPriceCents > 0 ? round2((netProfitCents / appliedPriceCents) * 100) : 0;
   const markupFactor = totalCostCents > 0 ? round2(appliedPriceCents / totalCostCents) : 0;
   const belowMinMargin =
-    appliedPriceCents > 0 && input.minMarginPercent > 0 && marginPercent < input.minMarginPercent;
+    input.minMarginPercent > 0 &&
+    ((appliedPriceCents > 0 && marginPercent < input.minMarginPercent) ||
+      (totalCostCents > 0 && appliedPriceCents === 0));
 
   return {
     materialCategory: input.materialCategory,

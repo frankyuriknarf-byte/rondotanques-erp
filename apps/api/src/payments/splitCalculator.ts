@@ -58,9 +58,7 @@ export function computeCommercialSplit(
 
     totalPartnerGross += valorCents;
     let taxaAlocadaCents = 0;
-    if (rule.responsavelTaxas === 'parceiro') {
-      taxaAlocadaCents = Math.min(valorCents, feeCents);
-    } else if (rule.responsavelTaxas === 'proporcional') {
+    if (rule.responsavelTaxas === 'proporcional') {
       taxaAlocadaCents = Math.round((feeCents * valorCents) / grossCents);
     }
 
@@ -73,6 +71,34 @@ export function computeCommercialSplit(
       responsavelTaxas: rule.responsavelTaxas,
       responsavelEstorno: rule.responsavelEstorno,
     });
+  }
+
+  // Rateia feeCents entre parceiros 'parceiro' para nunca cobrar MDR duplicado quando há >= 2
+  const partnerFeeIndices = computed
+    .map((s, idx) => (s.responsavelTaxas === 'parceiro' ? idx : -1))
+    .filter((idx) => idx >= 0);
+  if (partnerFeeIndices.length > 0) {
+    const partnerPoolGross = partnerFeeIndices.reduce((sum, idx) => sum + (computed[idx]?.valorCents ?? 0), 0);
+    let allocatedSoFar = 0;
+    for (let i = 0; i < partnerFeeIndices.length; i += 1) {
+      const idx = partnerFeeIndices[i];
+      if (idx === undefined) continue;
+      const item = computed[idx];
+      if (!item) continue;
+      const share =
+        i === partnerFeeIndices.length - 1
+          ? feeCents - allocatedSoFar
+          : partnerPoolGross > 0
+            ? Math.round((feeCents * item.valorCents) / partnerPoolGross)
+            : 0;
+      const capped = Math.min(item.valorCents, Math.max(0, share));
+      allocatedSoFar += capped;
+      computed[idx] = {
+        ...item,
+        taxaAlocadaCents: capped,
+        liquidoDestinatarioCents: Math.max(0, item.valorCents - capped),
+      };
+    }
   }
 
   if (totalPctBps > 10_000 || totalPartnerGross > grossCents) {

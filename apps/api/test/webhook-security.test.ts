@@ -109,5 +109,70 @@ describe('Segurança de Webhooks (HMAC-SHA256, Anti-Replay, Idempotência e PCI-
         metadata: { cvv: '123' },
       }),
     ).toThrow(/PCI-DSS/i);
+    expect(() =>
+      card.createCharge({
+        pedidoId: 'ord-pci-nested',
+        chaveIdempotencia: 'idem-pci-nested',
+        valorCents: 10_000,
+        metadata: { card: { pan: '4111111111111111' } },
+      }),
+    ).toThrow(/PCI-DSS/i);
+    expect(() =>
+      card.createCharge({
+        pedidoId: 'ord-mdr-bad',
+        chaveIdempotencia: 'idem-mdr-bad',
+        valorCents: 10_000,
+        metadata: { taxaMdrBps: -10 },
+      }),
+    ).toThrow(/MDR/i);
+  });
+
+  it('rejeita webhookSecret curto, payload divergente, valor incorreto, replay fora da janela e duplo refund', () => {
+    expect(() => new ResilientPaymentEngine({ webhookSecret: 'curto' })).toThrow(/32 caracteres/);
+    const engine = new ResilientPaymentEngine({ webhookSecret: secret });
+    engine.registerOrder({
+      id: 'ord-wh-2',
+      codigoOs: 'OV-90002',
+      clienteId: 'cli-wh',
+      statusProducao: 'aguardando_sinal',
+      valorTotalCents: 20_000,
+      valorSinalMinCents: 10_000,
+      valorPagoCents: 0,
+    });
+    const created = engine.createPaymentIntent({
+      actor: OPERADOR,
+      pedidoId: 'ord-wh-2',
+      tipoCobranca: 'sinal',
+      chaveIdempotencia: 'idem-wh-charge-2',
+      legs: [{ meioPagamento: 'pix', chaveIdempotencia: 'tx-wh-pix-2', valorCents: 20_000 }],
+    });
+    const tx = created.transactions[0];
+    const txid = tx?.pixTxid ?? '';
+    expect(tx?.pixQrPayload).not.toContain('ABCD');
+
+    const badValBody = JSON.stringify({ txid, endToEndId: 'E123', valorCents: 100 });
+    expect(() =>
+      engine.processPixWebhook({
+        rawBody: badValBody,
+        hmacSignatureHex: signWebhookHmac(badValBody, secret),
+        idempotencyKey: 'wh-bad-val',
+        txid,
+        endToEndId: 'E123',
+        valorCents: 100,
+      }),
+    ).toThrow(/diverge/);
+
+    const oldTs = Date.now() - 10 * 60 * 1000;
+    const oldBody = JSON.stringify({ txid, endToEndId: 'E123', valorCents: 20_000, timestampMs: oldTs });
+    expect(() =>
+      engine.processPixWebhook({
+        rawBody: oldBody,
+        hmacSignatureHex: signWebhookHmac(oldBody, secret),
+        idempotencyKey: 'wh-old',
+        txid,
+        endToEndId: 'E123',
+        valorCents: 20_000,
+      }),
+    ).toThrow(/anti-replay/);
   });
 });

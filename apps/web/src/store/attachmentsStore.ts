@@ -167,6 +167,10 @@ export async function saveAttachmentPayload(id: string, dataUrl: string): Promis
         db.close();
         resolve(false);
       };
+      tx.onabort = () => {
+        db.close();
+        resolve(false);
+      };
     } catch {
       db.close();
       resolve(false);
@@ -192,6 +196,10 @@ export async function loadAttachmentPayload(id: string): Promise<string | null> 
         db.close();
         resolve(null);
       };
+      tx.onabort = () => {
+        db.close();
+        resolve(null);
+      };
     } catch {
       db.close();
       resolve(null);
@@ -212,6 +220,10 @@ export async function deleteAttachmentPayload(id: string): Promise<void> {
         resolve();
       };
       tx.onerror = () => {
+        db.close();
+        resolve();
+      };
+      tx.onabort = () => {
         db.close();
         resolve();
       };
@@ -300,7 +312,11 @@ export async function prepareOrderAttachment(
     const ext = extractExt(file.name);
     const rawUrl = await readFileAsDataUrl(file);
     const dataUrl = COMPRESSIBLE_IMAGE_EXTS.has(ext) ? await compressImageDataUrl(rawUrl) : rawUrl;
-    const mime = inferMimeFromExt(ext, file.type);
+    const wasConvertedToWebp =
+      COMPRESSIBLE_IMAGE_EXTS.has(ext) && dataUrl.startsWith('data:image/webp') && ext !== 'webp';
+    const mime = wasConvertedToWebp ? 'image/webp' : inferMimeFromExt(ext, file.type);
+    const finalExt = wasConvertedToWebp ? 'webp' : ext;
+    const finalSize = wasConvertedToWebp ? Math.round((dataUrl.length * 3) / 4) : file.size;
 
     const categoria: OrderAttachment['categoria'] =
       ext === 'cdr' || ext === 'ai' || ext === 'eps' || ext === 'psd'
@@ -314,9 +330,9 @@ export async function prepareOrderAttachment(
     const meta: OrderAttachment = {
       id: `att_${uid()}`,
       nome: file.name,
-      ext,
+      ext: finalExt,
       tipo: mime,
-      tamanho: file.size,
+      tamanho: finalSize,
       categoria,
       ts: Date.now(),
       user,

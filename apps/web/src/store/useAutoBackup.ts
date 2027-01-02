@@ -37,6 +37,7 @@ export function isAutoBackupDue(config: AutoBackupConfig | undefined, now = Date
   if (!config?.enabled) return false;
   const intervalMs = computeAutoBackupIntervalMs(config.unit, config.every);
   if (!config.lastRunAt) return true;
+  if (config.lastRunAt > now) return true; // relógio local atrasado / skew entre dispositivos
   return now - config.lastRunAt >= intervalMs;
 }
 
@@ -53,6 +54,7 @@ function openBackupIdb(): Promise<IDBDatabase | null> {
       };
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => resolve(null);
+      req.onblocked = () => resolve(null);
     } catch {
       resolve(null);
     }
@@ -85,6 +87,7 @@ export async function listAutoBackupSnapshots(): Promise<AutoBackupSnapshot[]> {
 export async function saveAutoBackupSnapshot(
   json: string,
   ts = Date.now(),
+  keepCount = MAX_SNAPSHOTS,
 ): Promise<AutoBackupSnapshot | null> {
   const snap: AutoBackupSnapshot = {
     id: `bk-${ts}-${Math.random().toString(36).slice(2, 6)}`,
@@ -95,38 +98,42 @@ export async function saveAutoBackupSnapshot(
   const db = await openBackupIdb();
   if (!db) {
     memorySnapshots.unshift(snap);
-    if (memorySnapshots.length > MAX_SNAPSHOTS) memorySnapshots.length = MAX_SNAPSHOTS;
+    if (memorySnapshots.length > keepCount) memorySnapshots.length = keepCount;
     return snap;
   }
-  return new Promise((resolve) => {
-    try {
-      const tx = db.transaction(IDB_STORE, 'readwrite');
-      const store = tx.objectStore(IDB_STORE);
-      const getAllReq = store.getAll();
-      getAllReq.onsuccess = () => {
-        const existing = (getAllReq.result as AutoBackupSnapshot[]).slice().sort((a, b) => b.ts - a.ts);
-        store.put(snap);
-        for (const old of existing.slice(MAX_SNAPSHOTS - 1)) {
-          store.delete(old.id);
-        }
-      };
-      tx.oncomplete = () => {
-        db.close();
-        resolve(snap);
-      };
-      tx.onerror = () => {
-        db.close();
-        resolve(null);
-      };
-      tx.onabort = () => {
-        db.close();
-        resolve(null);
-      };
-    } catch {
-      db.close();
-      resolve(null);
-    }
-  });
+  const writeOnce = (maxKeep: number): Promise<'ok' | 'quota' | 'fail'> =>
+    new Promise((resolve) => {
+      try {
+        const tx = db.transaction(IDB_STORE, 'readwrite');
+        const store = tx.objectStore(IDB_STORE);
+        const getAllReq = store.getAll();
+        getAllReq.onsuccess = () => {
+          const existing = (getAllReq.result as AutoBackupSnapshot[]).slice().sort((a, b) => b.ts - a.ts);
+          store.put(snap);
+          for (const old of existing.slice(Math.max(0, maxKeep - 1))) {
+            store.delete(old.id);
+          }
+        };
+        tx.oncomplete = () => resolve('ok');
+        tx.onerror = () => {
+          const isQuota = tx.error?.name === 'QuotaExceededError';
+          resolve(isQuota ? 'quota' : 'fail');
+        };
+        tx.onabort = () => {
+          const isQuota = tx.error?.name === 'QuotaExceededError';
+          resolve(isQuota ? 'quota' : 'fail');
+        };
+      } catch {
+        resolve('fail');
+      }
+    });
+
+  let outcome = await writeOnce(keepCount);
+  if (outcome === 'quota' && keepCount > 3) {
+    outcome = await writeOnce(Math.max(1, Math.floor(keepCount / 3)));
+  }
+  db.close();
+  return outcome === 'ok' ? snap : null;
 }
 
 /**
@@ -221,7 +228,9 @@ export function useAutoBackupScheduler(
         }
         return;
       }
-      onCompletedRef.current(ts);
+      if (mountedRef.current) {
+        onCompletedRef.current(ts);
+      }
       await refreshSnapshots();
       const cloudCb = onCloudBackupRef.current;
       if (!cloudCb) {

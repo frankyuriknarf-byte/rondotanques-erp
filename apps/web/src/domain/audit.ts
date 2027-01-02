@@ -73,9 +73,12 @@ export function hasValidAppendOnlyAuditPrefix(
       a.hash !== b.hash ||
       a.prev !== b.prev ||
       a.ts !== b.ts ||
+      a.user !== b.user ||
       a.acao !== b.acao ||
+      a.entidade !== b.entidade ||
       a.ref !== b.ref ||
-      a.detalhe !== b.detalhe
+      a.detalhe !== b.detalhe ||
+      JSON.stringify(a.extra ?? null) !== JSON.stringify(b.extra ?? null)
     ) {
       return false;
     }

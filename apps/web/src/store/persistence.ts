@@ -240,9 +240,21 @@ export function loadInitialDb(): ErpDatabase {
       if (isValidDbSnapshot(migrated)) {
         return normalizeLegacyCompany(migrated);
       }
+      // Quarentena do snapshot inválido para evitar perda irreversível em falha de schema
+      try {
+        localStorage.setItem(`${STORAGE_KEY}_corrupt_${Date.now()}`, raw);
+      } catch {
+        // Sem espaço para quarentena
+      }
     }
   } catch {
-    // Fallback para base zerada caso localStorage esteja indisponível ou corrompido
+    // Quarentena de JSON corrompido antes de iniciar base limpa
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) localStorage.setItem(`${STORAGE_KEY}_corrupt_${Date.now()}`, raw);
+    } catch {
+      // storage indisponível
+    }
   }
   return createBlankDb();
 }
@@ -277,7 +289,7 @@ export function parseBackupEnvelope(
   }
   const cloned = normalizeLegacyCompany(cloneDb(migratedState));
   const integrity = verifyAuditChain(cloned);
-  if (!integrity.ok) {
+  if (!integrity.ok && integrity.issueKind !== 'sync_branch') {
     return {
       ok: false,
       error: `Trilha de auditoria inconsistente no backup (registro #${(integrity.brokenAt ?? 0) + 1})`,

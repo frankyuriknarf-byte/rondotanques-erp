@@ -92,8 +92,11 @@ export function calculateMultiMaterialSummary(
 
     const widthM = round2(wCm / 100);
     const heightM = round2(hCm / 100);
-    const areaNetM2 = round2((wCm * hCm * qty) / 10_000);
-    const areaGrossM2 = round2(areaNetM2 * (1 + wastePercent / 100));
+    // Preserva precisão antes de multiplicar (evita que peças pequenas como 5x5 cm virem R$ 0,00)
+    const rawAreaNetM2 = (wCm * hCm * qty) / 10_000;
+    const rawAreaGrossM2 = rawAreaNetM2 * (1 + wastePercent / 100);
+    const areaNetM2 = round2(rawAreaNetM2);
+    const areaGrossM2 = round2(rawAreaGrossM2);
 
     const unitCost =
       line.unitCostCents !== undefined && Number.isFinite(line.unitCostCents) && line.unitCostCents > 0
@@ -108,10 +111,10 @@ export function calculateMultiMaterialSummary(
         ? Math.min(85, line.targetMarginPercent)
         : 0;
 
-    const lineCostCents = unitCost > 0 ? Math.round(areaGrossM2 * unitCost) : 0;
+    const lineCostCents = unitCost > 0 ? Math.round(rawAreaGrossM2 * unitCost) : 0;
     let linePriceCents = 0;
     if (sellPerM2 > 0) {
-      linePriceCents = Math.round(areaNetM2 * sellPerM2);
+      linePriceCents = Math.round(rawAreaNetM2 * sellPerM2);
       hasAnyPricing = true;
     } else if (lineCostCents > 0) {
       const denom = Math.max(0.15, 1 - marginPct / 100);
@@ -119,8 +122,8 @@ export function calculateMultiMaterialSummary(
       hasAnyPricing = true;
     }
 
-    totalNetM2 += areaNetM2;
-    totalGrossM2 += areaGrossM2;
+    totalNetM2 += rawAreaNetM2;
+    totalGrossM2 += rawAreaGrossM2;
     totalCostCents += lineCostCents;
     totalSuggestedCents += linePriceCents;
 

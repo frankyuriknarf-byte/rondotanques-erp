@@ -105,12 +105,16 @@ jobs:
                 if (!row || !row.db || row.db.v !== 6) {
                   throw new Error("Invalid or empty erp_sync_state snapshot (expected schema v6).");
                 }
+                const sanitizedDb = structuredClone(row.db);
+                if (sanitizedDb.config && typeof sanitizedDb.config === "object") {
+                  sanitizedDb.config.cpfApiToken = "";
+                }
                 const envelope = {
                   app: "rondotanques-adesivos-erp",
                   v: 6,
                   rev: row.rev,
                   exportado: new Date().toISOString(),
-                  state: row.db,
+                  state: sanitizedDb,
                 };
                 fs.writeFileSync(process.argv[1], JSON.stringify(envelope, null, 2), "utf8");
                 console.log(`Fetched snapshot: rev=${String(row.rev ?? "null")}`);

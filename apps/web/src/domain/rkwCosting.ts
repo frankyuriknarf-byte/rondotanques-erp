@@ -247,7 +247,8 @@ export function calculateRkwCosting(input: RkwCostingInput): RkwCostingResult {
 
   const profitCents = salePriceCents - totalRkwCostCents;
   const marginPct = salePriceCents > 0 ? round2((profitCents / salePriceCents) * 100) : 0;
-  const belowMinMargin = salePriceCents > 0 && marginPct < minMarginPct;
+  const belowMinMargin =
+    totalRkwCostCents > 0 && (salePriceCents <= 0 || marginPct < minMarginPct);
 
   return {
     materialsCostCents,

@@ -6,6 +6,7 @@ import {
   PixPaymentAdapter,
   type PaymentAdapter,
   verifyWebhookHmac,
+  verifyWebhookTimestampWindow,
 } from './adapters.js';
 import { assertIntegerCents, computeCommercialSplit, computeTaxSplitIbsCbs } from './splitCalculator.js';
 import { assertCheckTransition, assertPaymentTransition } from './stateMachine.js';
@@ -71,9 +72,13 @@ export class ResilientPaymentEngine {
   private readonly auditLogs: PaymentAuditEntry[] = [];
   private readonly webhookSecret: string;
 
-  constructor(options?: { webhookSecret?: string; adapters?: readonly PaymentAdapter[] }) {
-    this.webhookSecret = options?.webhookSecret ?? 'rtq-pix-webhook-hmac-secret';
-    const defaults: readonly PaymentAdapter[] = options?.adapters ?? [
+  constructor(options: { webhookSecret: string; adapters?: readonly PaymentAdapter[] }) {
+    const secret = typeof options.webhookSecret === 'string' ? options.webhookSecret.trim() : '';
+    if (secret.length < 32) {
+      throw new Error('Configuração inválida: webhookSecret obrigatório com ao menos 32 caracteres.');
+    }
+    this.webhookSecret = secret;
+    const defaults: readonly PaymentAdapter[] = options.adapters ?? [
       new PixPaymentAdapter(),
       new CardPaymentAdapter(),
       new CashPaymentAdapter(),
@@ -173,7 +178,19 @@ export class ResilientPaymentEngine {
     const sequencia = this.ledger.length + 1;
     const criadoEmMs = input.nowMs ?? Date.now();
     const id = randomUUID();
-    const hashPayload = `${String(sequencia)}|${hashAnterior}|${input.pedidoId}|${input.tipoLancamento}|${String(input.valorCents)}|${input.chaveIdempotencia}`;
+    const hashPayload = [
+      String(sequencia),
+      hashAnterior,
+      input.pedidoId,
+      input.transacaoId ?? '',
+      input.tipoLancamento,
+      input.contaContabil,
+      String(input.valorCents),
+      input.chaveIdempotencia,
+      input.operadorId,
+      input.descricao,
+      String(criadoEmMs),
+    ].join('|');
     const hashAtual = createHash('sha256').update(hashPayload, 'utf8').digest('hex');
 
     const entry: LedgerEntryRecord = {
@@ -202,7 +219,19 @@ export class ResilientPaymentEngine {
     for (let i = 0; i < this.ledger.length; i++) {
       const e = this.ledger[i];
       if (!e || e.sequencia !== i + 1 || e.hashAnterior !== expectedPrev) return false;
-      const hashPayload = `${String(e.sequencia)}|${e.hashAnterior}|${e.pedidoId}|${e.tipoLancamento}|${String(e.valorCents)}|${e.chaveIdempotencia}`;
+      const hashPayload = [
+        String(e.sequencia),
+        e.hashAnterior,
+        e.pedidoId,
+        e.transacaoId ?? '',
+        e.tipoLancamento,
+        e.contaContabil,
+        String(e.valorCents),
+        e.chaveIdempotencia,
+        e.operadorId,
+        e.descricao,
+        String(e.criadoEmMs),
+      ].join('|');
       const recomputed = createHash('sha256').update(hashPayload, 'utf8').digest('hex');
       if (recomputed !== e.hashAtual) return false;
       expectedPrev = e.hashAtual;
@@ -243,6 +272,7 @@ export class ResilientPaymentEngine {
   }
 
   recordCashSupply(actor: AuthActor, sessionId: string, valorCents: number, motivo: string, nowMs = Date.now()): CashSessionRecord {
+    if (!actor.autenticado) throw new Error('Operador não autenticado.');
     assertIntegerCents(valorCents, 'valorCents');
     if (valorCents <= 0) throw new Error('Valor de suprimento deve ser maior que zero.');
     const session = this.cashSessions.get(sessionId);
@@ -255,6 +285,7 @@ export class ResilientPaymentEngine {
   }
 
   recordCashWithdrawal(actor: AuthActor, sessionId: string, valorCents: number, motivo: string, nowMs = Date.now()): CashSessionRecord {
+    if (!actor.autenticado) throw new Error('Operador não autenticado.');
     assertIntegerCents(valorCents, 'valorCents');
     if (valorCents <= 0) throw new Error('Valor de sangria deve ser maior que zero.');
     const session = this.cashSessions.get(sessionId);
@@ -270,6 +301,7 @@ export class ResilientPaymentEngine {
   }
 
   closeCashSession(actor: AuthActor, sessionId: string, saldoContadoCents: number, nowMs = Date.now()): CashSessionRecord {
+    if (!actor.autenticado) throw new Error('Operador não autenticado.');
     assertIntegerCents(saldoContadoCents, 'saldoContadoCents');
     const session = this.cashSessions.get(sessionId);
     if (!session || session.status !== 'aberta') throw new Error('Sessão de caixa já fechada ou inexistente.');
@@ -572,13 +604,21 @@ export class ResilientPaymentEngine {
     if (settledCents >= intent.valorEsperadoCents && intent.estado !== 'Pago') {
       assertPaymentTransition(intent.estado, 'Pago');
       intent.estado = 'Pago';
-    } else if (
-      settledCents > 0 &&
-      settledCents < intent.valorEsperadoCents &&
-      (intent.estado === 'Pendente' || intent.estado === 'Processando' || intent.estado === 'Autorizado')
-    ) {
-      assertPaymentTransition(intent.estado, 'Parcial');
-      intent.estado = 'Parcial';
+    } else if (settledCents > 0 && settledCents < intent.valorEsperadoCents) {
+      if (
+        intent.estado === 'Pendente' ||
+        intent.estado === 'Processando' ||
+        intent.estado === 'Autorizado'
+      ) {
+        assertPaymentTransition(intent.estado, 'Parcial');
+        intent.estado = 'Parcial';
+      } else if (intent.estado === 'Pago') {
+        intent.estado = 'Parcial';
+      }
+    } else if (settledCents === 0 && (intent.estado === 'Pago' || intent.estado === 'Parcial')) {
+      const hasPix = txs.some((t) => t.meioPagamento === 'pix' && t.estado === 'Devolvido');
+      const hasCheck = txs.some((t) => t.meioPagamento === 'cheque' && t.estado === 'Devolvido');
+      intent.estado = hasPix || hasCheck ? 'Devolvido' : 'Estornado';
     }
 
     const order = this.orders.get(intent.pedidoId);
@@ -615,6 +655,7 @@ export class ResilientPaymentEngine {
     txid: string;
     endToEndId: string;
     valorCents: number;
+    eventTimestampMs?: number;
     nowMs?: number;
   }): { ok: true; replayed: boolean; transaction: PaymentTransactionRecord } {
     const nowMs = input.nowMs ?? Date.now();
@@ -622,18 +663,49 @@ export class ResilientPaymentEngine {
       throw new Error('Assinatura HMAC do webhook Pix inválida.');
     }
 
-    const tx = Array.from(this.transactions.values()).find((t) => t.pixTxid === input.txid);
-    if (!tx) throw new Error(`Transação Pix não encontrada para txid ${input.txid}.`);
+    let parsedBody: Record<string, unknown>;
+    try {
+      const parsed: unknown = JSON.parse(input.rawBody);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new Error('Corpo JSON inválido.');
+      }
+      parsedBody = parsed as Record<string, unknown>;
+    } catch {
+      throw new Error('Corpo JSON do webhook Pix inválido.');
+    }
+
+    const bodyTxid = typeof parsedBody['txid'] === 'string' ? parsedBody['txid'] : '';
+    const bodyE2e = typeof parsedBody['endToEndId'] === 'string' ? parsedBody['endToEndId'] : '';
+    const bodyValor = typeof parsedBody['valorCents'] === 'number' ? parsedBody['valorCents'] : Number.NaN;
+    if (bodyTxid !== input.txid || bodyE2e !== input.endToEndId || bodyValor !== input.valorCents) {
+      throw new Error('Payload assinado do webhook Pix diverge dos campos informados.');
+    }
+    const rawTs =
+      typeof parsedBody['timestampMs'] === 'number'
+        ? parsedBody['timestampMs']
+        : input.eventTimestampMs;
+    if (rawTs !== undefined && !verifyWebhookTimestampWindow(rawTs, nowMs)) {
+      throw new Error('Webhook Pix fora da janela temporal permitida (anti-replay).');
+    }
+
+    const tx = Array.from(this.transactions.values()).find((t) => t.pixTxid === bodyTxid);
+    if (!tx) throw new Error(`Transação Pix não encontrada para txid ${bodyTxid}.`);
 
     if (this.processedWebhooks.has(input.idempotencyKey)) {
       return { ok: true, replayed: true, transaction: tx };
     }
-    this.processedWebhooks.add(input.idempotencyKey);
+
+    if (bodyValor !== tx.valorBrutoCents) {
+      throw new Error('Valor recebido no webhook Pix diverge do valor da transação.');
+    }
+    if (tx.pixExpiraEmMs !== undefined && nowMs > tx.pixExpiraEmMs) {
+      throw new Error('Cobrança Pix expirada para liquidação por webhook.');
+    }
 
     if (tx.estado !== 'Pago') {
       assertPaymentTransition(tx.estado, 'Pago');
       tx.estado = 'Pago';
-      tx.pixEndToEndId = input.endToEndId;
+      tx.pixEndToEndId = bodyE2e;
       tx.webhookHmacValidado = true;
       tx.atualizadoEmMs = nowMs;
 
@@ -641,6 +713,7 @@ export class ResilientPaymentEngine {
       this.recordSettlementLedger(tx, sysActor, nowMs);
       this.recomputeIntentAndOrderState(tx.intencaoId, sysActor, nowMs);
     }
+    this.processedWebhooks.add(input.idempotencyKey);
     return { ok: true, replayed: false, transaction: tx };
   }
 
@@ -696,6 +769,13 @@ export class ResilientPaymentEngine {
 
     const tx = this.transactions.get(input.txId);
     if (!tx) throw new Error('Transação não encontrada.');
+    const existingRefund = this.ledger.find((e) => e.chaveIdempotencia === input.chaveIdempotencia);
+    if (existingRefund) {
+      return { transaction: tx, compensatingEntry: existingRefund };
+    }
+    if (tx.estado !== 'Pago') {
+      throw new Error(`Estorno ou devolução exige transação liquidada (estado atual: ${tx.estado}).`);
+    }
     const disponivel = tx.valorBrutoCents - tx.valorDevolvidoCents;
     if (input.valorDevolucaoCents <= 0 || input.valorDevolucaoCents > disponivel) {
       throw new Error('Valor de devolução excede o saldo líquido disponível da transação.');
@@ -767,6 +847,7 @@ export class ResilientPaymentEngine {
         this.recomputeIntentAndOrderState(tx.intencaoId, input.actor, nowMs);
       }
     } else if (input.nextState === 'devolvido') {
+      this.assertManagerAuth(input.actor, 'Registro de cheque devolvido');
       const originalLedger = this.ledger.find(
         (l) => l.transacaoId === tx.id && l.tipoLancamento === 'credito_pagamento',
       );
@@ -781,11 +862,12 @@ export class ResilientPaymentEngine {
           tipoLancamento: 'compensacao_cheque_devolvido',
           contaContabil: 'estorno:cheque',
           valorCents: -tx.valorBrutoCents,
-          chaveIdempotencia: `ledger:cheque-dev:${check.id}:${String(nowMs)}`,
+          chaveIdempotencia: `ledger:cheque-dev:${check.id}:${tx.id}`,
           operadorId: input.actor.id,
           descricao: `Cheque nº ${check.numero} devolvido: ${input.motivoDevolucao ?? 'sem motivo informado'}`,
           nowMs,
         });
+        this.recomputeIntentAndOrderState(tx.intencaoId, input.actor, nowMs);
       }
     }
 

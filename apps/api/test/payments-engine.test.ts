@@ -9,6 +9,8 @@ const OPERADOR: AuthActor = { id: 'op-1', nome: 'Carlos', perfil: 'operador', au
 const GERENTE: AuthActor = { id: 'ger-1', nome: 'Yuri', perfil: 'gerente', autenticado: true };
 const VALID_NFE_44 = '11261254539323000187550010000012341000012349';
 
+const TEST_WEBHOOK_SECRET = 'segredo-pix-test-32bytes-0123456789';
+
 describe('Módulo de Pagamentos Resiliente para Gráfica (TDD)', () => {
   it('3.4: valida estritamente transições da máquina de estados de pagamento e cheques', () => {
     expect(() => { assertPaymentTransition('Pendente', 'Pago'); }).not.toThrow();
@@ -84,7 +86,7 @@ describe('Módulo de Pagamentos Resiliente para Gráfica (TDD)', () => {
   });
 
   it('3.1, 3.2 & 3.4: pagamento misto (Dinheiro + Pix), caixa físico, liberação automática de OS por sinal, HMAC, idempotência e devolução parcial', () => {
-    const engine = new ResilientPaymentEngine({ webhookSecret: 'segredo-pix-123' });
+    const engine = new ResilientPaymentEngine({ webhookSecret: TEST_WEBHOOK_SECRET });
     engine.registerOrder({
       id: 'os-100',
       codigoOs: 'OV-00100',
@@ -163,9 +165,9 @@ describe('Módulo de Pagamentos Resiliente para Gráfica (TDD)', () => {
     // Conciliação Pix via webhook assinado com HMAC-SHA256
     const pixTx = created.transactions[1];
     expect(pixTx?.pixTxid).toBeDefined();
-    const rawBody = JSON.stringify({ txid: pixTx?.pixTxid, e2e: 'E1234567890', valor: 30_000 });
-    const sig = signWebhookHmac(rawBody, 'segredo-pix-123');
-    expect(verifyWebhookHmac(rawBody, sig, 'segredo-pix-123')).toBe(true);
+    const rawBody = JSON.stringify({ txid: pixTx?.pixTxid, endToEndId: 'E1234567890', valorCents: 30_000 });
+    const sig = signWebhookHmac(rawBody, TEST_WEBHOOK_SECRET);
+    expect(verifyWebhookHmac(rawBody, sig, TEST_WEBHOOK_SECRET)).toBe(true);
 
     // Webhook com assinatura inválida rejeitado
     expect(() =>
@@ -235,7 +237,7 @@ describe('Módulo de Pagamentos Resiliente para Gráfica (TDD)', () => {
   });
 
   it('3.2 & 3.4: Cartão bloqueia PAN/CVV (PCI-DSS), desconto acima de 5% exige gerente, e Cheque percorre ciclo completo', () => {
-    const engine = new ResilientPaymentEngine();
+    const engine = new ResilientPaymentEngine({ webhookSecret: TEST_WEBHOOK_SECRET });
     engine.registerOrder({
       id: 'os-200',
       codigoOs: 'OV-00200',
@@ -405,7 +407,7 @@ describe('Módulo de Pagamentos Resiliente para Gráfica (TDD)', () => {
     expect(verifyWebhookHmac('body', 'not-hex!!', 'sec')).toBe(false);
     expect(verifyWebhookHmac('body', 'abcd', 'sec')).toBe(false);
 
-    const engine = new ResilientPaymentEngine();
+    const engine = new ResilientPaymentEngine({ webhookSecret: TEST_WEBHOOK_SECRET });
     engine.registerOrder({
       id: 'os-edge',
       codigoOs: 'OV-EDGE',

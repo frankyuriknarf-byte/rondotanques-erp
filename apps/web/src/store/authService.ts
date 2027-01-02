@@ -220,8 +220,8 @@ async function verifyStoredPassword(password: string, salt: string, storedHash: 
 
 /** Garante complexidade mínima: >= 6 caracteres combinando ao menos 2 classes (letras, números, símbolos). */
 export function validatePasswordComplexity(senha: string): { ok: true } | { ok: false; error: string } {
-  if (senha.length < 6) {
-    return { ok: false, error: 'A senha precisa ter pelo menos 6 caracteres.' };
+  if (senha.trim().length < 6) {
+    return { ok: false, error: 'A senha precisa ter pelo menos 6 caracteres (sem contar espaços nas pontas).' };
   }
   const classes =
     Number(/\d/.test(senha)) +
@@ -241,14 +241,11 @@ const RECOVERY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 /** Gera chave criptográfica de recuperação de alta entropia (RTQ-XXXX-XXXX-XXXX-XXXX). */
 export function generateRecoveryKeyCode(): string {
   const maybeCrypto = (globalThis as { crypto?: Partial<Crypto> }).crypto;
-  const bytes = new Uint8Array(16);
-  if (maybeCrypto && typeof maybeCrypto.getRandomValues === 'function') {
-    maybeCrypto.getRandomValues(bytes);
-  } else {
-    for (let i = 0; i < bytes.length; i++) {
-      bytes[i] = Math.floor(Math.random() * 256);
-    }
+  if (!maybeCrypto || typeof maybeCrypto.getRandomValues !== 'function') {
+    throw new Error('Gerador criptográfico (crypto.getRandomValues) indisponível neste ambiente.');
   }
+  const bytes = new Uint8Array(16);
+  maybeCrypto.getRandomValues(bytes);
   const chars = Array.from(bytes, (b) => RECOVERY_ALPHABET[b % RECOVERY_ALPHABET.length] ?? 'A');
   return `RTQ-${chars.slice(0, 4).join('')}-${chars.slice(4, 8).join('')}-${chars.slice(8, 12).join('')}-${chars.slice(12, 16).join('')}`;
 }
@@ -259,12 +256,12 @@ function normalizeRecoveryKey(raw: string): string {
 
 function generateSalt(): string {
   const maybeCrypto = (globalThis as { crypto?: Partial<Crypto> }).crypto;
-  if (maybeCrypto && typeof maybeCrypto.getRandomValues === 'function') {
-    const bytes = new Uint8Array(16);
-    maybeCrypto.getRandomValues(bytes);
-    return bytesToHex(bytes);
+  if (!maybeCrypto || typeof maybeCrypto.getRandomValues !== 'function') {
+    throw new Error('Gerador criptográfico (crypto.getRandomValues) indisponível neste ambiente.');
   }
-  return `${uid()}${uid()}`.replace(/[^a-zA-Z0-9]/g, '').slice(0, 24);
+  const bytes = new Uint8Array(16);
+  maybeCrypto.getRandomValues(bytes);
+  return bytesToHex(bytes);
 }
 
 function clearAttempt(map: AuthState['failedAttempts'], key: string): AuthState['failedAttempts'] {
@@ -353,7 +350,12 @@ export function loadAuthState(): AuthState {
     const users = Array.isArray(obj.users)
       ? obj.users.filter(
         (u): u is AuthUserRecord =>
-          typeof u.id === 'string' && typeof u.login === 'string' && typeof u.passHash === 'string',
+          Boolean(u) &&
+          typeof u === 'object' &&
+          typeof u.id === 'string' &&
+          typeof u.login === 'string' &&
+          typeof u.passHash === 'string' &&
+          typeof u.passSalt === 'string',
         )
       : [];
     const hydratedUsers = users.length > 0 ? users : [{ ...DEFAULT_YURIKNARF_ADMIN }];
@@ -747,9 +749,14 @@ export async function recoverUserWithPdfKey(
   now = Date.now(),
 ): Promise<
   | { ok: true; state: AuthState; user: AuthUserRecord; nextRecoveryKey: string }
-  | { ok: false; error: string }
+  | { ok: false; error: string; state?: AuthState }
 > {
   const normLogin = normalizeLogin(input.login);
+  const attemptKey = `rec:${normLogin || '_default'}`;
+  const lockError = getActiveLockError(state, attemptKey, now);
+  if (lockError) {
+    return { ok: false, error: lockError, state };
+  }
   const normCode = normalizeRecoveryKey(input.recoveryKey);
   if (!normLogin || normCode.length < 12) {
     return { ok: false, error: 'Informe o usuário e o código completo da Chave de Recuperação (PDF).' };
@@ -760,13 +767,21 @@ export async function recoverUserWithPdfKey(
   const matchedUser = state.users.find((u) => normalizeLogin(u.login) === normLogin && u.ativo);
   if (!matchedUser || !matchedUser.recoveryKeyHash || !matchedUser.recoveryKeySalt) {
     // Derivação equivalente contra enumeração por tempo
-    await verifyStoredPassword(normCode, DEFAULT_ADMIN_SALT, DEFAULT_ADMIN_HASH);
-    return { ok: false, error: 'Chave de recuperação inválida ou não emitida para este usuário.' };
+    await verifyStoredPassword(normCode, DEFAULT_ADMIN_SALT, `${PBKDF2_PREFIX}${'0'.repeat(64)}`);
+    return {
+      ok: false,
+      error: 'Chave de recuperação inválida ou não emitida para este usuário.',
+      state: recordFailedAttempt(state, attemptKey, now),
+    };
   }
 
   const validCode = await verifyStoredPassword(normCode, matchedUser.recoveryKeySalt, matchedUser.recoveryKeyHash);
   if (!validCode) {
-    return { ok: false, error: 'Chave de recuperação inválida. Confira o código no PDF gerado no cadastro.' };
+    return {
+      ok: false,
+      error: 'Chave de recuperação inválida. Confira o código no PDF gerado no cadastro.',
+      state: recordFailedAttempt(state, attemptKey, now),
+    };
   }
 
   const newSalt = generateSalt();
