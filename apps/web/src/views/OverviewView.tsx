@@ -1115,7 +1115,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           {listItems.length > 0 ? (
             <div className="hidden grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-4 border-b border-[var(--line)] pb-2 text-[10px] font-semibold tracking-[0.08em] text-[var(--ink-3)] uppercase sm:grid">
               <span>Fluxo / Ordem</span>
-              <span>Últimas 24 etapas</span>
+              <span>Progresso da etapa</span>
               <span className="text-right">Status</span>
             </div>
           ) : null}

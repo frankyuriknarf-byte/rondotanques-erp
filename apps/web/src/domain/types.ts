@@ -122,6 +122,7 @@ export interface CompanyConfig {
   pixTitular?: string;
   cpfApiUrl?: string;
   cpfApiToken?: string;
+  updatedAt?: number;
   autoBackup?: AutoBackupConfig;
 }
 
@@ -164,6 +165,7 @@ export interface Vehicle {
   inativadoEm?: number | null;
   inativadoPor?: string;
   motivoInativacao?: string;
+  updatedAt?: number;
   criado: number;
 }
 
@@ -180,6 +182,7 @@ export interface Supplier {
   inativadoEm?: number | null;
   inativadoPor?: string;
   motivoInativacao?: string;
+  updatedAt?: number;
 }
 
 export interface TeamMember {
@@ -218,6 +221,7 @@ export interface Material {
   inativadoEm?: number | null;
   inativadoPor?: string;
   motivoInativacao?: string;
+  updatedAt?: number;
 }
 
 export interface StockLot {
@@ -328,6 +332,7 @@ export interface Product {
   inativadoEm?: number | null;
   inativadoPor?: string;
   motivoInativacao?: string;
+  updatedAt?: number;
 }
 
 export interface OrderItem {
@@ -643,6 +648,7 @@ export interface LegalCheckState {
   por?: string;
   nota?: string;
   pendenteOk?: number;
+  updatedAt?: number;
 }
 
 export type AlertSeverity = 'critico' | 'atencao' | 'info';

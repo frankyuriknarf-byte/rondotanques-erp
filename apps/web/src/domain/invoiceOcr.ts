@@ -272,7 +272,13 @@ async function extractPdfTextAndOptionalOcr(buffer: ArrayBuffer): Promise<string
 }
 
 export type ExtractInvoiceResult =
-  | { ok: true; sourceKind: InvoiceSourceKind; safeMime: string; fields: ParsedInvoiceOcrFields }
+  | {
+      ok: true;
+      sourceKind: InvoiceSourceKind;
+      safeMime: string;
+      fields: ParsedInvoiceOcrFields;
+      ocrWarning?: string;
+    }
   | { ok: false; error: string };
 
 /**
@@ -334,10 +340,12 @@ export async function extractInvoiceDataFromFile(file: File): Promise<ExtractInv
         fields: parseBrazilianInvoiceText(text),
       };
     } catch {
+      const warning = 'PDF anexado. Leitura automática indisponível — preencha ou confirme os campos manualmente.';
       return {
         ok: true,
         sourceKind: 'pdf',
         safeMime: check.safeMime,
+        ocrWarning: warning,
         fields: {
           nfNumero: '',
           chaveAcesso: '',
@@ -345,7 +353,7 @@ export async function extractInvoiceDataFromFile(file: File): Promise<ExtractInv
           emitNome: '',
           dataEmissao: '',
           valorTotalCents: 0,
-          rawText: 'PDF anexado. Preencha ou confirme os campos manualmente caso o documento esteja protegido.',
+          rawText: warning,
         },
       };
     }
@@ -360,10 +368,12 @@ export async function extractInvoiceDataFromFile(file: File): Promise<ExtractInv
       fields: parseBrazilianInvoiceText(text),
     };
   } catch {
+    const warning = 'Imagem anexada. OCR local indisponível neste ambiente — confirme os dados manualmente.';
     return {
       ok: true,
       sourceKind: 'image',
       safeMime: check.safeMime,
+      ocrWarning: warning,
       fields: {
         nfNumero: '',
         chaveAcesso: '',
@@ -371,7 +381,7 @@ export async function extractInvoiceDataFromFile(file: File): Promise<ExtractInv
         emitNome: '',
         dataEmissao: '',
         valorTotalCents: 0,
-        rawText: 'Imagem anexada. OCR local indisponível neste ambiente — confirme os dados manualmente.',
+        rawText: warning,
       },
     };
   }

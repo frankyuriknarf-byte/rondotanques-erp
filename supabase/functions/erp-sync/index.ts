@@ -648,10 +648,50 @@ async function handlePost(request: Request, key: Buffer): Promise<Response> {
 
       const expectedRev = envelope.db === null ? envelope.rev : baseRev;
       const incomingDb = { ...body.db };
+      if (envelope.db && actor.perfil !== 'admin') {
+        const prevAudit = Array.isArray(envelope.db.audit)
+          ? (envelope.db.audit as Array<Record<string, unknown>>)
+          : [];
+        const nextAudit = Array.isArray(incomingDb.audit)
+          ? (incomingDb.audit as Array<Record<string, unknown>>)
+          : [];
+        const nextAuditById = new Map<string, Record<string, unknown>>();
+        for (const item of nextAudit) {
+          if (item && typeof item.id === 'string') nextAuditById.set(item.id, item);
+        }
+        // Garante auditoria append-only no servidor: impede exclusão ou adulteração de eventos existentes
+        const preservedAudit: Array<Record<string, unknown>> = [];
+        for (const prevItem of prevAudit) {
+          const prevId = typeof prevItem.id === 'string' ? prevItem.id : '';
+          preservedAudit.push(prevItem);
+          if (prevId) nextAuditById.delete(prevId);
+        }
+        for (const newItem of nextAuditById.values()) {
+          preservedAudit.push(newItem);
+        }
+        incomingDb.audit = preservedAudit;
+      }
       if (actor.perfil === 'operador' && envelope.db) {
         incomingDb.config = envelope.db.config;
         incomingDb.compras = envelope.db.compras;
         incomingDb.legal = envelope.db.legal;
+        for (const protectedCol of ['financeiro', 'materiais', 'fornecedores'] as const) {
+          const prevRows = Array.isArray(envelope.db[protectedCol])
+            ? (envelope.db[protectedCol] as Array<Record<string, unknown>>)
+            : [];
+          const nextRows = Array.isArray(incomingDb[protectedCol])
+            ? (incomingDb[protectedCol] as Array<Record<string, unknown>>)
+            : [];
+          const nextIds = new Set(
+            nextRows.map((row) => (row && typeof row.id === 'string' ? row.id : '')).filter(Boolean),
+          );
+          const kept = prevRows.filter(
+            (row) => row && typeof row.id === 'string' && !nextIds.has(row.id),
+          );
+          if (kept.length > 0) {
+            incomingDb[protectedCol] = [...nextRows, ...kept];
+          }
+        }
       } else if (actor.perfil === 'gestor' && envelope.db) {
         const prevCfg = envelope.db.config as Record<string, unknown> | undefined;
         const nextCfg = incomingDb.config as Record<string, unknown> | undefined;

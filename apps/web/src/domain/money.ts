@@ -85,7 +85,7 @@ export function splitInstallments(
     });
   }
 
-  const spec = CONDICOES[cond];
+  const spec = Object.hasOwn(CONDICOES, cond) ? CONDICOES[cond] : CONDICOES.avista;
   let acc = 0;
 
   return spec.parc.map(([pct, dias], idx) => {

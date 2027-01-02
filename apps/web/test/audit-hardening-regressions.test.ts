@@ -3,10 +3,20 @@ import { appendAudit, hasValidAppendOnlyAuditPrefix } from '../src/domain/audit.
 import { isNfPending } from '../src/domain/calc.js';
 import { addBusinessDaysIso, addDaysIso, daysToIso, todayIso } from '../src/domain/dates.js';
 import { normalizeNfNumber } from '../src/domain/duplicateCheck.js';
+import { filterFinancialEntries } from '../src/domain/financialSearch.js';
+import { extractInvoiceDataFromFile } from '../src/domain/invoiceOcr.js';
+import { splitInstallments } from '../src/domain/money.js';
 import { calculateRkwCosting } from '../src/domain/rkwCosting.js';
 import { createBlankDb } from '../src/domain/seed.js';
-import type { Order, PurchaseOrder } from '../src/domain/types.js';
-import { receivePurchaseOrder, reverseFinancialEntry } from '../src/domain/workflow.js';
+import type { Order, PaymentConditionKey, PurchaseOrder } from '../src/domain/types.js';
+import {
+  cancelOrder,
+  concludeOrder,
+  inspectOrder,
+  receivePurchaseOrder,
+  reverseFinancialEntry,
+  scheduleOrderDelivery,
+} from '../src/domain/workflow.js';
 import { calculateMetragem } from '../src/modules/calculadora-dinamica/domain/engine.js';
 import { calculateMultiMaterialSummary } from '../src/modules/calculadora-dinamica/domain/multiMaterial.js';
 import {
@@ -301,5 +311,70 @@ describe('Regressões de auditoria — Fases 1, 2 e 3', () => {
     expect(failLotRes.ok).toBe(false);
     expect(db.compras.find((c) => c.id === 'oc-open')?.status).toBe('aberto');
     expect(db.financeiro.length).toBe(0);
+  });
+
+  it('bloqueia truncamento de auditoria no backup, concatenação de dígitos na busca, fases inválidas e expõe ocrWarning', async () => {
+    const db = createBlankDb();
+    appendAudit(db, 'A', 'sistema', '1', 'e1', 'Y', 1000);
+    appendAudit(db, 'B', 'sistema', '2', 'e2', 'Y', 1001);
+    const smaller = createBlankDb();
+    appendAudit(smaller, 'A', 'sistema', '1', 'e1', 'Y', 1000);
+    const truncRes = parseBackupEnvelope(
+      JSON.stringify({ app: 'rondotanques-adesivos-erp', v: 6, state: smaller }),
+      { existingAudit: db.audit },
+    );
+    expect(truncRes.ok).toBe(false);
+
+    // Busca financeira não concatena dígitos entre campos vizinhos (ex.: doc "...56" + codigo "78...")
+    db.clientes.push({
+      id: 'cli-d',
+      codigo: 'CLI-1111',
+      tipo: 'PJ',
+      nome: 'Cliente Digito',
+      doc: '00000000000056',
+      fone: '',
+      email: '',
+      cidade: '',
+      endereco: '',
+      criado: 1000,
+    });
+    db.financeiro.push({
+      id: 'fin-d',
+      codigo: 'FIN-7890',
+      tipo: 'receber',
+      descricao: 'Teste fronteira',
+      categoria: 'Serviço',
+      valorCents: 100,
+      vencimento: '2027-01-10',
+      pago: false,
+      clienteId: 'cli-d',
+      documento: '7890',
+      criado: 1000,
+    });
+    expect(filterFinancialEntries(db.financeiro, '5678', db).count).toBe(0);
+    expect(filterFinancialEntries(db.financeiro, '7890', db).count).toBe(1);
+
+    // splitInstallments com chave inválida usa fallback avista sem lançar exceção
+    expect(splitInstallments(1000, '__proto__' as PaymentConditionKey)).toEqual([{ valorCents: 1000, dias: 0 }]);
+
+    // Guardas de fase em workflow
+    const canceledOrd = makeMinimalOrder({ id: 'ord-c', fase: 'cancelado' });
+    const quoteOrd = makeMinimalOrder({ id: 'ord-q', fase: 'orcamento' });
+    db.pedidos.push(canceledOrd, quoteOrd);
+    expect(cancelOrder(db, 'ord-c', 'repetido').ok).toBe(false);
+    expect(inspectOrder(db, 'ord-c', { checklist: [], aprovado: true })).toBe(false);
+    scheduleOrderDelivery(db, 'ord-c', { tipo: 'retirada', data: '2027-01-15' });
+    expect(db.pedidos.find((o) => o.id === 'ord-c')?.entrega).toBeUndefined();
+    expect(concludeOrder(db, 'ord-q', { recebedor: 'X', checklist: [] }).ok).toBe(false);
+
+    // PDF com cabeçalho válido mas corpo corrompido retorna ocrWarning explícito
+    const brokenPdf = new File([new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34, 0x0a, 0x00])], 'bad.pdf', {
+      type: 'application/pdf',
+    });
+    const ocrRes = await extractInvoiceDataFromFile(brokenPdf);
+    expect(ocrRes.ok).toBe(true);
+    if (ocrRes.ok) {
+      expect(ocrRes.ocrWarning).toBeTruthy();
+    }
   });
 });

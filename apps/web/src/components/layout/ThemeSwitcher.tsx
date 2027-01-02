@@ -37,8 +37,8 @@ export const ThemeSwitcher: React.FC = () => {
         type="button"
         data-testid="theme-mode-toggle"
         onClick={toggleMode}
-        aria-label={isDark ? 'Alternar para tema Frost (Claro)' : 'Alternar para tema Graphite (Escuro)'}
-        title={isDark ? 'Tema Frost (Claro)' : 'Tema Graphite (Escuro)'}
+        aria-label={isDark ? 'Alternar para modo claro (Laranja)' : 'Alternar para modo escuro (Verde Limão)'}
+        title={isDark ? 'Modo Claro (Laranja)' : 'Modo Escuro (Verde Limão)'}
         className="tactile-circle-btn inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
       >
         {isDark ? <Sun className="h-3.5 w-3.5 text-[var(--accent)]" strokeWidth={1.75} /> : <Moon className="h-3.5 w-3.5" strokeWidth={1.75} />}

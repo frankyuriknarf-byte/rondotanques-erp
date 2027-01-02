@@ -19,8 +19,27 @@ export const DEFAULT_AUTO_BACKUP_CONFIG: Readonly<AutoBackupConfig> = {
 
 const IDB_NAME = 'rondotanques_autobackups_v1';
 const IDB_STORE = 'snapshots';
+const LOCAL_BACKUP_TS_KEY = 'rondotanques_auto_backup_local_ts_v1';
 const MAX_SNAPSHOTS = 15;
 const memorySnapshots: AutoBackupSnapshot[] = [];
+
+function readLocalBackupTs(): number | null {
+  try {
+    const raw = localStorage.getItem(LOCAL_BACKUP_TS_KEY);
+    const parsed = raw ? Number(raw) : NaN;
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeLocalBackupTs(ts: number): void {
+  try {
+    localStorage.setItem(LOCAL_BACKUP_TS_KEY, String(Math.floor(ts)));
+  } catch {
+    // Sem acesso a localStorage
+  }
+}
 
 function isBrowserOnline(): boolean {
   return typeof navigator === 'undefined' ? true : navigator.onLine;
@@ -228,6 +247,7 @@ export function useAutoBackupScheduler(
         }
         return;
       }
+      writeLocalBackupTs(ts);
       if (mountedRef.current) {
         onCompletedRef.current(ts);
       }
@@ -263,13 +283,13 @@ export function useAutoBackupScheduler(
 
   useEffect(() => {
     if (!enabled || !configEnabled || !configEvery) return;
-    const cfg: AutoBackupConfig = {
-      enabled: configEnabled,
-      unit: configUnit,
-      every: configEvery,
-      lastRunAt: configLastRunAt,
-    };
     const check = () => {
+      const cfg: AutoBackupConfig = {
+        enabled: configEnabled,
+        unit: configUnit,
+        every: configEvery,
+        lastRunAt: readLocalBackupTs() ?? configLastRunAt,
+      };
       if (isAutoBackupDue(cfg, Date.now())) {
         void runNow();
       }

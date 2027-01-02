@@ -673,6 +673,18 @@ body {
     color: var(--ink);
   }
 
+  :root[data-theme='graphite'] {
+    color-scheme: dark;
+  }
+
+  :root[data-theme='graphite'] input:not([type='checkbox']):not([type='radio']):not([type='range']),
+  :root[data-theme='graphite'] select,
+  :root[data-theme='graphite'] textarea {
+    background-color: var(--surface);
+    color: var(--ink);
+    border-color: var(--line-strong);
+  }
+
   :root[data-theme='graphite'] .bg-white {
     background-color: var(--surface) !important;
   }

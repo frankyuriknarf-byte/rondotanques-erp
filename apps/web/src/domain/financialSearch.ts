@@ -19,7 +19,7 @@ export interface ParsedFinancialQuery {
 export interface IndexedFinancialEntry {
   entry: FinancialEntry;
   searchText: string;
-  digits: string;
+  digitChunks: string[];
   months: Set<number>;
   yearMonths: Set<string>;
   datesBr: Set<string>;
@@ -257,7 +257,7 @@ export function buildFinancialSearchIndex(
     ];
 
     const searchText = normText(parts.filter(Boolean).join(' '));
-    const digits = [
+    const digitChunks = [
       client?.doc,
       supplier?.doc,
       entry.documento,
@@ -268,11 +268,11 @@ export function buildFinancialSearchIndex(
       order?.nf?.numero,
       order?.nf?.chave,
     ]
-      .filter(Boolean)
-      .join(' ')
-      .replace(/\D/g, '');
+      .filter((v): v is string => Boolean(v))
+      .map((v) => v.replace(/\D/g, ''))
+      .filter((v) => v.length > 0);
 
-    return { entry, searchText, digits, months, yearMonths, datesBr };
+    return { entry, searchText, digitChunks, months, yearMonths, datesBr };
   });
 }
 
@@ -301,7 +301,7 @@ function matchesNumericFilter(
       if (byAmount) return true;
       // Permite que números simples (ex.: "12" ou "482") também encontrem OV/FIN/NF correspondentes
       const rawDigits = filter.rawToken.replace(/\D/g, '');
-      return rawDigits.length >= 2 && indexed.digits.includes(rawDigits);
+      return rawDigits.length >= 2 && indexed.digitChunks.some((chunk) => chunk.includes(rawDigits));
     }
   }
 }
@@ -341,7 +341,7 @@ export function filterFinancialEntries(
     const textOk = parsed.textTokens.every((tok) => {
       if (row.searchText.includes(tok)) return true;
       const tokDigits = tok.replace(/\D/g, '');
-      return tokDigits.length >= 4 && row.digits.includes(tokDigits);
+      return tokDigits.length >= 4 && row.digitChunks.some((chunk) => chunk.includes(tokDigits));
     });
     if (!textOk) continue;
     items.push(row.entry);

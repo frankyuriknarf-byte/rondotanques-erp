@@ -149,16 +149,25 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [db, notify]);
 
   const applyRemoteSnapshot = useCallback((remoteDb: unknown, rev: number, updatedAt: number) => {
-    cloudRevRef.current = rev;
     setLastSyncedAt(updatedAt);
-    if (!remoteDb) return;
+    if (!remoteDb) {
+      cloudRevRef.current = rev;
+      return;
+    }
     const migrated = migrateDbSnapshot(remoteDb);
     if (isValidDbSnapshot(migrated)) {
       const normalized = normalizeLegacyCompany(migrated);
-      dbRef.current = normalized;
-      setDb(normalized);
+      const saved = persistDb(normalized);
+      if (saved.ok) {
+        cloudRevRef.current = rev;
+        dbRef.current = normalized;
+        setDb(normalized);
+      } else if (!storageErrorShownRef.current) {
+        storageErrorShownRef.current = true;
+        notify(`Falha ao persistir base da nuvem: ${saved.error}`, 'error');
+      }
     }
-  }, []);
+  }, [notify]);
 
   const waitConflictBackoff = (): Promise<void> => {
     const delayMs = 150 + Math.floor(Math.random() * 301);
@@ -926,16 +935,18 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         notify('Apenas gestores ou administradores podem remover anexos.', 'error');
         return;
       }
-      await deleteAttachmentPayload(attachmentId);
-      mutate((draft) => {
+      const removed = mutate((draft) => {
         const p = draft.pedidos.find((x) => x.id === orderId);
-        if (!p || !p.arquivos) return;
-        const removed = p.arquivos.find((a) => a.id === attachmentId);
+        if (!p || !p.arquivos) return false;
+        const target = p.arquivos.find((a) => a.id === attachmentId);
+        if (!target) return false;
         p.arquivos = p.arquivos.filter((a) => a.id !== attachmentId);
-        if (removed) {
-          appendAudit(draft, 'REMOVER_ANEXO', 'pedido', p.codigo, removed.nome, user.nome, Date.now(), { refId: p.id });
-        }
+        appendAudit(draft, 'REMOVER_ANEXO', 'pedido', p.codigo, target.nome, user.nome, Date.now(), { refId: p.id });
+        return true;
       });
+      if (removed) {
+        await deleteAttachmentPayload(attachmentId);
+      }
       notify('Anexo removido', 'info');
     },
     [isAuthenticated, mutate, notify, user.nome, user.perfil],
@@ -1216,19 +1227,20 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [mutate, notify, user.nome]);
 
   const saveVehicle = useCallback((data: Omit<Vehicle, 'id' | 'codigo' | 'criado'> & { id?: string }): Vehicle => {
+    const nowTs = Date.now();
     const saved = mutate((draft) => {
       if (data.id) {
         const ex = draft.veiculos.find((v) => v.id === data.id);
         if (ex) {
-          Object.assign(ex, data);
-          appendAudit(draft, 'EDITAR', 'veiculo', ex.codigo, ex.placa, user.nome, Date.now(), { refId: ex.id });
+          Object.assign(ex, data, { updatedAt: nowTs });
+          appendAudit(draft, 'EDITAR', 'veiculo', ex.codigo, ex.placa, user.nome, nowTs, { refId: ex.id });
           return ex;
         }
       }
-      const v: Vehicle = { ...data, id: uid(), codigo: '', criado: Date.now() };
-      takeSeriesNumber(draft, 'vei', v, user.nome);
+      const v: Vehicle = { ...data, id: uid(), codigo: '', criado: nowTs, updatedAt: nowTs };
+      takeSeriesNumber(draft, 'vei', v, user.nome, nowTs);
       draft.veiculos.push(v);
-      appendAudit(draft, 'CRIAR', 'veiculo', v.codigo, v.placa, user.nome, Date.now(), { refId: v.id });
+      appendAudit(draft, 'CRIAR', 'veiculo', v.codigo, v.placa, user.nome, nowTs, { refId: v.id });
       return v;
     });
     notify(`Veículo ${saved.placa} salvo`);
@@ -1276,12 +1288,13 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const saveMaterial = useCallback((data: Omit<Material, 'id' | 'codigo' | 'inativo'> & { id?: string }): Material => {
+    const nowTs = Date.now();
     const saved = mutate((draft) => {
       if (data.id) {
         const ex = draft.materiais.find((m) => m.id === data.id);
         if (ex) {
-          Object.assign(ex, data);
-          appendAudit(draft, 'EDITAR', 'material', ex.codigo, ex.nome, user.nome, Date.now(), { refId: ex.id });
+          Object.assign(ex, data, { updatedAt: nowTs });
+          appendAudit(draft, 'EDITAR', 'material', ex.codigo, ex.nome, user.nome, nowTs, { refId: ex.id });
           return ex;
         }
       }
@@ -1290,12 +1303,13 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         id: uid(),
         codigo: '',
         inativo: false,
-        criadoEm: Date.now(),
+        criadoEm: nowTs,
+        updatedAt: nowTs,
         garantiaMeses: Math.min(3, Math.max(1, Math.round(data.garantiaMeses ?? 3))),
       };
-      takeSeriesNumber(draft, 'mat', mat, user.nome);
+      takeSeriesNumber(draft, 'mat', mat, user.nome, nowTs);
       draft.materiais.push(mat);
-      appendAudit(draft, 'CRIAR', 'material', mat.codigo, mat.nome, user.nome, Date.now(), { refId: mat.id });
+      appendAudit(draft, 'CRIAR', 'material', mat.codigo, mat.nome, user.nome, nowTs, { refId: mat.id });
       return mat;
     });
     notify(`Insumo ${saved.nome} salvo`);
@@ -1303,19 +1317,20 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [mutate, notify, user.nome]);
 
   const saveProduct = useCallback((data: Omit<Product, 'id' | 'codigo' | 'inativo'> & { id?: string }): Product => {
+    const nowTs = Date.now();
     const saved = mutate((draft) => {
       if (data.id) {
         const ex = draft.produtos.find((p) => p.id === data.id);
         if (ex) {
-          Object.assign(ex, data);
-          appendAudit(draft, 'EDITAR', 'produto', ex.codigo, ex.nome, user.nome, Date.now(), { refId: ex.id });
+          Object.assign(ex, data, { updatedAt: nowTs });
+          appendAudit(draft, 'EDITAR', 'produto', ex.codigo, ex.nome, user.nome, nowTs, { refId: ex.id });
           return ex;
         }
       }
-      const pr: Product = { ...data, id: uid(), codigo: '', inativo: false };
-      takeSeriesNumber(draft, 'prd', pr, user.nome);
+      const pr: Product = { ...data, id: uid(), codigo: '', inativo: false, updatedAt: nowTs };
+      takeSeriesNumber(draft, 'prd', pr, user.nome, nowTs);
       draft.produtos.push(pr);
-      appendAudit(draft, 'CRIAR', 'produto', pr.codigo, pr.nome, user.nome, Date.now(), { refId: pr.id });
+      appendAudit(draft, 'CRIAR', 'produto', pr.codigo, pr.nome, user.nome, nowTs, { refId: pr.id });
       return pr;
     });
     notify(`Produto ${saved.nome} salvo`);
@@ -1323,19 +1338,20 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [mutate, notify, user.nome]);
 
   const saveSupplier = useCallback((data: Omit<Supplier, 'id' | 'codigo'> & { id?: string }): Supplier => {
+    const nowTs = Date.now();
     const saved = mutate((draft) => {
       if (data.id) {
         const ex = draft.fornecedores.find((f) => f.id === data.id);
         if (ex) {
-          Object.assign(ex, data);
-          appendAudit(draft, 'EDITAR', 'fornecedor', ex.codigo, ex.nome, user.nome, Date.now(), { refId: ex.id });
+          Object.assign(ex, data, { updatedAt: nowTs });
+          appendAudit(draft, 'EDITAR', 'fornecedor', ex.codigo, ex.nome, user.nome, nowTs, { refId: ex.id });
           return ex;
         }
       }
-      const s: Supplier = { ...data, id: uid(), codigo: '' };
-      takeSeriesNumber(draft, 'forn', s, user.nome);
+      const s: Supplier = { ...data, id: uid(), codigo: '', updatedAt: nowTs };
+      takeSeriesNumber(draft, 'forn', s, user.nome, nowTs);
       draft.fornecedores.push(s);
-      appendAudit(draft, 'CRIAR', 'fornecedor', s.codigo, s.nome, user.nome, Date.now(), { refId: s.id });
+      appendAudit(draft, 'CRIAR', 'fornecedor', s.codigo, s.nome, user.nome, nowTs, { refId: s.id });
       return s;
     });
     notify(`Fornecedor ${saved.nome} salvo`);
@@ -1500,17 +1516,19 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (typeof safePatch.garantiaPadrao === 'number') {
       safePatch.garantiaPadrao = Math.min(3, Math.max(1, Math.round(safePatch.garantiaPadrao)));
     }
+    const nowTs = Date.now();
     mutate((draft) => {
-      Object.assign(draft.config, safePatch);
-      appendAudit(draft, 'CONFIG', 'config', 'PARAMETROS', Object.keys(safePatch).join(', '), user.nome);
+      Object.assign(draft.config, safePatch, { updatedAt: nowTs });
+      appendAudit(draft, 'CONFIG', 'config', 'PARAMETROS', Object.keys(safePatch).join(', '), user.nome, nowTs);
     });
     notify('Parâmetros salvos');
   }, [mutate, notify, user.nome, user.perfil]);
 
   const markLegalVerified = useCallback((id: string, nota: string) => {
+    const nowTs = Date.now();
     mutate((draft) => {
-      draft.legal[id] = { ...(draft.legal[id] ?? {}), verificadoEm: Date.now(), por: user.nome, nota };
-      appendAudit(draft, 'LEGISLACAO', 'legislacao', id, nota, user.nome);
+      draft.legal[id] = { ...(draft.legal[id] ?? {}), verificadoEm: nowTs, updatedAt: nowTs, por: user.nome, nota };
+      appendAudit(draft, 'LEGISLACAO', 'legislacao', id, nota, user.nome, nowTs);
     });
     notify('Verificação legal registrada');
   }, [mutate, notify, user.nome]);
@@ -1554,7 +1572,7 @@ export const ErpProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         notify('Apenas administradores podem restaurar backups do sistema.', 'error');
         return false;
       }
-      const parsed = parseBackupEnvelope(jsonText);
+      const parsed = parseBackupEnvelope(jsonText, { existingAudit: dbRef.current.audit });
       if (!parsed.ok) {
         notify(parsed.error, 'error');
         return false;

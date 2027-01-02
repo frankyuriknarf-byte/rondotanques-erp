@@ -4,7 +4,7 @@ import { EMPRESA_FIXA, EMPRESA_PAGAMENTO } from '../domain/constants.js';
 import { round2 } from '../domain/money.js';
 import { createBlankDb } from '../domain/seed.js';
 import { isAdhesiveMaterialClass } from '../domain/stockService.js';
-import type { ErpDatabase, ErpUser } from '../domain/types.js';
+import type { AuditEntry, ErpDatabase, ErpUser } from '../domain/types.js';
 
 export const STORAGE_KEY = 'rondotanques_erp_v7';
 export const BACKUP_PRE_V6_KEY = 'rondotanques_erp_backup_pre_v6';
@@ -273,6 +273,7 @@ export function persistDb(db: ErpDatabase): { ok: true } | { ok: false; error: s
 
 export function parseBackupEnvelope(
   jsonText: string,
+  opts?: { existingAudit?: readonly AuditEntry[] },
 ): { ok: true; db: ErpDatabase } | { ok: false; error: string } {
   let parsed: unknown;
   try {
@@ -293,6 +294,12 @@ export function parseBackupEnvelope(
     return {
       ok: false,
       error: `Trilha de auditoria inconsistente no backup (registro #${(integrity.brokenAt ?? 0) + 1})`,
+    };
+  }
+  if (opts?.existingAudit && opts.existingAudit.length > 0 && cloned.audit.length < opts.existingAudit.length) {
+    return {
+      ok: false,
+      error: `Restauração bloqueada: o backup possui menos registros de auditoria (${String(cloned.audit.length)}) do que a base atual (${String(opts.existingAudit.length)}).`,
     };
   }
   return { ok: true, db: cloned };

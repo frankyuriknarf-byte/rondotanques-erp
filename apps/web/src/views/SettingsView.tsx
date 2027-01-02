@@ -237,6 +237,9 @@ export const SettingsView: React.FC = () => {
                     placeholder="Opcional"
                     className="h-9 w-full rounded-xl border border-[var(--line-strong)] bg-[var(--surface)] px-3"
                   />
+                  <span className="mt-1 block text-[10.5px] text-[var(--ink-3)]">
+                    Armazenado localmente neste navegador e omitido dos backups automáticos e de contas não administrativas.
+                  </span>
                 </label>
               </div>
               <button
@@ -247,7 +250,7 @@ export const SettingsView: React.FC = () => {
                     cpfApiToken: cpfApiToken.trim(),
                   })
                 }
-                className="pressable mt-3 rounded-full bg-[var(--ink)] px-4 py-1.5 text-xs font-semibold text-white"
+                className="pressable mt-3 rounded-full bg-[var(--ink)] px-4 py-2 text-xs font-semibold text-[var(--surface)]"
               >
                 Salvar integração CPF
               </button>

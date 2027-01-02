@@ -355,6 +355,7 @@ export function cancelOrder(
 ): { ok: true } | { ok: false; error: string } {
   const p = db.pedidos.find((x) => x.id === orderId);
   if (!p) return { ok: false, error: 'Pedido não encontrado' };
+  if (p.fase === 'cancelado') return { ok: false, error: 'Pedido já está cancelado.' };
   const fin = db.financeiro.filter((f) => f.ref === p.id && !f.cancelado);
   const paidFin = fin.filter((f) => f.pago);
   if (paidFin.length > 0) {
@@ -757,7 +758,7 @@ export function inspectOrder(
   ts = Date.now(),
 ): boolean {
   const p = db.pedidos.find((x) => x.id === orderId);
-  if (!p) return false;
+  if (!p || p.fase === 'cancelado' || p.fase === 'perdido' || p.fase === 'concluido') return false;
   const min = minRetroOfOrder(db, p);
   const leitura = parseDecimal(data.leitura);
   const ok = min > 0 ? leitura >= min && data.aprovado : data.aprovado;
@@ -807,7 +808,7 @@ export function scheduleOrderDelivery(
   ts = Date.now(),
 ): void {
   const p = db.pedidos.find((x) => x.id === orderId);
-  if (!p) return;
+  if (!p || p.fase === 'cancelado' || p.fase === 'perdido') return;
   p.postExecutionLockedAt = p.postExecutionLockedAt ?? ts;
   p.entregaTipo = data.tipo;
   p.entrega = {
@@ -976,6 +977,9 @@ export function concludeOrder(
 ): { ok: true } | { ok: false; error: string } {
   const p = db.pedidos.find((x) => x.id === orderId);
   if (!p) return { ok: false, error: 'Pedido não encontrado.' };
+  if (p.fase === 'cancelado' || p.fase === 'perdido' || p.fase === 'orcamento') {
+    return { ok: false, error: 'Pedido não pode ser concluído nesta etapa.' };
+  }
 
   const hasSignedOs =
     data.hasSignedOs === true ||
