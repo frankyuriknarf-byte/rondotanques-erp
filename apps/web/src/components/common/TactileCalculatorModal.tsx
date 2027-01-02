@@ -168,7 +168,9 @@ export const TactileCalculatorModal: React.FC<TactileCalculatorModalProps> = ({
   const handleCopy = () => {
     if (state.error) return;
     const text = formatCalcDisplay(state.display);
-    void navigator.clipboard?.writeText(text).catch(() => {});
+    if ('clipboard' in navigator) {
+      void navigator.clipboard.writeText(text).catch(() => {});
+    }
     setCopied(true);
     if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
     copyTimerRef.current = window.setTimeout(() => setCopied(false), 1200);
