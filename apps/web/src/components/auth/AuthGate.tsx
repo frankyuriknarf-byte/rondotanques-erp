@@ -5,6 +5,7 @@ import { PERFIS } from '../../domain/constants.js';
 import { buildRecoveryKeyPdfHtml } from '../../domain/documents.js';
 import { RECOVERY_UNLOCK_FAIL_THRESHOLD } from '../../store/authService.js';
 import { useErp } from '../../store/erpStore.js';
+import { CreatorSignature } from '../common/CreatorSignature.js';
 import { useTheme } from '../../store/useTheme.js';
 import { PrintPreviewModal, type PrintDocumentPayload } from '../print/PrintPreviewModal.js';
 import { AuthLockStage3D } from './AuthLockStage3D.js';
@@ -143,7 +144,10 @@ export const AuthGate: React.FC = () => {
   };
 
   return (
-    <div className="safe-area-shell auth-glass-backdrop grid min-h-[100dvh] place-items-center p-3 sm:p-6">
+    <div className="safe-area-shell auth-glass-backdrop relative flex min-h-[100dvh] flex-col items-center justify-center p-3 sm:p-6">
+      <div className="pointer-events-none absolute top-4 right-5 z-10">
+        <CreatorSignature testId="auth-creator-top" className="text-[12px] opacity-65" />
+      </div>
       <motion.div
         initial={reduceMotion ? false : { opacity: 0, y: 10, scale: 0.985 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -492,6 +496,10 @@ export const AuthGate: React.FC = () => {
           </div>
         </div>
       </motion.div>
+
+      <footer className="pointer-events-none mt-4 flex w-full max-w-[820px] items-center justify-end px-2 text-[10.5px] opacity-65">
+        <CreatorSignature prefix="Sistema desenvolvido por" testId="auth-creator-footer" />
+      </footer>
 
       <PrintPreviewModal doc={printDoc} onClose={() => setPrintDoc(null)} />
     </div>

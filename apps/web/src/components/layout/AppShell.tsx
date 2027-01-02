@@ -26,6 +26,7 @@ import { todayIso } from '../../domain/dates.js';
 import { useErp } from '../../store/erpStore.js';
 import { getCloudDirty, getStoredCloudRev } from '../../store/cloudSync.js';
 import { BrandWordmark } from '../common/BrandWordmark.js';
+import { CreatorSignature } from '../common/CreatorSignature.js';
 import { TactileCalculatorModal } from '../common/TactileCalculatorModal.js';
 import { GlassContainer, GlassView } from '../ui/ExpoGlass.js';
 import { SidebarNav, type SidebarNavItem, type SidebarQuickSummary } from './SidebarNav.js';
@@ -331,16 +332,23 @@ export const AppShell: React.FC<AppShellProps> = ({
             </div>
           </header>
 
-          <main className="@container/main ios-scroll min-h-0 min-w-0 flex-1 overflow-y-auto p-3.5 pb-32 [scrollbar-gutter:stable] sm:p-5 md:pb-24">
+          <main className="@container/main ios-scroll min-h-0 min-w-0 flex-1 overflow-y-auto px-3.5 pt-1 pb-32 [scrollbar-gutter:stable] sm:px-5 sm:pt-1.5 md:flex md:flex-col md:pb-24">
+            <div className="pointer-events-none mb-1 flex shrink-0 justify-end">
+              <CreatorSignature testId="app-creator-top-right" className="text-[11px] opacity-60" />
+            </div>
             <motion.div
               key={activeTab}
               initial={reduceMotion ? false : { opacity: 0.88, y: 4 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.16, ease: [0.23, 1, 0.32, 1] }}
-              className="md:h-full md:min-h-0"
+              className="md:min-h-0 md:flex-1"
             >
               {children}
             </motion.div>
+            <footer className="mt-4 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-[var(--line)]/55 pt-2 pb-1 text-[10.5px] text-[var(--ink-3)] opacity-70 md:mt-2">
+              <span className="truncate">{db.config.empresa} · {db.config.cidade}</span>
+              <CreatorSignature prefix="Sistema por" testId="app-creator-footer" />
+            </footer>
           </main>
         </div>
       </div>
