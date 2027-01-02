@@ -7,6 +7,7 @@ import {
   verifyWebhookTimestampWindow,
 } from '../src/payments/adapters.js';
 import { ResilientPaymentEngine } from '../src/payments/paymentEngine.js';
+import { computeCommercialSplit } from '../src/payments/splitCalculator.js';
 import type { AuthActor } from '../src/payments/types.js';
 
 const OPERADOR: AuthActor = { id: 'op-sec', nome: 'Operador', perfil: 'operador', autenticado: true };
@@ -174,5 +175,99 @@ describe('Segurança de Webhooks (HMAC-SHA256, Anti-Replay, Idempotência e PCI-
         valorCents: 20_000,
       }),
     ).toThrow(/anti-replay/);
+
+    // rawBody inválido / divergente
+    const badJson = '{broken';
+    expect(() =>
+      engine.processPixWebhook({
+        rawBody: badJson,
+        hmacSignatureHex: signWebhookHmac(badJson, secret),
+        idempotencyKey: 'wh-json',
+        txid,
+        endToEndId: 'E123',
+        valorCents: 20_000,
+      }),
+    ).toThrow(/JSON/i);
+    const diffTxBody = JSON.stringify({ txid: 'OUTRO', endToEndId: 'E123', valorCents: 20_000 });
+    expect(() =>
+      engine.processPixWebhook({
+        rawBody: diffTxBody,
+        hmacSignatureHex: signWebhookHmac(diffTxBody, secret),
+        idempotencyKey: 'wh-difftx',
+        txid,
+        endToEndId: 'E123',
+        valorCents: 20_000,
+      }),
+    ).toThrow(/diverge/i);
+
+    // Refund em transação não liquidada falha; após liquidar, replay é idempotente
+    const GERENTE: AuthActor = { id: 'ger-sec', nome: 'Gerente', perfil: 'gerente', autenticado: true };
+    expect(() =>
+      engine.refundTransaction({
+        actor: GERENTE,
+        txId: tx?.id ?? '',
+        valorDevolucaoCents: 5_000,
+        motivo: 'Antes de pagar',
+        chaveIdempotencia: 'ref-unpaid',
+      }),
+    ).toThrow(/liquidada/i);
+
+    const okBody = JSON.stringify({ txid, endToEndId: 'E999', valorCents: 20_000 });
+    engine.processPixWebhook({
+      rawBody: okBody,
+      hmacSignatureHex: signWebhookHmac(okBody, secret),
+      idempotencyKey: 'wh-ok-2',
+      txid,
+      endToEndId: 'E999',
+      valorCents: 20_000,
+    });
+    expect(() =>
+      engine.refundTransaction({
+        actor: GERENTE,
+        txId: tx?.id ?? '',
+        valorDevolucaoCents: 25_000,
+        motivo: 'Excede saldo',
+        chaveIdempotencia: 'ref-over',
+      }),
+    ).toThrow(/saldo/i);
+    const ref1 = engine.refundTransaction({
+      actor: GERENTE,
+      txId: tx?.id ?? '',
+      valorDevolucaoCents: 5_000,
+      motivo: 'Devolução parcial',
+      chaveIdempotencia: 'ref-idem-1',
+    });
+    const ref2 = engine.refundTransaction({
+      actor: GERENTE,
+      txId: tx?.id ?? '',
+      valorDevolucaoCents: 5_000,
+      motivo: 'Devolução parcial',
+      chaveIdempotencia: 'ref-idem-1',
+    });
+    expect(ref2.compensatingEntry.id).toBe(ref1.compensatingEntry.id);
+
+    // Split comercial com 2 parceiros 'parceiro' rateia MDR sem duplicar taxa
+    const split = computeCommercialSplit(10_000, 1_000, [
+      {
+        destinatarioId: 'p1',
+        destinatarioNome: 'Parceiro 1',
+        modoCalculo: 'percentual',
+        percentualBps: 3000,
+        responsavelTaxas: 'parceiro',
+        responsavelEstorno: 'proporcional',
+      },
+      {
+        destinatarioId: 'p2',
+        destinatarioNome: 'Parceiro 2',
+        modoCalculo: 'percentual',
+        percentualBps: 2000,
+        responsavelTaxas: 'parceiro',
+        responsavelEstorno: 'proporcional',
+      },
+    ]);
+    const totalFee = split.splits.reduce((s, x) => s + x.taxaAlocadaCents, 0);
+    expect(totalFee).toBe(1_000);
+    expect(split.splits[0]?.taxaAlocadaCents).toBe(600);
+    expect(split.splits[1]?.taxaAlocadaCents).toBe(400);
   });
 });
