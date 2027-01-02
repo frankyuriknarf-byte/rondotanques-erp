@@ -27,6 +27,7 @@ import {
 import { useErp } from '../../store/erpStore.js';
 import { COLOR_PRESETS } from '../inventory/StockColorModals.js';
 import { PrintPreviewModal, type PrintDocumentPayload } from '../print/PrintPreviewModal.js';
+import { TactileCalculatorModal } from '../common/TactileCalculatorModal.js';
 import { Modal } from '../ui/Overlays.js';
 import { useApprovalAuthorizer } from './ApprovalAuthorizerModal.js';
 import { QuoteSummarySidebar } from './QuoteSummarySidebar.js';
@@ -100,6 +101,7 @@ export const QuoteModal: React.FC<QuoteModalProps> = ({ open, orderId, onClose, 
   const { requestAuthorization, authorizerModal } = useApprovalAuthorizer();
   const activeMaterials = useMemo(() => db.materiais.filter((m) => !m.inativo), [db.materiais]);
   const [quickColorItemId, setQuickColorItemId] = useState<string | null>(null);
+  const [quickCalcOpen, setQuickCalcOpen] = useState(false);
   const [qcName, setQcName] = useState('Laranja Refletivo');
   const [qcHex, setQcHex] = useState('#F97316');
   const [qcCoilLen, setQcCoilLen] = useState('45');
@@ -557,11 +559,21 @@ export const QuoteModal: React.FC<QuoteModalProps> = ({ open, orderId, onClose, 
         onClose={onClose}
         size="wide"
         title={
-          <span className="flex items-center gap-2">
+          <span className="flex flex-wrap items-center gap-2">
             <span>{existing ? `Editar orçamento ${existing.codigo}` : 'Novo orçamento'}</span>
             <span className="mono rounded-full bg-[var(--surface-subtle)] px-2 py-0.5 text-[11px] font-semibold text-[var(--ink-2)]">
               {existing ? existing.codigo : 'gerado ao salvar'}
             </span>
+            <button
+              type="button"
+              data-testid="quote-quick-calc-btn"
+              onClick={() => setQuickCalcOpen(true)}
+              aria-label="Abrir calculadora no orçamento"
+              className="pressable inline-flex h-7 items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--surface)] px-2.5 text-[11px] font-semibold text-[var(--ink-2)] hover:border-[var(--accent)]/50 hover:text-[var(--ink)]"
+            >
+              <Calculator className="h-3.5 w-3.5 text-[var(--accent-text)]" />
+              Calculadora
+            </button>
           </span>
         }
         subtitle="Medidas em m², metro linear ou unidade · personalização total por veículo e serviço avulso imediato"
@@ -1441,6 +1453,11 @@ export const QuoteModal: React.FC<QuoteModalProps> = ({ open, orderId, onClose, 
 
       <PrintPreviewModal doc={printDoc} onClose={() => setPrintDoc(null)} />
       {authorizerModal}
+      <TactileCalculatorModal
+        open={quickCalcOpen}
+        onClose={() => setQuickCalcOpen(false)}
+        placement="center"
+      />
     </>
   );
 };

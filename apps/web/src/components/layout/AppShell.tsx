@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import {
   Bell,
+  Calculator,
   Cloud,
   CloudOff,
   DollarSign,
@@ -25,6 +26,7 @@ import { todayIso } from '../../domain/dates.js';
 import { useErp } from '../../store/erpStore.js';
 import { getCloudDirty, getStoredCloudRev } from '../../store/cloudSync.js';
 import { BrandWordmark } from '../common/BrandWordmark.js';
+import { TactileCalculatorModal } from '../common/TactileCalculatorModal.js';
 import { GlassContainer, GlassView } from '../ui/ExpoGlass.js';
 import { SidebarNav, type SidebarNavItem, type SidebarQuickSummary } from './SidebarNav.js';
 import { ThemeSwitcher } from './ThemeSwitcher.js';
@@ -62,6 +64,7 @@ export const AppShell: React.FC<AppShellProps> = ({
     : { type: 'spring' as const, duration: 0.26, bounce: 0.14 };
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
+  const [calcOpen, setCalcOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
   const handleSelectTab = (tab: string) => {
@@ -248,9 +251,20 @@ export const AppShell: React.FC<AppShellProps> = ({
               </button>
             </div>
 
-            {/* Grupo focal com Expo Glass Container + Theme/Accent Switcher */}
+            {/* Grupo focal com Expo Glass Container + Theme/Accent Switcher + Calculadora rápida */}
             <div className="flex max-w-full flex-wrap items-center justify-end gap-1.5 sm:gap-2">
               <ThemeSwitcher />
+
+              <button
+                type="button"
+                data-testid="header-quick-calc-btn"
+                aria-label="Abrir calculadora"
+                title="Calculadora rápida"
+                onClick={() => setCalcOpen(true)}
+                className="tactile-circle-btn pressable grid h-8 w-8 shrink-0 place-items-center rounded-full"
+              >
+                <Calculator className="h-3.5 w-3.5" />
+              </button>
 
               <GlassContainer spacing="tight" className="inline-flex">
                 <GlassView
@@ -458,6 +472,11 @@ export const AppShell: React.FC<AppShellProps> = ({
           </button>
         ) : null}
       </nav>
+      <TactileCalculatorModal
+        open={calcOpen}
+        onClose={() => setCalcOpen(false)}
+        placement="top-right"
+      />
     </div>
   );
 };

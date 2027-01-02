@@ -36,6 +36,7 @@ import type {
 } from '../domain/types.js';
 import { dispatchCalculadoraAction } from '../integrations/bridge.js';
 import { buildDimensionedSvgPreview } from '../visual3d/preview.js';
+import { TactileCalculatorModal } from '../../../components/common/TactileCalculatorModal.js';
 
 export interface CalcHostStockMaterial {
   id: string;
@@ -105,6 +106,7 @@ export const CalculadoraDinamicaPanel: React.FC<CalculadoraDinamicaPanelProps> =
   onNotify,
 }) => {
   const [clientMode, setClientMode] = useState(false);
+  const [quickCalcOpen, setQuickCalcOpen] = useState(false);
   const [selectedClientId, setSelectedClientId] = useState(clients[0]?.id ?? '');
   const [dimUnit, setDimUnit] = useState<'mm' | 'cm' | 'm'>('cm');
   const [scene, setScene] = useState<LightingScene>('studio');
@@ -382,6 +384,17 @@ export const CalculadoraDinamicaPanel: React.FC<CalculadoraDinamicaPanelProps> =
               ))}
             </select>
           ) : null}
+
+          <button
+            type="button"
+            data-testid="calc-panel-quick-calc-btn"
+            onClick={() => setQuickCalcOpen(true)}
+            aria-label="Abrir calculadora rápida"
+            className="pressable inline-flex h-8 items-center gap-1.5 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-2.5 text-[11px] font-semibold text-[var(--ink-2)] hover:border-[var(--accent)]/50 hover:text-[var(--ink)]"
+          >
+            <Calculator className="h-3.5 w-3.5 text-[var(--accent-text)]" />
+            <span>Calc. rápida</span>
+          </button>
 
           <button
             type="button"
@@ -765,6 +778,11 @@ export const CalculadoraDinamicaPanel: React.FC<CalculadoraDinamicaPanelProps> =
           {statusMsg}
         </div>
       ) : null}
+      <TactileCalculatorModal
+        open={quickCalcOpen}
+        onClose={() => setQuickCalcOpen(false)}
+        placement="center"
+      />
     </div>
   );
 };

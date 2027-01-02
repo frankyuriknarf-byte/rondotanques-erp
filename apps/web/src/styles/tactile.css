@@ -1125,3 +1125,196 @@
     transform: translate3d(var(--sw-travel), -50%, 0);
   }
 }
+
+/* Calculadora Tátil Neumórfica (Frost branco/laranja · Graphite carvão/limão) */
+@layer components {
+  .qcalc-chassis {
+    position: relative;
+    overflow: hidden;
+    width: min(312px, calc(100vw - 24px));
+    border-radius: 32px;
+    background:
+      radial-gradient(circle at 96% 6%, rgba(249, 115, 22, 0.16) 0%, rgba(249, 115, 22, 0.05) 32%, transparent 62%),
+      linear-gradient(165deg, #fbfcfd 0%, #eff1f4 100%);
+    border: 1px solid rgba(255, 255, 255, 0.85);
+    box-shadow:
+      0 30px 64px -20px rgba(14, 14, 16, 0.34),
+      0 6px 18px -6px rgba(14, 14, 16, 0.12),
+      inset 0 1.5px 0 rgba(255, 255, 255, 0.96);
+    color: #1f2329;
+  }
+
+  :root[data-theme='graphite'] .qcalc-chassis {
+    background:
+      radial-gradient(circle at 96% 10%, rgba(168, 232, 24, 0.16) 0%, rgba(168, 232, 24, 0.04) 30%, transparent 60%),
+      linear-gradient(165deg, #2b2f35 0%, #1d2024 100%);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow:
+      0 32px 72px -18px rgba(0, 0, 0, 0.78),
+      0 6px 20px -6px rgba(0, 0, 0, 0.45),
+      inset 0 1px 0 rgba(255, 255, 255, 0.07);
+    color: #f4f5f7;
+  }
+
+  .qcalc-mic-tab {
+    background: rgba(14, 14, 16, 0.06);
+    color: #52565e;
+    box-shadow:
+      inset 1px 1px 3px rgba(14, 14, 16, 0.08),
+      inset -1px -1px 2px rgba(255, 255, 255, 0.85);
+    transition:
+      transform 120ms var(--ease-out),
+      background-color 140ms var(--ease-out),
+      color 140ms var(--ease-out);
+  }
+
+  :root[data-theme='graphite'] .qcalc-mic-tab {
+    background: rgba(255, 255, 255, 0.08);
+    color: #c2c8d2;
+    box-shadow:
+      inset 1px 1px 4px rgba(0, 0, 0, 0.45),
+      inset -1px -1px 2px rgba(255, 255, 255, 0.05);
+  }
+
+  .qcalc-mic-tab:active {
+    transform: scale(0.94);
+  }
+
+  .qcalc-mic-tab[data-listening='true'] {
+    background: var(--accent-soft);
+    color: var(--accent-text);
+  }
+
+  .qcalc-key {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 54px;
+    border-radius: 18px;
+    font-family: 'Poppins', sans-serif;
+    font-size: 19px;
+    font-weight: 400;
+    line-height: 1;
+    user-select: none;
+    cursor: pointer;
+    background: linear-gradient(150deg, #f8f9fb 0%, #e7eaef 100%);
+    color: #2f343b;
+    border: 1px solid rgba(255, 255, 255, 0.82);
+    box-shadow:
+      5px 6px 12px -4px rgba(14, 14, 16, 0.14),
+      -4px -4px 10px -2px rgba(255, 255, 255, 0.94),
+      inset 0 1px 0 rgba(255, 255, 255, 0.92);
+    transition:
+      transform 110ms var(--ease-out),
+      box-shadow 110ms var(--ease-out),
+      filter 110ms var(--ease-out);
+  }
+
+  .qcalc-key:hover {
+    filter: brightness(1.02);
+  }
+
+  .qcalc-key:active,
+  .qcalc-key[data-pressed='true'] {
+    transform: scale(0.94) translateY(1.5px);
+    box-shadow:
+      inset 3px 4px 8px rgba(14, 14, 16, 0.16),
+      inset -2px -2px 6px rgba(255, 255, 255, 0.88);
+  }
+
+  .qcalc-key--fn {
+    background: linear-gradient(150deg, #c2c8d1 0%, #aeb6c2 100%);
+    color: #1f2329;
+    border-color: rgba(255, 255, 255, 0.55);
+    box-shadow:
+      5px 6px 12px -4px rgba(14, 14, 16, 0.18),
+      -3px -3px 8px -2px rgba(255, 255, 255, 0.8),
+      inset 0 1px 0 rgba(255, 255, 255, 0.52);
+  }
+
+  .qcalc-key--fn:active,
+  .qcalc-key--fn[data-pressed='true'] {
+    box-shadow:
+      inset 3px 4px 8px rgba(14, 14, 16, 0.24),
+      inset -2px -2px 5px rgba(255, 255, 255, 0.4);
+  }
+
+  .qcalc-key--op {
+    font-size: 22px;
+    font-weight: 400;
+    background: var(--accent-grad);
+    color: var(--accent-ink);
+    border-color: rgba(255, 255, 255, 0.34);
+    box-shadow:
+      5px 7px 14px -4px var(--accent-glow),
+      -3px -3px 8px -2px rgba(255, 255, 255, 0.72),
+      inset 0 1.5px 0 rgba(255, 255, 255, 0.42);
+  }
+
+  .qcalc-key--op:active,
+  .qcalc-key--op[data-pressed='true'] {
+    filter: brightness(0.95);
+    box-shadow:
+      inset 3px 4px 8px rgba(0, 0, 0, 0.28),
+      inset -1px -1px 4px rgba(255, 255, 255, 0.24);
+  }
+
+  .qcalc-key--op[data-armed='true'] {
+    box-shadow:
+      0 0 0 2.5px var(--surface),
+      0 0 0 4.5px var(--accent),
+      5px 7px 16px -4px var(--accent-glow);
+  }
+
+  :root[data-theme='graphite'] .qcalc-key {
+    background: linear-gradient(150deg, #353a42 0%, #262a30 100%);
+    color: #eef1f5;
+    border-color: rgba(255, 255, 255, 0.08);
+    box-shadow:
+      6px 7px 14px -4px rgba(0, 0, 0, 0.68),
+      -3px -3px 8px -2px rgba(255, 255, 255, 0.05),
+      inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  }
+
+  :root[data-theme='graphite'] .qcalc-key:active,
+  :root[data-theme='graphite'] .qcalc-key[data-pressed='true'] {
+    box-shadow:
+      inset 3px 4px 9px rgba(0, 0, 0, 0.72),
+      inset -1px -1px 4px rgba(255, 255, 255, 0.05);
+  }
+
+  :root[data-theme='graphite'] .qcalc-key--fn {
+    background: linear-gradient(150deg, #565d68 0%, #434952 100%);
+    color: #f3f4f6;
+    border-color: rgba(255, 255, 255, 0.14);
+  }
+
+  :root[data-theme='graphite'] .qcalc-key--op {
+    background: var(--accent-grad);
+    color: #0b0e08;
+    border-color: rgba(255, 255, 255, 0.36);
+    box-shadow:
+      5px 7px 16px -4px var(--accent-glow),
+      -2px -2px 8px -2px rgba(255, 255, 255, 0.04),
+      inset 0 1.5px 0 rgba(255, 255, 255, 0.45);
+  }
+
+  :root[data-theme='graphite'] .qcalc-key--op[data-armed='true'] {
+    box-shadow:
+      0 0 0 2.5px #1d2024,
+      0 0 0 4.5px var(--accent),
+      5px 7px 18px -4px var(--accent-glow);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qcalc-key,
+  .qcalc-mic-tab {
+    transition: none;
+  }
+  .qcalc-key:active,
+  .qcalc-key[data-pressed='true'] {
+    transform: none;
+  }
+}
