@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { DEFAULT_IDLE_LOCK_MINUTES, PERFIS } from './domain/constants.js';
 import { appendAudit } from './domain/audit.js';
+import { reportRuntimeError } from './services/errorMonitor.js';
 import { ErpProvider, useErp } from './store/erpStore.js';
 import { getCloudDirty, getCloudToken } from './store/cloudSync.js';
 import { SCHEMA_VERSION, STORAGE_KEY } from './store/persistence.js';
@@ -258,6 +259,7 @@ class ErpErrorBoundary extends React.Component<
   }
 
   override componentDidCatch(error: Error): void {
+    void reportRuntimeError(error, { source: 'ErpErrorBoundary' });
     if (error.message && !this.state.errorDetail) {
       this.setState({ errorDetail: error.message });
     }

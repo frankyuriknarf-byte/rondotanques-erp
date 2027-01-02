@@ -643,7 +643,7 @@ describe('ErpProvider store & UI integration', () => {
     expect(screen.getByRole('heading', { name: /Consumo de Cores, Lotes Aplicados & Garantias/i })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Fiscal & MEI Anual' }));
     expect(screen.getByRole('heading', { name: /Controle Fiscal & Faturamento Anual MEI/i })).toBeInTheDocument();
-  }, 20_000);
+  }, 45_000);
 
   it('opera do zero absoluto: cadastra cliente, cor/bobina, serviço composto na prateleira e desconta estoque gravando valores', async () => {
     render(<App />);

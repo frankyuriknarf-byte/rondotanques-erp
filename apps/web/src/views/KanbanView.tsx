@@ -700,17 +700,35 @@ export const KanbanView: React.FC<KanbanViewProps> = ({ onNewQuote, onOpenOrder 
         data-testid="kanban-mobile-tabs"
         className="flex items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--surface)] p-1 md:hidden"
       >
-        {cols.map((col) => {
+        {cols.map((col, idx) => {
           const active = mobileCol === col.id;
           const colDelays = delayStats.byCol[col.id];
+          const handleTabKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+            let nextIdx = -1;
+            if (e.key === 'ArrowRight') nextIdx = (idx + 1) % cols.length;
+            else if (e.key === 'ArrowLeft') nextIdx = (idx - 1 + cols.length) % cols.length;
+            else if (e.key === 'Home') nextIdx = 0;
+            else if (e.key === 'End') nextIdx = cols.length - 1;
+            if (nextIdx < 0) return;
+            e.preventDefault();
+            const targetCol = cols[nextIdx];
+            if (!targetCol) return;
+            setMobileCol(targetCol.id);
+            const nextBtn = e.currentTarget.parentElement?.querySelector<HTMLButtonElement>(
+              `[data-testid="kanban-mobile-tab-${targetCol.id}"]`,
+            );
+            nextBtn?.focus();
+          };
           return (
             <button
               key={col.id}
               type="button"
               role="tab"
               aria-selected={active}
+              tabIndex={active ? 0 : -1}
               data-testid={`kanban-mobile-tab-${col.id}`}
               onClick={() => setMobileCol(col.id)}
+              onKeyDown={handleTabKeyDown}
               className={`pressable relative inline-flex h-11 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full px-2 text-xs font-semibold transition-colors duration-150 ${
                 active ? 'bg-[var(--ink)] text-white shadow-xs' : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
               }`}

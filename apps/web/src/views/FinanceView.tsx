@@ -1779,7 +1779,7 @@ export const FinanceView: React.FC = () => {
                   type="button"
                   disabled={settleBusy}
                   onClick={() => receiptInputRef.current?.click()}
-                  className="pressable inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-[11px] font-semibold text-[var(--ink)] disabled:opacity-50"
+                  className="pressable inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-[11px] font-semibold text-[var(--ink)] disabled:opacity-50 sm:h-9 sm:min-h-0"
                 >
                   <Upload className="h-3.5 w-3.5 text-[var(--accent-text)]" />
                   {settleReceiptFile ? 'Trocar arquivo' : 'Anexar imagem/PDF'}

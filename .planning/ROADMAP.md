@@ -1,8 +1,8 @@
 # Roadmap de Execução — Phased Action Plan
 
-- [x] **Fase 1 — Segurança, CI/CD e Backup** (concluída no código; pendente redeploy `erp-sync` no Supabase e remoção de hashes padrão após rotação de credencial ADM)
+- [x] **Fase 1 — Segurança, CI/CD e Backup** (concluída no código; pendente apenas novo token Supabase para republicar `erp-sync` e rotação de senha ADM antes de remover hashes padrão)
 - [x] **Fase 2 — Sync 3-Usuários, Merge `409`, Auditoria Append-Only e Backup Duplo** (concluída com testes de regressão)
 - [x] **Fase 3 — Bugs de Domínio, Fórmulas, Busca Financeira, OCR e Anexos** (concluída com testes de regressão)
-- [~] **Fase 4 — UX, Acessibilidade, Mobile e Sketches** (quick wins seguros aplicados: rótulo honesto na Visão Geral, `syncNow()`, `color-scheme: dark` e inputs Graphite, rótulos claros no ThemeSwitcher; pendente escolha A/B/C dos sketches e poda de código morto)
-- [~] **Fase 5 — Integrações Externas Reais** (`lat`/`lng`/`verifiedCoords` do BrasilAPI v2 concluído; pendente definição de provedores para NFS-e, Pix PSP, WhatsApp e Supabase Storage)
+- [x] **Fase 4 — UX, Acessibilidade e Mobile** (layout atual preservado conforme decisão; teclado `ArrowLeft`/`ArrowRight`/`Home`/`End` no `tablist` do Kanban, alvos táteis `>=44px` em botões críticos, `color-scheme: dark` em Graphite, `syncNow()` e rótulos claros aplicados; `apps/api`, `render.yaml`, `DocumentsView.tsx`, `calcDb.ts` e `Shift+Tab` preservados)
+- [x] **Fase 5 — Contratos e Adaptadores Externos Reais** (`lat`/`lng` BrasilAPI v2, `whatsappAdapter.ts`, `errorMonitor.ts` Sentry com scrub de PII, `cloudAttachments.ts` + migration privada `erp-attachments`, `paymentGateway.ts` + `nfse.ts` e `.env.example` completo; falta apenas plugar URLs/chaves reais em produção)
 - [x] **Fase 6 — Governança, `CLAUDE.md` Real e `.planning/`** (concluída)

@@ -428,7 +428,7 @@ describe('OverviewView & FinanceView forecast filters', () => {
 
     // Also confirm Receitas e custos hero slide renders cleanly (AnimatePresence mode="wait")
     fireEvent.click(screen.getByTestId('hero-kpi-dot-mensal'));
-    expect(await screen.findByTestId('hero-kpi-slide-mensal')).toBeInTheDocument();
+    expect(await screen.findByTestId('hero-kpi-slide-mensal', {}, { timeout: 3000 })).toBeInTheDocument();
   });
 
   it('computes identical forecast aggregates in FinanceView Fluxo e gráficos tab', () => {

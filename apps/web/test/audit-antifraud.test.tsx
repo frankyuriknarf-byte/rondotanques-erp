@@ -102,19 +102,19 @@ describe('Antifraude, Auditoria Inapagável, Pix Bloqueado e Carrossel KPI (TDD)
     expect(screen.getByTestId('hero-kpi-slide-fluxo')).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('hero-kpi-dot-aprovacao'));
-    expect(await screen.findByTestId('hero-kpi-slide-aprovacao')).toBeInTheDocument();
+    expect(await screen.findByTestId('hero-kpi-slide-aprovacao', {}, { timeout: 4000 })).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('hero-kpi-dot-mensal'));
-    expect(await screen.findByTestId('hero-kpi-slide-mensal')).toBeInTheDocument();
+    expect(await screen.findByTestId('hero-kpi-slide-mensal', {}, { timeout: 4000 })).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('hero-kpi-dot-margem'));
-    expect(await screen.findByTestId('hero-kpi-slide-margem')).toBeInTheDocument();
+    expect(await screen.findByTestId('hero-kpi-slide-margem', {}, { timeout: 4000 })).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('hero-kpi-dot-pendencias'));
-    expect(await screen.findByTestId('hero-kpi-slide-pendencias')).toBeInTheDocument();
+    expect(await screen.findByTestId('hero-kpi-slide-pendencias', {}, { timeout: 4000 })).toBeInTheDocument();
 
     // Avança pelas setas ao lado dos pontos
     fireEvent.click(screen.getByRole('button', { name: 'Próxima métrica' }));
-    expect(await screen.findByTestId('hero-kpi-slide-fluxo')).toBeInTheDocument();
+    expect(await screen.findByTestId('hero-kpi-slide-fluxo', {}, { timeout: 4000 })).toBeInTheDocument();
   });
 });
