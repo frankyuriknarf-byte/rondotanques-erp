@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AuthLockStage3D } from '../src/components/auth/AuthLockStage3D.js';
 import { ClayRadialGauge } from '../src/components/charts/ClayRadialGauge.js';
 import { OverviewChart } from '../src/components/charts/OverviewChart.js';
@@ -19,6 +19,8 @@ describe('Sistema Visual Dinâmico (Frost Laranja / Graphite Verde Limão), Auth
     localStorage.clear();
     document.documentElement.removeAttribute('data-theme');
   });
+
+  afterEach(cleanup);
 
   it('valida cores hex, aplica Laranja degradê no Claro e Verde Limão degradê no Preto', () => {
     expect(isValidHexColor('#FF6210')).toBe(true);
