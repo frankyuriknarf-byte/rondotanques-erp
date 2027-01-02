@@ -5,6 +5,27 @@
 /* Fonte local Poppins empacotada em public/fonts/ para uso 100% offline e em emissões A4 */
 @font-face {
   font-family: 'Poppins';
+  src: url('/fonts/Poppins-Thin.ttf') format('truetype');
+  font-weight: 100;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Poppins';
+  src: url('/fonts/Poppins-ThinItalic.ttf') format('truetype');
+  font-weight: 100;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Poppins';
+  src: url('/fonts/Poppins-ExtraLightItalic.ttf') format('truetype');
+  font-weight: 200;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Poppins';
   src: url('/fonts/Poppins-Regular.ttf') format('truetype');
   font-weight: 400;
   font-style: normal;
@@ -72,6 +93,8 @@
   --accent-glow: rgba(242, 100, 25, 0.28);
   --accent-grad: linear-gradient(135deg, #ea580c 0%, #f97316 54%, #fb923c 100%);
   --accent-grad-animated: linear-gradient(90deg, #ea580c 0%, #f97316 38%, #fb923c 58%, #ea580c 100%);
+  --wordmark-accent-grad: linear-gradient(118deg, #9a3412 0%, #c2410c 46%, #ea580c 100%);
+  --wordmark-glow: rgba(194, 65, 12, 0.28);
 
   /* Aliases compatíveis com todo o ERP (sincronizados com --accent dinâmico) */
   --lime: var(--accent);
@@ -145,6 +168,8 @@
   --accent-glow: rgba(168, 232, 24, 0.24);
   --accent-grad: linear-gradient(135deg, #c6f64f 0%, #9fe212 52%, #6ec100 100%);
   --accent-grad-animated: linear-gradient(90deg, #6ec100 0%, #9fe212 36%, #c6f64f 58%, #6ec100 100%);
+  --wordmark-accent-grad: linear-gradient(118deg, #d9ff5b 0%, #a8e818 52%, #72c800 100%);
+  --wordmark-glow: rgba(168, 232, 24, 0.28);
 
   /* Semântica adaptada para contraste Dark */
   --red: #f87171;
@@ -954,5 +979,109 @@ body {
     background: var(--lime);
     border-color: #111214;
     color: #000000;
+  }
+  .brand-wordmark-sub {
+    background-image: none;
+    color: var(--accent-text);
+  }
+}
+
+/* Wordmark principal — Poppins SemiBold (600) + Poppins Thin Italic (100) com faixa diagonal */
+@layer components {
+  .brand-wordmark {
+    display: inline-flex;
+    align-items: baseline;
+    min-width: 0;
+    font-family: 'Poppins', sans-serif;
+    line-height: 1;
+    text-transform: uppercase;
+    white-space: nowrap;
+    user-select: none;
+  }
+
+  .brand-wordmark--desktop {
+    font-size: clamp(1.12rem, 1.3vw + 0.52rem, 1.72rem);
+  }
+
+  .brand-wordmark--mobile {
+    font-size: clamp(0.76rem, 3.3vw, 1.04rem);
+  }
+
+  .brand-wordmark-row {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.28em;
+  }
+
+  .brand-wordmark-main {
+    font-weight: 600;
+    font-style: normal;
+    letter-spacing: -0.028em;
+    color: var(--ink);
+    text-rendering: geometricPrecision;
+  }
+
+  .brand-wordmark-accent-wrap {
+    position: relative;
+    display: inline-flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .brand-wordmark-sub {
+    font-weight: 100;
+    font-style: italic;
+    font-size: 0.96em;
+    letter-spacing: 0.14em;
+    padding-right: 0.18em;
+    margin-right: -0.08em;
+    color: transparent;
+    background-image: var(--wordmark-accent-grad);
+    -webkit-background-clip: text;
+    background-clip: text;
+    transform: translateX(0);
+    transition:
+      transform 280ms var(--ease-out),
+      filter 280ms var(--ease-out);
+  }
+
+  .brand-wordmark-line {
+    display: block;
+    height: 2px;
+    width: 100%;
+    margin-top: 2px;
+    border-radius: 999px;
+    background-image: var(--wordmark-accent-grad);
+    opacity: 0.9;
+    transform: skewX(-24deg) scaleX(0.46);
+    transform-origin: left center;
+    transition:
+      transform 320ms var(--ease-out),
+      opacity 240ms var(--ease-out);
+  }
+
+  .brand-wordmark--mobile .brand-wordmark-line {
+    height: 1.5px;
+    margin-top: 1px;
+    transform: skewX(-24deg) scaleX(0.58);
+  }
+
+  .brand-wordmark-trigger:hover .brand-wordmark-sub,
+  .brand-wordmark-trigger:focus-visible .brand-wordmark-sub {
+    transform: translateX(2px);
+    filter: drop-shadow(0 0 10px var(--wordmark-glow));
+  }
+
+  .brand-wordmark-trigger:hover .brand-wordmark-line,
+  .brand-wordmark-trigger:focus-visible .brand-wordmark-line {
+    opacity: 1;
+    transform: skewX(-24deg) scaleX(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brand-wordmark-sub,
+  .brand-wordmark-line {
+    transition: none;
   }
 }

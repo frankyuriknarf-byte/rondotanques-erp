@@ -24,6 +24,7 @@ import { effectiveMaterialMinStock, isOrderActive, isOrderParked, materialSaldo 
 import { todayIso } from '../../domain/dates.js';
 import { useErp } from '../../store/erpStore.js';
 import { getCloudDirty, getStoredCloudRev } from '../../store/cloudSync.js';
+import { BrandWordmark } from '../common/BrandWordmark.js';
 import { GlassContainer, GlassView } from '../ui/ExpoGlass.js';
 import { SidebarNav, type SidebarNavItem, type SidebarQuickSummary } from './SidebarNav.js';
 import { ThemeSwitcher } from './ThemeSwitcher.js';
@@ -200,9 +201,22 @@ export const AppShell: React.FC<AppShellProps> = ({
         {/* Área principal Workspace Studio com cabeçalho limpo */}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 sm:px-5">
-            <div className="flex items-center gap-2.5 text-xs">
-              <span className="text-[15px] tracking-[-0.02em] text-[var(--ink-2)]">
-                Rondotanques <strong className="font-bold text-[var(--ink)]">{activeNavMeta?.label ?? (activeTab === 'alertas' ? 'Alertas' : 'Gestão')}</strong>
+            <div className="flex min-w-0 flex-wrap items-center gap-2.5 text-xs">
+              <button
+                type="button"
+                data-testid="header-brand-wordmark"
+                onClick={() => onSelectTab('overview')}
+                aria-label={`${db.config.empresa} · Visão Geral`}
+                title={`${db.config.empresa} · Visão Geral`}
+                className="brand-wordmark-trigger pressable hidden shrink-0 items-center rounded-xl py-0.5 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] md:inline-flex"
+              >
+                <BrandWordmark companyName={db.config.empresa} variant="desktop" />
+              </button>
+              <span className="hidden h-6 items-center rounded-full border border-[var(--line)] bg-[var(--surface)]/85 px-2.5 text-[11px] font-semibold tracking-tight whitespace-nowrap text-[var(--ink-2)] md:inline-flex">
+                {activeNavMeta?.label ?? (activeTab === 'alertas' ? 'Alertas' : 'Gestão')}
+              </span>
+              <span className="text-[15px] font-bold tracking-[-0.02em] text-[var(--ink)] md:hidden">
+                {activeNavMeta?.label ?? (activeTab === 'alertas' ? 'Alertas' : 'Gestão')}
               </span>
               <button
                 type="button"

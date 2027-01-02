@@ -530,11 +530,14 @@ describe('FinanceView monthly reset, carryover alerts, history filters, and Pix 
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 
-    const savedDb = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') as ErpDatabase;
-    const settled = savedDb.financeiro.find((f) => f.id === 'fin-rec-cur-open-pix');
-    expect(settled?.pago).toBe(true);
-    expect(settled?.comprovanteNome).toBe('comprovante-pix.pdf');
-    expect(settled?.comprovanteAnexoId).toBeTruthy();
+    let settled: ErpDatabase['financeiro'][number] | undefined;
+    await waitFor(() => {
+      const savedDb = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') as ErpDatabase;
+      settled = savedDb.financeiro.find((f) => f.id === 'fin-rec-cur-open-pix');
+      expect(settled?.pago).toBe(true);
+      expect(settled?.comprovanteNome).toBe('comprovante-pix.pdf');
+      expect(settled?.comprovanteAnexoId).toBeTruthy();
+    });
 
     if (settled?.comprovanteAnexoId) {
       const payload = await loadAttachmentPayload(settled.comprovanteAnexoId);

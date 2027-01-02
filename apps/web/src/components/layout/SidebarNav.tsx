@@ -16,6 +16,7 @@ import {
 import { ORBITAL_EMBLEM_PATH_DS, ORBITAL_EMBLEM_VIEWBOX } from '../../domain/brandLogo.js';
 import { PERFIS } from '../../domain/constants.js';
 import type { ErpUser } from '../../domain/types.js';
+import { BrandWordmark } from '../common/BrandWordmark.js';
 
 export interface SidebarNavItem {
   id: string;
@@ -437,9 +438,12 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
           </svg>
         </button>
 
-        <span className="truncate text-xs font-semibold tracking-tight text-[var(--ink)] md:hidden">
-          {companyName}
-        </span>
+        <BrandWordmark
+          companyName={companyName}
+          variant="mobile"
+          includeSrLabel
+          className="md:hidden"
+        />
 
         <div className="mt-1 hidden h-px w-8 bg-[var(--line)] md:block" />
       </div>
