@@ -439,11 +439,11 @@
   background: conic-gradient(
     from var(--logo-angle),
     #c8ff4a 0deg,
-    #38bdf8 62deg,
+    #6ee7b7 60deg,
     #ffffff 108deg,
-    #c084fc 160deg,
-    #ff7a18 218deg,
-    #99e619 292deg,
+    #fde047 162deg,
+    #84cc16 226deg,
+    #ecfccb 292deg,
     #c8ff4a 360deg
   );
 }
