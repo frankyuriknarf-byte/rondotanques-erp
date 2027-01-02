@@ -3,17 +3,13 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   AlertTriangle,
   ArrowRight,
-  ArrowUpRight,
   BarChart2,
   Calendar,
   Check,
-  ChevronLeft,
-  ChevronRight,
   Clock,
   Layers,
   RefreshCw,
   Search,
-  Sparkles,
 } from 'lucide-react';
 import { calcOrderTotals, isNfPending, isOrderActive, isOrderLate, isOrderParked, orderCode } from '../domain/calc.js';
 import { buildOverviewTimeline, type CustomDateRange, type OverviewPeriod } from '../domain/chartData.js';
@@ -22,8 +18,8 @@ import { formatBrl, formatNum } from '../domain/money.js';
 import type { FinancialEntry } from '../domain/types.js';
 import { useErp } from '../store/erpStore.js';
 import { useApprovalAuthorizer } from '../components/orders/ApprovalAuthorizerModal.js';
-import { ClayRadialGauge } from '../components/charts/ClayRadialGauge.js';
 import { OverviewChart } from '../components/charts/OverviewChart.js';
+import { FlowPulseCard } from '../components/overview/FlowPulseCard.js';
 import { GlassContainer, GlassView } from '../components/ui/ExpoGlass.js';
 
 interface OverviewViewProps {
@@ -165,7 +161,6 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   const [forecastFrom, setForecastFrom] = useState(() => `${todayIso().slice(0, 7)}-01`);
   const [forecastTo, setForecastTo] = useState(() => getMonthRange(todayIso().slice(0, 7)).toIso);
   const [accountingOpen, setAccountingOpen] = useState(true);
-  const [kpiSlide, setKpiSlide] = useState(0);
   const [listTab, setListTab] = useState<'ativos' | 'pausados' | 'orcamentos'>('ativos');
   const [approvingIds, setApprovingIds] = useState<ReadonlySet<string>>(() => new Set());
   const [spinning, setSpinning] = useState(false);
@@ -274,94 +269,6 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       pipelineCycleTotal,
     };
   }, [db]);
-
-  const heroSlides = useMemo(() => {
-    const onTimePct =
-      metrics.activeOrders.length > 0
-        ? Math.max(0, Math.min(100, Math.round(((metrics.activeOrders.length - metrics.lateCount) / metrics.activeOrders.length) * 100)))
-        : 100;
-    const flowPct =
-      metrics.validOrders.length > 0
-        ? Math.round((metrics.approvedOrders.length / metrics.validOrders.length) * 100)
-        : 0;
-    const criticalAlerts = alerts.filter((a) => a.sev === 'critico').length;
-
-    return [
-      {
-        id: 'fluxo',
-        title: 'Pedidos no fluxo',
-        percent: flowPct,
-        valueLabel: String(metrics.approvedOrders.length),
-        caption: 'aprovados',
-        badge: formatBrl(metrics.totalRevenueCents),
-        badgeCaption: 'receita aprovada',
-        rows: [
-          { label: 'Em produção / entrega', value: String(metrics.activeOrders.length) },
-          { label: 'Orçamentos abertos', value: String(metrics.quotes.length) },
-          { label: 'Notas pendentes', value: String(metrics.nfPendCount) },
-        ],
-      },
-      {
-        id: 'aprovacao',
-        title: 'Taxa de aprovação',
-        percent: metrics.approvalRate,
-        valueLabel: `${formatNum(metrics.approvalRate, 0)}%`,
-        caption: 'aprovados',
-        badge: `${metrics.approvedOrders.length}/${Math.max(1, db.pedidos.length)}`,
-        badgeCaption: 'sobre total lançado',
-        rows: [
-          { label: 'Aprovados ativos', value: String(metrics.approvedOrders.length) },
-          { label: 'Orçamentos em análise', value: String(metrics.quotes.length) },
-          { label: 'Taxa de aprovação', value: `${formatNum(metrics.approvalRate, 1)}%` },
-        ],
-      },
-      {
-        id: 'mensal',
-        title: 'Receitas e custos',
-        percent: Math.max(0, Math.min(100, Math.round(forecast.margemPrevistaPct))),
-        valueLabel: `${Math.round(forecast.margemPrevistaPct)}%`,
-        caption: 'margem prev.',
-        badge: formatBrl(forecast.resultadoLiquidoPrevistoCents),
-        badgeCaption: forecast.label,
-        rows: [
-          { label: 'Receitas realizadas / prev.', value: `${formatBrl(forecast.receitasRealizadasCents)} / ${formatBrl(forecast.receitasPrevistasCents)}` },
-          { label: 'Custos realizados / prev.', value: `${formatBrl(forecast.custosRealizadosCents)} / ${formatBrl(forecast.custosPrevistosCents)}` },
-          { label: 'Resultado líquido previsto', value: formatBrl(forecast.resultadoLiquidoPrevistoCents) },
-        ],
-      },
-      {
-        id: 'margem',
-        title: 'Margem de lucro real',
-        percent: metrics.avgMargin,
-        valueLabel: `${formatNum(metrics.avgMargin, 0)}%`,
-        caption: 'margem média',
-        badge: formatBrl(metrics.totalRevenueCents),
-        badgeCaption: 'base aprovada',
-        rows: [
-          { label: 'Margem média', value: `${formatNum(metrics.avgMargin, 1)}%` },
-          { label: 'Receita recebida', value: formatBrl(timeline.accounting.receitaRecebidaCents) },
-          { label: 'Excluídos (equip.)', value: formatBrl(timeline.accounting.excluidosNaoAdesivosCents) },
-        ],
-      },
-      {
-        id: 'pendencias',
-        title: 'Prazos e pendências',
-        percent: onTimePct,
-        valueLabel: `${onTimePct}%`,
-        caption: 'no prazo',
-        badge: `${alerts.length} alerta(s)`,
-        badgeCaption: `${criticalAlerts} crítico(s)`,
-        rows: [
-          { label: 'Atrasos ativos', value: String(metrics.lateCount) },
-          { label: 'Notas pendentes', value: String(metrics.nfPendCount) },
-          { label: 'Alertas críticos', value: String(criticalAlerts) },
-        ],
-      },
-    ];
-  }, [alerts, db.pedidos.length, forecast, metrics, timeline]);
-
-  const safeSlideIdx = kpiSlide % heroSlides.length;
-  const activeSlide = heroSlides[safeSlideIdx] ?? heroSlides[0];
 
   const listItems = useMemo(() => {
     const source =
@@ -571,101 +478,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       {/* Hero Bento Card: Pedidos & Fluxo em largura total (calendário movido para a Roda de Atalhos Shift+Tab) */}
       <div>
       <section className="studio-panel min-w-0 rounded-[26px] p-5">
-        <div className="grid gap-6 lg:grid-cols-[290px_minmax(0,1fr)]">
-          {/* Coluna de KPIs com dial radial + pontos para navegar entre métricas reais */}
-          <div className="flex min-w-0 flex-col justify-between border-b border-[var(--line)] pb-4 lg:border-r lg:border-b-0 lg:pr-6 lg:pb-0">
-            <div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="truncate text-[13px] font-medium text-[var(--ink-2)]">
-                  {activeSlide?.title ?? 'Pedidos no fluxo'}
-                </span>
-                <span className="clay-nav-active-pill inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold text-[var(--ink-2)]">
-                  <Sparkles className="h-3 w-3 text-[var(--accent-text)]" />
-                  Tempo real
-                </span>
-              </div>
-
-              <div className="lunar-dot-display mt-2.5 flex flex-col items-center rounded-2xl p-4">
-                <AnimatePresence mode="wait" initial={false}>
-                  {activeSlide ? (
-                    <motion.div
-                      key={activeSlide.id}
-                      data-testid={`hero-kpi-slide-${activeSlide.id}`}
-                      initial={shouldReduceMotion ? false : { opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -4 }}
-                      transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-                      className="flex w-full flex-col items-center"
-                    >
-                      <ClayRadialGauge
-                        percent={activeSlide.percent}
-                        valueLabel={activeSlide.valueLabel}
-                        caption={activeSlide.caption}
-                        ariaLabel={`${activeSlide.title}: ${activeSlide.valueLabel} ${activeSlide.caption}`}
-                      />
-                      <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5">
-                        <span className="expo-glass-lime num inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold">
-                          <ArrowUpRight className="h-3 w-3" />
-                          {activeSlide.badge}
-                        </span>
-                        <span className="text-[11px] text-[var(--ink-3)]">{activeSlide.badgeCaption}</span>
-                      </div>
-                    </motion.div>
-                  ) : null}
-                </AnimatePresence>
-
-                {/* Pontos de navegação entre abas do dial (Pedidos / Aprovação / Receitas / Margem / Pendências) */}
-                <div className="mt-3.5 flex w-full items-center justify-between gap-2 border-t border-[var(--line)] pt-2.5">
-                  <button
-                    type="button"
-                    aria-label="Métrica anterior"
-                    onClick={() => setKpiSlide((prev) => (prev - 1 + heroSlides.length) % heroSlides.length)}
-                    className="tactile-circle-btn grid h-7 w-7 place-items-center rounded-full"
-                  >
-                    <ChevronLeft className="h-3.5 w-3.5" />
-                  </button>
-                  <div className="flex items-center gap-1.5" role="group" aria-label="Alternar indicador principal">
-                    {heroSlides.map((slide, idx) => {
-                      const active = idx === safeSlideIdx;
-                      return (
-                        <button
-                          key={slide.id}
-                          type="button"
-                          data-testid={`hero-kpi-dot-${slide.id}`}
-                          aria-label={slide.title}
-                          aria-pressed={active}
-                          title={slide.title}
-                          onClick={() => setKpiSlide(idx)}
-                          className={`pressable h-2 rounded-full transition-[width,background-color] duration-200 ${
-                            active
-                              ? 'w-5 bg-[var(--accent)] shadow-[0_0_8px_var(--accent-glow)]'
-                              : 'w-2 bg-[var(--ink-mark)]/45 hover:bg-[var(--ink-2)]'
-                          }`}
-                        />
-                      );
-                    })}
-                  </div>
-                  <button
-                    type="button"
-                    aria-label="Próxima métrica"
-                    onClick={() => setKpiSlide((prev) => (prev + 1) % heroSlides.length)}
-                    className="tactile-circle-btn grid h-7 w-7 place-items-center rounded-full"
-                  >
-                    <ChevronRight className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            <dl className="mt-4 space-y-2 border-t border-[var(--line)] pt-3 text-xs">
-              {(activeSlide?.rows ?? []).map((row) => (
-                <div key={row.label} className="flex items-center justify-between gap-2">
-                  <dt className="truncate text-[var(--ink-3)]">{row.label}</dt>
-                  <dd className="num shrink-0 font-semibold text-[var(--ink)]">{row.value}</dd>
-                </div>
-              ))}
-            </dl>
-          </div>
+        <div className="grid gap-6 lg:grid-cols-[316px_minmax(0,1fr)]">
+          {/* Coluna de KPIs inteligente ("Estamos indo bem?") com reinício mensal e autonomia de período */}
+          <FlowPulseCard db={db} alerts={alerts} onNavigate={onNavigate} />
 
           {/* Gráfico único em curva contínua adaptativo ao período */}
           <div className="min-w-0 overflow-hidden">
