@@ -11,6 +11,7 @@ import { computeCoilUnitCostCents, lotCoilPriceCents } from '../../domain/stockS
 import type { InvoiceAttachmentMeta, Material } from '../../domain/types.js';
 import { useErp } from '../../store/erpStore.js';
 import { useSecurityConfirm } from '../auth/SecurityConfirmModal.js';
+import { TactileToggle } from '../common/TactileToggle.js';
 import { InvoiceAttachmentAndOcrTab } from '../fiscal/InvoiceAttachmentAndOcrTab.js';
 import { Modal } from '../ui/Overlays.js';
 
@@ -419,15 +420,17 @@ export const MaterialColorModal: React.FC<MaterialColorModalProps> = ({
 
         {!editingMaterial ? (
           <div className="space-y-2 rounded-xl border border-dashed border-[var(--line-strong)] p-3">
-            <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-[var(--ink)]">
-              <input
-                type="checkbox"
+            <div className="flex items-center gap-2.5 text-xs font-medium text-[var(--ink)]">
+              <TactileToggle
+                id="stock-criar-lote-inicial"
                 checked={criarLoteInicial}
-                onChange={(e) => setCriarLoteInicial(e.target.checked)}
-                className="h-4 w-4 accent-[var(--ink)]"
+                onChange={setCriarLoteInicial}
+                aria-label="Registrar entrada desta bobina no estoque agora"
               />
-              Já registrar a entrada desta bobina ({formatNum(parsedLen, 2)} {unidade} · {formatBrl(parsedCoilCents)}) no estoque agora
-            </label>
+              <label htmlFor="stock-criar-lote-inicial" className="cursor-pointer">
+                Já registrar a entrada desta bobina ({formatNum(parsedLen, 2)} {unidade} · {formatBrl(parsedCoilCents)}) no estoque agora
+              </label>
+            </div>
             {criarLoteInicial ? (
               <div className="grid gap-3 pt-1 sm:grid-cols-2">
                 <label className="block">

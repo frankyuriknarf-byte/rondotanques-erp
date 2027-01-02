@@ -28,6 +28,7 @@ import { formatBrl } from '../domain/money.js';
 import type { ErpDatabase, ManchesterColor, Order } from '../domain/types.js';
 import { useErp } from '../store/erpStore.js';
 import { useSecurityConfirm } from '../components/auth/SecurityConfirmModal.js';
+import { TactileToggle } from '../components/common/TactileToggle.js';
 import { NfseEmissionModal } from '../components/fiscal/NfseEmissionModal.js';
 import { evaluateNfseEligibility } from '../domain/nfse.js';
 import { useContextMenu } from '../components/common/ContextMenu.js';
@@ -517,19 +518,19 @@ export const KanbanView: React.FC<KanbanViewProps> = ({ onNewQuote, onOpenOrder 
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
           {periodMode === 'currentMonth' ? (
-            <label className="inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--surface-muted)] px-3 py-1 text-[11.5px] font-medium text-[var(--ink-2)] select-none">
-              <input
-                type="checkbox"
+            <div className="inline-flex min-h-9 items-center gap-2.5 rounded-full border border-[var(--line)] bg-[var(--surface-muted)] py-1 pr-3 pl-1.5 text-[11.5px] font-medium text-[var(--ink-2)] select-none">
+              <TactileToggle
+                id="kanban-include-prev-open"
                 checked={includePrevOpen}
-                onChange={(e) => setIncludePrevOpen(e.target.checked)}
+                onChange={setIncludePrevOpen}
                 data-testid="kanban-include-prev-open"
-                className="h-3.5 w-3.5 accent-[var(--accent)]"
+                aria-label="Incluir abertos de meses anteriores"
               />
-              <span>
+              <label htmlFor="kanban-include-prev-open" className="cursor-pointer">
                 <span className="sm:hidden">Abertos de meses ant.</span>
                 <span className="hidden sm:inline">Incluir abertos de meses anteriores</span>
-              </span>
-            </label>
+              </label>
+            </div>
           ) : null}
           <span className="hidden text-[11px] text-[var(--ink-3)] sm:inline">
             {periodBounds ? `Janela: ${periodBounds.label} (até 23:59:59)` : 'Todo o histórico'}

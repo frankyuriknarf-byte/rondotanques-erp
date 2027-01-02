@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Contrast, Moon, Sun } from 'lucide-react';
+import { Contrast } from 'lucide-react';
+import { TactileToggle } from '../common/TactileToggle.js';
 import { ACCENT_PRESETS, type AccentPreset, useTheme } from '../../store/useTheme.js';
 
 const PRESET_KEYS: readonly AccentPreset[] = ['dynamic', 'obsidian', 'steel', 'silver'];
@@ -32,17 +33,16 @@ export const ThemeSwitcher: React.FC = () => {
   const isDark = prefs.mode === 'graphite';
 
   return (
-    <div className="relative inline-flex items-center gap-1.5" ref={popRef}>
-      <button
-        type="button"
+    <div className="relative inline-flex items-center gap-2" ref={popRef}>
+      <TactileToggle
+        variant="theme"
+        size="sm"
+        checked={!isDark}
+        onChange={toggleMode}
         data-testid="theme-mode-toggle"
-        onClick={toggleMode}
         aria-label={isDark ? 'Alternar para modo claro (Laranja)' : 'Alternar para modo escuro (Verde Limão)'}
         title={isDark ? 'Modo Claro (Laranja)' : 'Modo Escuro (Verde Limão)'}
-        className="tactile-circle-btn inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full"
-      >
-        {isDark ? <Sun className="h-3.5 w-3.5 text-[var(--accent)]" strokeWidth={1.75} /> : <Moon className="h-3.5 w-3.5" strokeWidth={1.75} />}
-      </button>
+      />
 
       <button
         type="button"

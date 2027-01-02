@@ -119,70 +119,6 @@
   transform: scale(0.93);
 }
 
-/* Ref. One Clay (AQP0YTFXZP): Interruptor fosco com halo de sinal e polegar elevado */
-.tactile-switch {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  width: 46px;
-  height: 26px;
-  padding: 3px;
-  border-radius: 9999px;
-  background: var(--surface-recessed);
-  border: 1px solid rgba(255, 255, 255, 0.65);
-  box-shadow:
-    inset 2px 2px 5px var(--clay-sh-deep),
-    inset -2px -2px 4px var(--clay-hi);
-  transition:
-    background 240ms var(--ease-clay),
-    border-color 220ms var(--ease-clay),
-    box-shadow 260ms var(--ease-clay);
-}
-
-:root[data-theme='graphite'] .tactile-switch {
-  background: #101216;
-  border-color: rgba(255, 255, 255, 0.08);
-  box-shadow:
-    inset 2px 2px 5px rgba(0, 0, 0, 0.65),
-    inset -1px -1px 3px rgba(255, 255, 255, 0.04);
-}
-
-.tactile-switch[data-checked='true'] {
-  background: var(--accent-grad);
-  border-color: transparent;
-  box-shadow:
-    inset 1px 1px 3px rgba(0, 0, 0, 0.16),
-    0 0 0 3px var(--accent-soft),
-    0 6px 16px -4px var(--accent-glow);
-}
-
-.tactile-switch-thumb {
-  width: 20px;
-  height: 20px;
-  border-radius: 9999px;
-  background: linear-gradient(145deg, #ffffff, #e8ebef);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 1),
-    0 3px 8px -1px rgba(14, 14, 16, 0.24);
-  transform: translateX(0);
-  transition: transform 280ms var(--ease-clay);
-}
-
-:root[data-theme='graphite'] .tactile-switch-thumb {
-  background: linear-gradient(145deg, #2c313a, #191c22);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.14),
-    0 3px 8px -1px rgba(0, 0, 0, 0.72);
-}
-
-:root[data-theme='graphite'] .tactile-switch[data-checked='true'] .tactile-switch-thumb {
-  background: linear-gradient(145deg, #1b1f25, #0c0e11);
-}
-
-.tactile-switch[data-checked='true'] .tactile-switch-thumb {
-  transform: translateX(20px);
-}
-
 /* Barras de Pipeline em cápsula rebaixada (ref. AQP0YTFXZP) */
 .clay-pipeline-track {
   background: var(--surface-recessed);
@@ -888,4 +824,304 @@
   letter-spacing: -0.04em;
   line-height: 0.98;
   font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* =========================================================================
+   TACTILE KNURLED TOGGLE (Ref.: Yodiz® Life x MXSC — 78db8c7e402689f02b82142e47270fce)
+   Anel metálico externo, cavidade côncava com | / ○ gravados e botão
+   circular recartilhado em pirâmides de diamante via CSS puro.
+   Frost (Claro): Laranja / Cinza fosco · Graphite (Escuro): Verde Limão / Grafite.
+   ========================================================================= */
+.tactile-switch {
+  --sw-w: 50px;
+  --sw-h: 28px;
+  --sw-pad: 2px;
+  --sw-knob: 22px;
+  --sw-travel: calc(var(--sw-w) - var(--sw-pad) * 2 - var(--sw-knob) - 2px);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--sw-w);
+  height: var(--sw-h);
+  padding: 0;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  cursor: pointer;
+  flex-shrink: 0;
+  -webkit-tap-highlight-color: transparent;
+  outline: none;
+  transition-property: transform, opacity;
+  transition-duration: 180ms;
+  transition-timing-function: var(--ease-clay);
+}
+
+.tactile-switch[data-size='md'] {
+  --sw-w: 60px;
+  --sw-h: 34px;
+  --sw-pad: 2.5px;
+  --sw-knob: 27px;
+  --sw-travel: calc(var(--sw-w) - var(--sw-pad) * 2 - var(--sw-knob) - 2px);
+}
+
+/* Área de toque confortável (>=44px vertical) sem ultrapassar scrollWidth */
+.tactile-switch::after {
+  content: '';
+  position: absolute;
+  inset: -8px 0;
+  border-radius: 9999px;
+}
+
+.tactile-switch:focus-visible .tactile-switch-bezel {
+  box-shadow:
+    0 0 0 2.5px var(--accent),
+    0 4px 10px -4px rgba(17, 18, 20, 0.28);
+}
+
+.tactile-switch:disabled {
+  cursor: not-allowed;
+  opacity: 0.52;
+}
+
+.tactile-switch-bezel {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: var(--sw-pad);
+  border-radius: 9999px;
+  background: linear-gradient(180deg, #b8b3b0 0%, #dcd9d7 42%, #f4f2f0 100%);
+  box-shadow:
+    0 2px 5px -2px rgba(17, 18, 20, 0.28),
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.85);
+  transition-property: box-shadow, background;
+  transition-duration: 240ms;
+  transition-timing-function: var(--ease-clay);
+}
+
+:root[data-theme='graphite'] .tactile-switch-bezel {
+  background: linear-gradient(180deg, #2b2f38 0%, #3d424d 50%, #23272e 100%);
+  box-shadow:
+    0 2px 6px -2px rgba(0, 0, 0, 0.72),
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.14);
+}
+
+.tactile-switch-track {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 9999px;
+  overflow: hidden;
+  background: linear-gradient(180deg, #5d5f63 0%, #6f7277 56%, #76787d 100%);
+  box-shadow:
+    inset 0 3px 6px rgba(15, 16, 19, 0.5),
+    inset 0 1px 2px rgba(0, 0, 0, 0.42),
+    inset 0 -1.5px 2px rgba(255, 255, 255, 0.14);
+  transition-property: background, box-shadow;
+  transition-duration: 260ms;
+  transition-timing-function: var(--ease-clay);
+}
+
+:root[data-theme='graphite'] .tactile-switch-track {
+  background: linear-gradient(180deg, #16191f 0%, #232730 62%, #2b303a 100%);
+  box-shadow:
+    inset 0 3px 7px rgba(0, 0, 0, 0.78),
+    inset 0 -1px 2px rgba(255, 255, 255, 0.08);
+}
+
+/* Estado LIGADO — Frost: Laranja tátil / Graphite: Verde Limão */
+.tactile-switch[data-checked='true'] .tactile-switch-track {
+  background:
+    linear-gradient(180deg, rgba(164, 62, 0, 0.34) 0%, rgba(255, 255, 255, 0) 42%),
+    var(--accent-grad);
+  box-shadow:
+    inset 0 3px 7px rgba(96, 36, 0, 0.48),
+    inset 0 1px 2px rgba(96, 36, 0, 0.34),
+    inset 0 -1.5px 2.5px rgba(255, 224, 186, 0.35);
+}
+
+:root[data-theme='graphite'] .tactile-switch[data-checked='true'] .tactile-switch-track {
+  background:
+    linear-gradient(180deg, rgba(38, 66, 0, 0.38) 0%, rgba(255, 255, 255, 0) 44%),
+    var(--accent-grad);
+  box-shadow:
+    inset 0 3px 7px rgba(22, 42, 0, 0.56),
+    inset 0 -1px 2px rgba(226, 255, 160, 0.32);
+}
+
+/* Variante Tema (Claro/Escuro): no Escuro exibe brilho sutil limão na cavidade e anel */
+:root[data-theme='graphite'] .tactile-switch[data-variant='theme'] .tactile-switch-bezel {
+  box-shadow:
+    0 0 0 1px rgba(176, 255, 46, 0.32),
+    0 2px 10px -2px var(--accent-glow),
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.16);
+}
+
+:root[data-theme='graphite'] .tactile-switch[data-variant='theme'] .tactile-switch-glyph-off {
+  border-color: rgba(176, 255, 46, 0.72);
+  box-shadow:
+    0 0 5px var(--accent-glow),
+    inset 0 1px 1px rgba(0, 0, 0, 0.45);
+}
+
+/* Glifos em baixo-relevo (| ligado à esquerda, ○ desligado à direita) */
+.tactile-switch-glyph {
+  position: absolute;
+  top: 50%;
+  pointer-events: none;
+  transform: translateY(-50%);
+  transition-property: opacity, border-color, box-shadow;
+  transition-duration: 200ms;
+  transition-timing-function: var(--ease-clay);
+}
+
+.tactile-switch-glyph-on {
+  left: 7px;
+  width: 2.5px;
+  height: 9px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.34);
+  box-shadow:
+    inset 0 1px 1px rgba(0, 0, 0, 0.32),
+    0 1px 0 rgba(255, 255, 255, 0.25);
+  opacity: 0;
+}
+
+.tactile-switch[data-size='md'] .tactile-switch-glyph-on {
+  left: 9px;
+  height: 11px;
+}
+
+.tactile-switch[data-checked='true'] .tactile-switch-glyph-on {
+  opacity: 1;
+}
+
+:root[data-theme='graphite'] .tactile-switch[data-checked='true'] .tactile-switch-glyph-on {
+  background: rgba(14, 22, 4, 0.48);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.tactile-switch-glyph-off {
+  right: 6.5px;
+  width: 9px;
+  height: 9px;
+  border-radius: 9999px;
+  border: 1.5px solid rgba(255, 255, 255, 0.24);
+  box-shadow:
+    inset 0 1px 1px rgba(0, 0, 0, 0.42),
+    0 1px 0 rgba(255, 255, 255, 0.14);
+  opacity: 1;
+}
+
+.tactile-switch[data-size='md'] .tactile-switch-glyph-off {
+  right: 8px;
+  width: 11px;
+  height: 11px;
+}
+
+.tactile-switch[data-checked='true'] .tactile-switch-glyph-off {
+  opacity: 0;
+}
+
+/* Polegar metálico circular recartilhado */
+.tactile-switch-thumb {
+  position: absolute;
+  top: 50%;
+  left: 1px;
+  display: grid;
+  place-items: center;
+  width: var(--sw-knob);
+  height: var(--sw-knob);
+  padding: 2.5px;
+  border-radius: 9999px;
+  background: linear-gradient(155deg, #f0eeec 0%, #c8c4c1 54%, #a8a39f 100%);
+  box-shadow:
+    0 2px 5px rgba(0, 0, 0, 0.42),
+    0 1px 2px rgba(0, 0, 0, 0.34),
+    inset 0 1px 1px rgba(255, 255, 255, 0.92),
+    inset 0 -1px 1.5px rgba(70, 62, 58, 0.38);
+  transform: translate3d(0, -50%, 0);
+  transition-property: transform, box-shadow;
+  transition-duration: 280ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.tactile-switch[data-size='md'] .tactile-switch-thumb {
+  padding: 3px;
+}
+
+.tactile-switch[data-checked='true'] .tactile-switch-thumb {
+  transform: translate3d(var(--sw-travel), -50%, 0);
+}
+
+.tactile-switch:active:not(:disabled) .tactile-switch-thumb {
+  transform: translate3d(0, -50%, 0) scaleX(1.06) scaleY(0.95);
+}
+
+.tactile-switch[data-checked='true']:active:not(:disabled) .tactile-switch-thumb {
+  transform: translate3d(var(--sw-travel), -50%, 0) scaleX(1.06) scaleY(0.95);
+}
+
+:root[data-theme='graphite'] .tactile-switch-thumb {
+  background: linear-gradient(155deg, #f3f4f6 0%, #c2c5cb 52%, #8e939c 100%);
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.68),
+    inset 0 1px 1px rgba(255, 255, 255, 0.88),
+    inset 0 -1px 1.5px rgba(30, 32, 36, 0.45);
+}
+
+/* Textura geométrica recartilhada (pirâmides de diamante em CSS puro, sem imagem externa) */
+.tactile-switch-knurl {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 9999px;
+  background-color: #dcd9d7;
+  background-image:
+    linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.78) 25%,
+      transparent 25%,
+      transparent 50%,
+      rgba(120, 114, 110, 0.24) 50%,
+      rgba(120, 114, 110, 0.24) 75%,
+      transparent 75%,
+      transparent
+    ),
+    linear-gradient(
+      45deg,
+      rgba(110, 104, 100, 0.2) 25%,
+      transparent 25%,
+      transparent 50%,
+      rgba(255, 255, 255, 0.62) 50%,
+      rgba(255, 255, 255, 0.62) 75%,
+      transparent 75%,
+      transparent
+    );
+  background-size: 3px 3px;
+  box-shadow:
+    inset 0 1px 2px rgba(90, 82, 78, 0.28),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.7);
+}
+
+.tactile-switch[data-size='md'] .tactile-switch-knurl {
+  background-size: 3.5px 3.5px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tactile-switch,
+  .tactile-switch-bezel,
+  .tactile-switch-track,
+  .tactile-switch-glyph,
+  .tactile-switch-thumb {
+    transition-duration: 0.01ms !important;
+  }
+  .tactile-switch:active:not(:disabled) .tactile-switch-thumb {
+    transform: translate3d(0, -50%, 0);
+  }
+  .tactile-switch[data-checked='true']:active:not(:disabled) .tactile-switch-thumb {
+    transform: translate3d(var(--sw-travel), -50%, 0);
+  }
 }

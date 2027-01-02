@@ -14,6 +14,7 @@ import { ClientServiceHistoryModal } from '../components/clients/ClientServiceHi
 import { useSecurityConfirm } from '../components/auth/SecurityConfirmModal.js';
 import { useContextMenu } from '../components/common/ContextMenu.js';
 import { useEntityInactivation } from '../components/common/InactivateEntityModal.js';
+import { TactileToggle } from '../components/common/TactileToggle.js';
 import { VehiclePlatesBadge } from '../components/common/VehiclePlatesBadge.js';
 import { Drawer } from '../components/ui/Overlays.js';
 
@@ -155,14 +156,17 @@ export const ClientsView: React.FC<ClientsViewProps> = ({ onOpenOrder }) => {
           />
         </div>
         {subtab === 'veiculos' ? (
-          <label className="inline-flex items-center gap-2 text-xs text-[var(--ink-2)]">
-            <input
-              type="checkbox"
+          <div className="inline-flex items-center gap-2.5 text-xs text-[var(--ink-2)]">
+            <TactileToggle
+              id="clients-show-inactive-vehicles"
               checked={showInactiveVehicles}
-              onChange={(e) => setShowInactiveVehicles(e.target.checked)}
+              onChange={setShowInactiveVehicles}
+              aria-label="Exibir veículos inativos"
             />
-            Exibir veículos inativos
-          </label>
+            <label htmlFor="clients-show-inactive-vehicles" className="cursor-pointer">
+              Exibir veículos inativos
+            </label>
+          </div>
         ) : null}
       </div>
 

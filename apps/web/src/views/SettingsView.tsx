@@ -6,6 +6,7 @@ import { daysSinceTs, formatDateBr, formatDateTimeBr, isoOfTs, todayIso } from '
 import { buildRecoveryKeyPdfHtml } from '../domain/documents.js';
 import type { AutoBackupUnit, UserRole } from '../domain/types.js';
 import { useSecurityConfirm } from '../components/auth/SecurityConfirmModal.js';
+import { TactileToggle } from '../components/common/TactileToggle.js';
 import { PrintPreviewModal, type PrintDocumentPayload } from '../components/print/PrintPreviewModal.js';
 import { validatePasswordComplexity } from '../store/authService.js';
 import { useErp } from '../store/erpStore.js';
@@ -839,14 +840,18 @@ export const SettingsView: React.FC = () => {
             </div>
 
             <div className="grid gap-3 sm:grid-cols-3">
-              <label className="flex items-center gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface-muted)] px-3 py-2 font-medium text-[var(--ink)]">
-                <input
-                  type="checkbox"
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--line)] bg-[var(--surface-muted)] px-3 py-2 font-medium text-[var(--ink)]">
+                <label htmlFor="settings-autobackup-toggle" className="cursor-pointer">
+                  Backup automático ativo
+                </label>
+                <TactileToggle
+                  id="settings-autobackup-toggle"
                   checked={autoBkEnabled}
-                  onChange={(e) => setAutoBkEnabled(e.target.checked)}
+                  onChange={setAutoBkEnabled}
+                  aria-label="Backup automático ativo"
+                  data-testid="settings-autobackup-toggle"
                 />
-                <span>Backup automático ativo</span>
-              </label>
+              </div>
               <label className="block">
                 <span className="mb-1 block text-[var(--ink-2)]">A cada</span>
                 <input

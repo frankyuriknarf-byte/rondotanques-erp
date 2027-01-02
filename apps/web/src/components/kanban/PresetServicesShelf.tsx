@@ -8,6 +8,7 @@ import { activeMaterialSaldo, fifoEstimateForMaterial, getProductMaterialsSpec }
 import type { Order, OrderItem, PaymentConditionKey, Product } from '../../domain/types.js';
 import { useErp } from '../../store/erpStore.js';
 import { useContextMenu } from '../common/ContextMenu.js';
+import { TactileToggle } from '../common/TactileToggle.js';
 import { useApprovalAuthorizer } from '../orders/ApprovalAuthorizerModal.js';
 import { Modal } from '../ui/Overlays.js';
 import { PresetServiceModal } from './PresetServiceModal.js';
@@ -677,26 +678,30 @@ export const PresetServicesShelf: React.FC<PresetServicesShelfProps> = ({
                   })}
                 </div>
                 {Object.keys(materialOverrides).length > 0 ? (
-                  <label className="flex cursor-pointer items-center gap-2 text-[11px] font-medium text-[var(--ink-2)]">
-                    <input
-                      type="checkbox"
+                  <div className="flex items-center gap-2.5 text-[11px] font-medium text-[var(--ink-2)]">
+                    <TactileToggle
+                      id="preset-save-swap-default"
                       checked={saveSwapAsDefault}
-                      onChange={(e) => setSaveSwapAsDefault(e.target.checked)}
-                      className="h-3.5 w-3.5 accent-[var(--ink)]"
+                      onChange={setSaveSwapAsDefault}
+                      aria-label="Salvar esta troca de material como novo padrão do serviço pré-estabelecido"
                     />
-                    Salvar esta troca de material como novo padrão do serviço pré-estabelecido
-                  </label>
+                    <label htmlFor="preset-save-swap-default" className="cursor-pointer">
+                      Salvar esta troca de material como novo padrão do serviço pré-estabelecido
+                    </label>
+                  </div>
                 ) : null}
                 {modalCol === 'exec' ? (
-                  <label className="flex cursor-pointer items-center gap-2 pt-1 text-[11px] font-medium text-[var(--ink)]">
-                    <input
-                      type="checkbox"
+                  <div className="flex items-center gap-2.5 pt-1 text-[11px] font-medium text-[var(--ink)]">
+                    <TactileToggle
+                      id="preset-descontar-estoque"
                       checked={descontarEstoque}
-                      onChange={(e) => setDescontarEstoque(e.target.checked)}
-                      className="h-3.5 w-3.5 accent-[var(--ink)]"
+                      onChange={setDescontarEstoque}
+                      aria-label="Descontar estas cores do estoque imediatamente ao enviar para execução"
                     />
-                    Descontar estas cores do estoque imediatamente ao enviar para execução
-                  </label>
+                    <label htmlFor="preset-descontar-estoque" className="cursor-pointer">
+                      Descontar estas cores do estoque imediatamente ao enviar para execução
+                    </label>
+                  </div>
                 ) : null}
               </div>
             ) : null}
